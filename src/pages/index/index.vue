@@ -273,6 +273,7 @@ const dataRange = ref({});
 function dateConfirm(e) {
   console.log("日期范围", e);
   dataRange.value = e.range;
+  defaultDate.value = [e.range.before, e.range.after];
   userInfo.value.dateRange = `${e.range.before}-${e.range.after}`;
   // userInfo.value.num = calculationSessions();
 }
