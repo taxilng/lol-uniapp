@@ -105,45 +105,47 @@
                   :wasSvp="item.wasSvp"
                 />
                 <view class="text-sm ml-2 flex-1">
-                  <view class="flex justify-between">
+                  <view class="flex flex-wrap items-center gap-y-1">
                     <text>
                       {{ item.win ? "胜利" : "失败" }}
                       {{ `${item.kills}/${item.deaths}/${item.assists}` }}
                     </text>
-                    <text>{{ parseTime(item.gameStartTimestamp) }}</text>
+                    <text class="ml-auto shrink-0 whitespace-nowrap">
+                      {{ parseTime(item.gameStartTimestamp) }}
+                    </text>
                   </view>
-                  <view class="text-xs mt-1 flex justify-between">
-                    <view class="flex items-center">
+                  <view class="text-xs mt-1 flex flex-wrap items-center gap-y-1">
+                    <view class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                       <text class="text-slate-500">
                         {{ levelConfig.game_mod[item.queueId] }}
                       </text>
                       <text
                         v-if="item.premadeSize"
-                        class="ml-2 text-orange-400 font-bold"
+                        class="text-orange-400 font-bold"
                       >
                         {{ item.premadeSize > 1 ? item.premadeSize + "黑" : "单排" }}
                       </text>
                       <i
                         v-if="item.damageMax"
-                        class="ml-2 honor16 honor16-hurt2"
+                        class="honor16 honor16-hurt2"
                       ></i>
                       <i
                         v-if="item.defenseMax"
-                        class="ml-2 honor16 honor16-hurt"
+                        class="honor16 honor16-hurt"
                       ></i>
                       <i
                         v-if="item.killsMax"
-                        class="ml-2 honor16 honor16-kill"
+                        class="honor16 honor16-kill"
                       ></i>
                       <i
                         v-if="item.assistsMax"
-                        class="ml-2 honor16 honor16-attack"
+                        class="honor16 honor16-attack"
                       ></i>
                       <i
                         v-if="item.pentaKills"
-                        class="ml-2 honor16 honor16-kill5"
+                        class="honor16 honor16-kill5"
                       ></i>
-                      <text class="ml-2">
+                      <text>
                         <text class="text-sm">攻</text>
                         <!-- <text :class="{ 'text-red-500': item.damageMax }">
                           {{ ((item.damageAll || 0) / 1000).toFixed(1) }}k
@@ -152,7 +154,7 @@
                           {{ item.damageAllPer }}
                         </text>
                       </text>
-                      <text class="ml-2">
+                      <text>
                         <text class="text-sm">承</text>
                         <!-- <text :class="{ 'text-cyan-500': item.defenseMax }">
                           {{ ((item.bearingInjuries || 0) / 1000).toFixed(1) }}k
@@ -162,7 +164,7 @@
                         </text>
                       </text>
                     </view>
-                    <text class="ml-2">
+                    <text class="ml-auto shrink-0 whitespace-nowrap">
                       用时{{ secondsToHms(item.gameDuration) }}
                     </text>
                   </view>

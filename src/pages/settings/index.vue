@@ -756,7 +756,16 @@ function buildCzjRows(currentName, currentOk = true) {
   });
 }
 
-async function refreshCzjAccount(forceLogin = false) {
+function showCzjAccountError(name, error) {
+  const message = error?.message || "登录或查询失败，请稍后重试";
+  uni.showModal({
+    title: error?.banned ? "账号已封禁" : "账号查询失败",
+    content: error?.banned ? message : `${name}：${message}`,
+    showCancel: false,
+  });
+}
+
+async function refreshCzjAccount(forceLogin = false, onError = null) {
   const currentName = getCzjCurrentAccount();
   try {
     const res = await (forceLogin ? czjLoginAndMe() : czjMe());
@@ -774,13 +783,8 @@ async function refreshCzjAccount(forceLogin = false) {
     buildCzjRows(currentName);
     return true;
   } catch (error) {
-    if (error?.banned) {
-      uni.showModal({
-        title: "账号已封禁",
-        content: error.message || "违规使用账号已被禁用，请联系管理员",
-        showCancel: false,
-      });
-    }
+    if (onError) onError(error);
+    else showCzjAccountError(currentName, error);
     buildCzjRows(currentName, false);
     return false;
   }
@@ -791,8 +795,10 @@ async function onCzjAccountClick(acc) {
   if (!setCzjCurrentAccount(acc.name)) return;
   uni.showLoading({ title: `登录 ${acc.name}...` });
   try {
-    await refreshCzjAccount(true);
-    uni.showToast({ title: `${acc.name} 已切换`, icon: "none" });
+    const refreshed = await refreshCzjAccount(true);
+    if (refreshed) {
+      uni.showToast({ title: `${acc.name} 已切换`, icon: "none" });
+    }
   } finally {
     uni.hideLoading();
   }
@@ -802,17 +808,37 @@ async function onCzjAccountClick(acc) {
 async function onCzjPoolTitleClick() {
   const original = getCzjCurrentAccount();
   let failCount = 0;
+  const failures = [];
   for (const name of getCzjAccountPool()) {
     uni.showLoading({ title: `查询 ${name}...` });
     if (!setCzjCurrentAccount(name)) continue;
-    if (!(await refreshCzjAccount(true))) {
+    const collectedError = error => failures.push({ name, error });
+    if (!(await refreshCzjAccount(true, collectedError))) {
       failCount++;
       console.log("查询账号额度失败", name);
     }
   }
   setCzjCurrentAccount(original);
-  if (!(await refreshCzjAccount(true))) failCount++;
+  const collectedError = error => failures.push({ name: original, error });
+  if (!(await refreshCzjAccount(true, collectedError))) failCount++;
   uni.hideLoading();
+  if (failures.length) {
+    const uniqueFailures = [
+      ...new Map(failures.map(item => [item.name, item])).values(),
+    ];
+    const allBanned = uniqueFailures.every(item => item.error?.banned);
+    uni.showModal({
+      title: allBanned ? "账号已封禁" : "账号查询失败",
+      content: uniqueFailures
+        .map(
+          item =>
+            `${item.name}：${item.error?.message || "登录或查询失败，请稍后重试"}`
+        )
+        .join("\n"),
+      showCancel: false,
+    });
+    return;
+  }
   uni.showToast({
     title: failCount ? `查询完成，${failCount} 个失败` : "全部账号查询完成",
     icon: "none",

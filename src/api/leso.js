@@ -1,19 +1,31 @@
 import { lesoNeedSign, lesoSignHeaders } from "@/utils/lesoSign";
+import {
+  clearMiniProgramSessionCookie,
+  getMiniProgramSessionCookie,
+  saveMiniProgramSessionCookie,
+} from "@/utils/miniProgramCookie";
 
 /**
  * lolso1.com（搜联盟）接口封装
  *
  * 走 vite 代理 /leso -> https://r1.lolso1.com（同源下 HttpOnly 会话 cookie 由浏览器自动携带）
+ * 微信小程序直连时需手动保存并回传 Set-Cookie。
  * 登录：POST /user/login { account, password, rememberMe }，成功后服务端 Set-Cookie 会话
  * 注意：同一账号重复登录会顶掉旧会话（浏览器登录会顶掉 App/其他端登录态）
  */
 
-const LESO_BASE = "/leso";
+let LESO_BASE = "/leso";
+// 微信小程序没有开发服务器代理，必须直接请求完整域名。
+// #ifdef MP-WEIXIN
+LESO_BASE = "https://r1.lolso1.com";
+// #endif
 
 // 搜联盟账号池：fx1 ~ fx10，密码统一 123456
 // 当前使用的账号下标持久化到本地，供后续额度用尽时自动切换到下一个账号
 export const LESO_ACCOUNT_POOL = Array.from({ length: 20 }, (_, i) => `fx${i + 1}`);
 const LESO_ACCOUNT_INDEX_KEY = "lesoAccountIndex";
+const LESO_SESSION_COOKIE_KEY = "lesoSessionCookie";
+const LESO_LOGIN_PATH = "/user/login";
 
 export function getLesoAccountIndex() {
   const idx = Number(uni.getStorageSync(LESO_ACCOUNT_INDEX_KEY));
@@ -87,6 +99,14 @@ async function lesoRawRequest(
 ) {
   const path = pathWithQuery.split("?")[0];
   const header = { "Content-Type": "application/json" };
+  if (path === LESO_LOGIN_PATH) {
+    clearMiniProgramSessionCookie(LESO_SESSION_COOKIE_KEY);
+  } else {
+    const cookie = getMiniProgramSessionCookie(LESO_SESSION_COOKIE_KEY);
+    if (cookie) {
+      header.Cookie = cookie;
+    }
+  }
   if (lesoNeedSign(path)) {
     Object.assign(header, lesoSignHeaders(method, pathWithQuery, body ?? null));
   }
@@ -96,6 +116,13 @@ async function lesoRawRequest(
     data: body,
     header,
   });
+  if (path === LESO_LOGIN_PATH) {
+    saveMiniProgramSessionCookie(
+      LESO_SESSION_COOKIE_KEY,
+      res?.header,
+      res?.cookies
+    );
+  }
   return res?.data ?? {};
 }
 
@@ -175,7 +202,7 @@ async function lesoRequest(pathWithQuery, { method = "GET", body } = {}) {
   throw err;
 }
 
-// 登录（无需签名），成功后 cookie 由代理同源自动保存；account 即用户名
+// 登录（无需签名）；H5 由代理同源自动保存 Cookie，小程序手动转存；account 即用户名
 export function lesoLogin({ account, password, rememberMe = true }) {
   return lesoRequest("/user/login", {
     method: "POST",
@@ -189,8 +216,12 @@ export function lesoRegister(body) {
 }
 
 // 退出登录
-export function lesoLogout() {
-  return lesoRequest("/user/logout", { method: "POST" });
+export async function lesoLogout() {
+  try {
+    return await lesoRequest("/user/logout", { method: "POST" });
+  } finally {
+    clearMiniProgramSessionCookie(LESO_SESSION_COOKIE_KEY);
+  }
 }
 
 // 当前登录用户

@@ -1,18 +1,32 @@
+import {
+  clearMiniProgramSessionCookie,
+  getMiniProgramSessionCookie,
+  saveMiniProgramSessionCookie,
+} from "@/utils/miniProgramCookie";
+
 /**
  * chazhanji.cn（峡谷查个分）接口封装
  *
  * 走 vite 代理 /czj -> https://chazhanji.cn（同源会话 cookie 由浏览器自动携带）
+ * 微信小程序直连时需手动保存并回传 Set-Cookie。
  * 登录：POST /User/login_password.php { account, password }，成功后服务端 Set-Cookie 会话
  * 注意：战绩/资产等查询接口要求当前会话先按 puuid 请求一次 /api/get_puuid.php 授权，
  * 否则返回 403「请刷新网页，即可恢复E3」
  */
 
-const CZJ_BASE = "/czj";
+const CZJ_ORIGIN = "https://chazhanji.cn";
+let CZJ_BASE = "/czj";
+// 微信小程序没有开发服务器代理，必须直接请求完整域名。
+// #ifdef MP-WEIXIN
+CZJ_BASE = CZJ_ORIGIN;
+// #endif
 
 // 峡谷查个分账号池（密码统一，支持设置页手动编辑并持久化到本地）
 const CZJ_PASSWORD = "123456";
 const DEFAULT_CZJ_ACCOUNT_POOL = ["fx1", "fx01", "fx2", "fx3"];
 const CZJ_POOL_KEY = "czjAccountPool";
+const CZJ_SESSION_COOKIE_KEY = "czjSessionCookie";
+const CZJ_LOGIN_PATH = "/User/login_password.php";
 
 export function getCzjAccountPool() {
   try {
@@ -63,12 +77,31 @@ function czjUrl(path, query = {}) {
 }
 
 async function czjRawRequest(pathWithQuery, { method = "GET", body } = {}) {
+  const path = pathWithQuery.split("?")[0];
+  const header = { "Content-Type": "application/json" };
+  // #ifdef MP-WEIXIN
+  // 服务端会用 Origin 校验请求是否来自本站，仅携带 Cookie 会返回“非法调用”。
+  header.Origin = CZJ_ORIGIN;
+  // #endif
+  if (path === CZJ_LOGIN_PATH) {
+    clearMiniProgramSessionCookie(CZJ_SESSION_COOKIE_KEY);
+  } else {
+    const cookie = getMiniProgramSessionCookie(CZJ_SESSION_COOKIE_KEY);
+    if (cookie) {
+      header.Cookie = cookie;
+    }
+  }
   const res = await uni.request({
     url: `${CZJ_BASE}${pathWithQuery}`,
     method,
     data: body,
-    header: { "Content-Type": "application/json" },
+    header,
   });
+  saveMiniProgramSessionCookie(
+    CZJ_SESSION_COOKIE_KEY,
+    res?.header,
+    res?.cookies
+  );
   return res?.data ?? {};
 }
 
@@ -93,11 +126,11 @@ function isCzjQuotaExhausted(resData) {
   );
 }
 
-// 被封禁的账号（登录返回 401 且提示禁用）
+// 被封禁的账号（登录返回 401，服务端可能提示“封禁”或“禁用”）
 function isCzjBannedRes(resData) {
-  return (
-    resData?.code === 401 && String(resData?.message || "").includes("禁用")
-  );
+  if (resData?.code !== 401) return false;
+  const message = String(resData?.message || "");
+  return message.includes("封禁") || message.includes("禁用");
 }
 const bannedAccounts = new Set();
 
@@ -114,7 +147,7 @@ function switchCzjAccount() {
   if (!switchingPromise) {
     exhaustedAccounts.add(getCzjCurrentAccount());
     const next = getCzjAccountPool().find(
-      name => !exhaustedAccounts.has(name)
+      name => !exhaustedAccounts.has(name) && !bannedAccounts.has(name)
     );
     if (!next) {
       return Promise.resolve(false);
@@ -135,7 +168,7 @@ let loginPromise = null;
 // 自动登录（并发请求共享同一次登录，避免重复登录顶掉会话）
 function ensureCzjLogin() {
   if (!loginPromise) {
-    loginPromise = czjRawRequest("/User/login_password.php", {
+    loginPromise = czjRawRequest(CZJ_LOGIN_PATH, {
       method: "POST",
       body: {
         account: getCzjCurrentAccount(),
@@ -164,7 +197,7 @@ function ensureCzjLogin() {
 async function czjRequest(pathWithQuery, { method = "GET", body } = {}) {
   const path = pathWithQuery.split("?")[0];
   let resData = await czjRawRequest(pathWithQuery, { method, body });
-  if (path !== "/User/login_password.php") {
+  if (path !== CZJ_LOGIN_PATH) {
     if (isCzjAuthExpired(resData)) {
       // 未登录 / 会话失效：自动登录一次并重试（只重试一次，避免死循环）
       await ensureCzjLogin();
