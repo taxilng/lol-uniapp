@@ -1224,26 +1224,55 @@ async function checkinIN() {
     uni.showToast({ title: "请输入签到口令", icon: "none" });
     return;
   }
-  checkinLoading.value = true;
-  try {
-    const res = await czjCheckin(code);
-    const alreadyCheckedIn = res?.data?.alreadyCheckedIn;
-    uni.showModal({
-      title: alreadyCheckedIn ? "今日已签到" : "签到成功",
-      content: res?.message || "签到成功",
-      showCancel: false,
-    });
-    if (!alreadyCheckedIn) checkinCode.value = "";
-    refreshCzjAccount();
-  } catch (error) {
-    uni.showModal({
-      title: "签到失败",
-      content: error?.message || "签到失败，请稍后重试",
-      showCancel: false,
-    });
-  } finally {
-    checkinLoading.value = false;
+  const accountPool = getCzjAccountPool();
+  if (!accountPool.length) {
+    uni.showToast({ title: "请先添加查战绩账号", icon: "none" });
+    return;
   }
+
+  const originalAccount = getCzjCurrentAccount();
+  const results = [];
+  let hasFailure = false;
+
+  checkinLoading.value = true;
+  uni.showLoading({ title: `签到 1/${accountPool.length}...` });
+  try {
+    for (let index = 0; index < accountPool.length; index += 1) {
+      const account = accountPool[index];
+      uni.showLoading({
+        title: `签到 ${index + 1}/${accountPool.length}...`,
+      });
+      if (!setCzjCurrentAccount(account)) {
+        hasFailure = true;
+        results.push(`${account}：失败，账号不存在`);
+        continue;
+      }
+      try {
+        const res = await czjCheckin(code);
+        const alreadyCheckedIn = res?.data?.alreadyCheckedIn;
+        results.push(
+          `${account}：${alreadyCheckedIn ? "今日已签到" : "签到成功"}`
+        );
+      } catch (error) {
+        hasFailure = true;
+        results.push(
+          `${account}：失败，${error?.message || "签到失败，请稍后重试"}`
+        );
+      }
+    }
+  } finally {
+    if (originalAccount) setCzjCurrentAccount(originalAccount);
+    checkinLoading.value = false;
+    uni.hideLoading();
+  }
+
+  if (!hasFailure) checkinCode.value = "";
+  await refreshCzjAccount(false, () => {});
+  uni.showModal({
+    title: hasFailure ? "签到完成（部分失败）" : "全部签到完成",
+    content: results.join("\n"),
+    showCancel: false,
+  });
 }
 
 // 同步账号
