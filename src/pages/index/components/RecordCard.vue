@@ -259,13 +259,7 @@ async function getRankElo(data) {
 }
 
 function getDanImg(item) {
-  const isH5 = process.env.UNI_PLATFORM === "h5";
-  console.log("当前环境", isH5);
-  if (isH5) {
-    return `/image/${item.tier?.slice(0, 2)}.png`;
-  } else {
-    return `/image/${item.tier?.slice(0, 2)}.png`;
-  }
+  return `/image/${item.tier?.slice(0, 2) || "王者"}.png`;
 }
 
 const ranks = [
