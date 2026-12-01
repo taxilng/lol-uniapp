@@ -1437,6 +1437,7 @@ function synchronous() {
             getStorageStr();
             EventBus.emit("updateOption");
             init();
+            buildCzjRows(getCzjCurrentAccount(), false);
             uni.showToast({
               title: "同步成功",
               icon: "success",
