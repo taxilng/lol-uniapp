@@ -1014,14 +1014,11 @@ function getStorageStr() {
   const storageObj = {
     baseUrl: uni.getStorageSync("baseUrl"),
     selectedUserList: uni.getStorageSync("selectedUserList"),
-    "m3-authorization": uni.getStorageSync("m3-authorization"),
-    authorization: uni.getStorageSync("authorization"),
     defaultPage: uni.getStorageSync("defaultPage"),
     displayMode: uni.getStorageSync("displayMode"),
-    searchHistoryLocal: uni.getStorageSync("searchHistoryLocal"),
-    searchYundingHistoryLocal: uni.getStorageSync("searchYundingHistoryLocal"),
     userList: uni.getStorageSync("userList"),
     mergeList: uni.getStorageSync("mergeList"),
+    czjAccountPool: uni.getStorageSync("czjAccountPool"),
   };
   storageStr.value = JSON.stringify(storageObj);
 }
