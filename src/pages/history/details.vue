@@ -356,7 +356,7 @@ import {
 } from "@/utils/auth";
 import screenshot from "@/utils/screenshot";
 import { areaMap, levelConfig } from "@/utils/area.js";
-import { getAugment } from "@/utils/augment";
+import { getAugment } from "@/pages/history/utils/augment";
 import { userHistoryStore } from "@/stores/userHistory";
 import { restoreLolRecord } from "@/utils/auth";
 

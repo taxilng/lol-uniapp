@@ -271,7 +271,7 @@
 <script setup>
 import { ref, onActivated, onMounted, watch } from "vue";
 import { onReachBottom, onLoad } from "@dcloudio/uni-app";
-import { throttle } from "lodash";
+import throttle from "lodash/throttle";
 import LolAvartar from "@/components/LolAvartar.vue";
 import HeroAvatar from "@/components/HeroAvatar.vue";
 import { useRouter } from "vue-router";
@@ -297,7 +297,7 @@ import {
   lesoMatchAnalysis,
 } from "@/api/leso";
 import { czjFetchPlayerFull, czjMatchPage } from "@/api/czj";
-import { getAugment } from "@/utils/augment";
+import { getAugment } from "@/pages/history/utils/augment";
 import { areaMap, levelConfig, platformMap } from "@/utils/area.js";
 import { dataProcessing, handlerso1Data } from "@/utils/auth.js";
 import screenshot from "@/utils/screenshot";

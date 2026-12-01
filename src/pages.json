@@ -9,69 +9,81 @@
         // #endif
         "navigationBarTitleText": "LOL战绩查询"
       }
+    }
+  ],
+  "subPackages": [
+    {
+      "root": "pages/history",
+      "pages": [
+        {
+          "path": "index",
+          "style": {
+            //  #ifdef H5
+            "navigationStyle": "custom",
+            // #endif
+            "navigationBarTitleText": "历史战绩"
+          }
+        },
+        {
+          "path": "yundingIndex",
+          "style": {
+            //  #ifdef H5
+            "navigationStyle": "custom",
+            // #endif
+            "navigationBarTitleText": "云顶历史战绩"
+          }
+        },
+        {
+          "path": "details",
+          "style": {
+            //  #ifdef H5
+            "navigationStyle": "custom",
+            // #endif
+            "navigationBarTitleText": "战绩详情"
+          }
+        },
+        {
+          "path": "yundingDetails",
+          "style": {
+            //  #ifdef H5
+            "navigationStyle": "custom",
+            // #endif
+            "navigationBarTitleText": "云顶战绩详情"
+          }
+        },
+        {
+          "path": "currentDetail",
+          "style": {
+            //  #ifdef H5
+            "navigationStyle": "custom",
+            // #endif
+            "navigationBarTitleText": "当前对局"
+          }
+        },
+        {
+          "path": "currentDetailCorn",
+          "style": {
+            //  #ifdef H5
+            "navigationStyle": "custom",
+            // #endif
+            "navigationBarTitleText": "实时对局"
+          }
+        }
+      ]
     },
     {
-      "path": "pages/history/index",
-      "style": {
-        //  #ifdef H5
-        "navigationStyle": "custom",
-        // #endif
-        "navigationBarTitleText": "历史战绩"
-      }
-    },
-    {
-      "path": "pages/history/yundingIndex",
-      "style": {
-        //  #ifdef H5
-        "navigationStyle": "custom",
-        // #endif
-        "navigationBarTitleText": "云顶历史战绩"
-      }
-    },
-    {
-      "path": "pages/history/details",
-      "style": {
-        //  #ifdef H5
-        "navigationStyle": "custom",
-        // #endif
-        "navigationBarTitleText": "战绩详情"
-      }
-    },
-    {
-      "path": "pages/history/yundingDetails",
-      "style": {
-        //  #ifdef H5
-        "navigationStyle": "custom",
-        // #endif
-        "navigationBarTitleText": "云顶战绩详情"
-      }
-    },
-    {
-      "path": "pages/history/currentDetail",
-      "style": {
-        //  #ifdef H5
-        "navigationStyle": "custom",
-        // #endif
-        "navigationBarTitleText": "当前对局"
-      }
-    },
-    {
-      "path": "pages/history/currentDetailCorn",
-      "style": {
-        //  #ifdef H5
-        "navigationStyle": "custom",
-        // #endif
-        "navigationBarTitleText": "实时对局"
-      }
-    },
-    {
-      "path": "pages/settings/index",
-      "style": {
-        //  #ifdef H5
-        "navigationStyle": "custom",
-        // #endif
-        "navigationBarTitleText": "设置"
-      }
+      "root": "pages/settings",
+      "pages": [
+        {
+          "path": "index",
+          "style": {
+            //  #ifdef H5
+            "navigationStyle": "custom",
+            // #endif
+            "navigationBarTitleText": "设置"
+          }
+        }
+      ]
     }
   ],
   "globalStyle": {

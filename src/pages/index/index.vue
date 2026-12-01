@@ -478,6 +478,12 @@ async function getNewOnline(requestScope = "all") {
     // console.log("中级接口过", newData, tableData1.value);
     const hasSuccess = allData.some(v => v.status === "fulfilled");
     if (hasSuccess) {
+      // 在线查询成功后同步静默缓存，避免刷新页面后丢失最新在线状态
+      try {
+        saveData();
+      } catch (saveError) {
+        console.log("自动缓存失败", saveError);
+      }
       uni.showToast({
         title: "查询成功！！",
         icon: "error",

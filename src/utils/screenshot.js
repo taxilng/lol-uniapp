@@ -1,3 +1,4 @@
+// #ifdef H5
 import html2canvas from 'html2canvas'
 
 // down.qq.com 不带 CORS 头，html2canvas 的 useCORS 模式渲染不了（截图变空白）；
@@ -71,3 +72,10 @@ export default async function (className, title) {
     restoreSrc(swapped)
   }
 }
+// #endif
+
+// #ifndef H5
+export default async function () {
+  console.warn('截图功能仅支持 H5 环境')
+}
+// #endif

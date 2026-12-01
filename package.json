@@ -16,7 +16,7 @@
     "dev:mp-lark": "uni -p mp-lark",
     "dev:mp-qq": "uni -p mp-qq",
     "dev:mp-toutiao": "uni -p mp-toutiao",
-    "wx": "uni -p mp-weixin --mode wx",
+    "wx": "uni build -p mp-weixin --mode wx",
     "dev:wx": "uni -p mp-weixin --mode wx",
     "dev:mp-weixin": "uni -p mp-weixin",
     "dev:mp-xhs": "uni -p mp-xhs",
