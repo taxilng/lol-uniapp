@@ -11,6 +11,12 @@ export default defineConfig({
     postcss: {
       plugins: [tailwindcss()],
     },
+    preprocessorOptions: {
+      scss: {
+        // uv-ui still uses @import and Vite 5 compiles Sass through the legacy JS API.
+        silenceDeprecations: ["import", "legacy-js-api", "global-builtin"],
+      },
+    },
     // preprocessorOptions: {
     //     scss: {
     //       additionalData: `

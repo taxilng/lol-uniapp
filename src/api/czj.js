@@ -21,34 +21,62 @@ let CZJ_BASE = "/czj";
 CZJ_BASE = CZJ_ORIGIN;
 // #endif
 
-// 峡谷查个分账号池（密码统一，支持设置页手动编辑并持久化到本地）
-const CZJ_PASSWORD = "123456";
-const DEFAULT_CZJ_ACCOUNT_POOL = ["fx1", "fx01", "fx2", "fx3"];
+// 峡谷查个分账号池（账号密码全部由设置页手动添加并持久化到本地）
+const LEGACY_CZJ_PASSWORD = "123456";
 const CZJ_POOL_KEY = "czjAccountPool";
 const CZJ_SESSION_COOKIE_KEY = "czjSessionCookie";
 const CZJ_LOGIN_PATH = "/User/login_password.php";
 
-export function getCzjAccountPool() {
+function normalizeCzjAccountPool(list) {
+  const accountMap = new Map();
+  list.forEach(item => {
+    const account = String(
+      typeof item === "string" ? item : item?.account ?? ""
+    ).trim();
+    if (!account) return;
+    const rawPassword =
+      typeof item === "string" ? LEGACY_CZJ_PASSWORD : item?.password;
+    const password = String(rawPassword ?? "");
+    accountMap.set(account, {
+      account,
+      // 旧版只保存账号字符串，迁移时沿用原来的默认密码。
+      password,
+    });
+  });
+  return [...accountMap.values()];
+}
+
+function readCzjAccountEntries() {
   try {
-    const list = JSON.parse(uni.getStorageSync(CZJ_POOL_KEY));
-    if (Array.isArray(list)) {
-      const cleaned = list.map(v => String(v).trim()).filter(Boolean);
-      if (cleaned.length) return cleaned;
+    const raw = uni.getStorageSync(CZJ_POOL_KEY);
+    if (raw !== "" && raw !== undefined && raw !== null) {
+      const list = typeof raw === "string" ? JSON.parse(raw) : raw;
+      if (Array.isArray(list)) {
+        return normalizeCzjAccountPool(list);
+      }
     }
   } catch (error) {
     console.log("读取账号池配置失败", error);
   }
-  return [...DEFAULT_CZJ_ACCOUNT_POOL];
+  return [];
 }
 
-// 保存账号池（数组，自动去重去空），返回清洗后的列表
+export function getCzjAccountPool() {
+  return readCzjAccountEntries().map(item => item.account);
+}
+
+// 保存账号池（兼容旧版字符串数组），自动去重去空，返回账号列表
 export function setCzjAccountPool(list) {
-  const cleaned = [
-    ...new Set(list.map(v => String(v).trim()).filter(Boolean)),
-  ];
+  const previousAccount = getCzjCurrentAccount();
+  const cleaned = normalizeCzjAccountPool(list);
   uni.setStorageSync(CZJ_POOL_KEY, JSON.stringify(cleaned));
+  const currentIndex = cleaned.findIndex(
+    item => item.account === previousAccount
+  );
+  uni.setStorageSync(CZJ_ACCOUNT_INDEX_KEY, currentIndex >= 0 ? currentIndex : 0);
   loginPromise = null;
-  return cleaned;
+  clearMiniProgramSessionCookie(CZJ_SESSION_COOKIE_KEY);
+  return cleaned.map(item => item.account);
 }
 
 const CZJ_ACCOUNT_INDEX_KEY = "czjAccountIndex";
@@ -65,6 +93,7 @@ export function setCzjCurrentAccount(name) {
   if (idx < 0) return false;
   uni.setStorageSync(CZJ_ACCOUNT_INDEX_KEY, idx);
   loginPromise = null;
+  clearMiniProgramSessionCookie(CZJ_SESSION_COOKIE_KEY);
   return true;
 }
 
@@ -138,6 +167,37 @@ export function isCzjAccountBanned(name) {
   return bannedAccounts.has(name);
 }
 
+export function addCzjAccount(account, password) {
+  const normalized = normalizeCzjAccountPool([{ account, password }])[0];
+  if (!normalized) {
+    throw new Error("请输入账号");
+  }
+  if (!normalized.password.trim()) {
+    throw new Error("请输入密码");
+  }
+  const entries = readCzjAccountEntries();
+  const existingIndex = entries.findIndex(
+    item => item.account === normalized.account
+  );
+  if (existingIndex >= 0) {
+    entries[existingIndex] = normalized;
+  } else {
+    entries.push(normalized);
+  }
+  bannedAccounts.delete(normalized.account);
+  exhaustedAccounts.delete(normalized.account);
+  return setCzjAccountPool(entries);
+}
+
+export function removeCzjAccount(account) {
+  const entries = readCzjAccountEntries().filter(
+    item => item.account !== account
+  );
+  bannedAccounts.delete(account);
+  exhaustedAccounts.delete(account);
+  return setCzjAccountPool(entries);
+}
+
 // 本次运行期间已用尽的账号，避免在账号之间来回切换
 const exhaustedAccounts = new Set();
 let switchingPromise = null;
@@ -168,17 +228,24 @@ let loginPromise = null;
 // 自动登录（并发请求共享同一次登录，避免重复登录顶掉会话）
 function ensureCzjLogin() {
   if (!loginPromise) {
+    const account = getCzjCurrentAccount();
+    const current = readCzjAccountEntries().find(
+      item => item.account === account
+    );
+    if (!current) {
+      return Promise.reject(new Error("请先添加查战绩账号"));
+    }
     loginPromise = czjRawRequest(CZJ_LOGIN_PATH, {
       method: "POST",
       body: {
-        account: getCzjCurrentAccount(),
-        password: CZJ_PASSWORD,
+        account: current.account,
+        password: current.password,
       },
     })
       .then(resData => {
         if (resData.code !== 0 && resData.code !== 200) {
           if (isCzjBannedRes(resData)) {
-            bannedAccounts.add(getCzjCurrentAccount());
+            bannedAccounts.add(account);
           }
           const err = new Error(resData.message || "峡谷查个分登录失败");
           err.code = resData.code;

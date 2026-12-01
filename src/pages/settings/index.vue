@@ -388,6 +388,7 @@
           <text class="flex-1">账号</text>
           <text class="flex-1">状态</text>
           <text class="flex-1">剩余次数</text>
+          <text class="w-20 text-center">操作</text>
         </view>
         <view
           v-for="acc in czjAccountRows"
@@ -399,25 +400,42 @@
           <text class="flex-1">{{ acc.name }}</text>
           <text class="flex-1">{{ acc.status }}</text>
           <text class="flex-1">{{ acc.quotaText }}</text>
+          <view class="w-20 flex justify-center" @click.stop>
+            <uv-button
+              size="small"
+              :plain="true"
+              type="error"
+              text="删除"
+              @click="deleteCzjAccount(acc)"
+            ></uv-button>
+          </view>
         </view>
         <view v-if="!czjAccountRows.length" class="py-1 text-gray-400">
-          点击标题加载
+          暂无账号，请在下方添加
         </view>
       </view>
+      <view class="mt-3">
+        <uv-input
+          v-model="czjAccountInput"
+          placeholder="请输入账号"
+          border="bottom"
+          clearable
+        ></uv-input>
+        <uv-input
+          v-model="czjPasswordInput"
+          type="password"
+          placeholder="请输入密码"
+          border="bottom"
+          clearable
+        ></uv-input>
+      </view>
       <view class="mt-2">
-        <uv-textarea
-          v-model="czjPoolInput"
-          :maxlength="-1"
-          placeholder="账号池，多个账号用逗号分隔，如 fx1,fx2,fx3"
-        ></uv-textarea>
-        <view class="mt-2">
-          <uv-button
-            size="small"
-            type="primary"
-            text="保存账号池"
-            @click="saveCzjPool"
-          ></uv-button>
-        </view>
+        <uv-button
+          size="small"
+          type="primary"
+          text="保存"
+          @click="saveCzjAccount"
+        ></uv-button>
       </view>
     </view>
     <multiple-select
@@ -486,7 +504,8 @@ import {
   czjLoginAndMe,
   czjCheckin,
   getCzjAccountPool,
-  setCzjAccountPool,
+  addCzjAccount,
+  removeCzjAccount,
   isCzjAccountBanned,
   getCzjCurrentAccount,
   setCzjCurrentAccount,
@@ -494,7 +513,6 @@ import {
 
 onMounted(() => {
   init();
-  initCzjPoolInput();
   refreshCzjAccount();
 });
 
@@ -709,23 +727,42 @@ const czjAccountRows = ref([]);
 // 已查询到的账号额度，切换账号时不清空
 const czjAccountCache = ref({});
 
-// 账号池手动编辑（逗号分隔，保存到本地持久化）
-const czjPoolInput = ref("");
+const czjAccountInput = ref("");
+const czjPasswordInput = ref("");
 
-function initCzjPoolInput() {
-  czjPoolInput.value = getCzjAccountPool().join(",");
-}
-
-function saveCzjPool() {
-  const list = setCzjAccountPool(czjPoolInput.value.split(/[，,]/));
-  if (!list.length) {
-    uni.showToast({ title: "请输入至少一个账号", icon: "none" });
+function saveCzjAccount() {
+  const account = czjAccountInput.value.trim();
+  const password = czjPasswordInput.value;
+  if (!account) {
+    uni.showToast({ title: "请输入账号", icon: "none" });
     return;
   }
-  czjAccountCache.value = {};
-  initCzjPoolInput();
+  if (!password.trim()) {
+    uni.showToast({ title: "请输入密码", icon: "none" });
+    return;
+  }
+  addCzjAccount(account, password);
+  delete czjAccountCache.value[account];
+  czjAccountInput.value = "";
+  czjPasswordInput.value = "";
   buildCzjRows(getCzjCurrentAccount(), false);
+  getStorageStr();
   uni.showToast({ title: "保存成功", icon: "success" });
+}
+
+function deleteCzjAccount(acc) {
+  uni.showModal({
+    title: "删除账号",
+    content: `确定删除账号 ${acc.name} 吗？`,
+    success: ({ confirm }) => {
+      if (!confirm) return;
+      removeCzjAccount(acc.name);
+      delete czjAccountCache.value[acc.name];
+      buildCzjRows(getCzjCurrentAccount(), false);
+      getStorageStr();
+      uni.showToast({ title: "删除成功", icon: "success" });
+    },
+  });
 }
 
 function buildCzjRows(currentName, currentOk = true) {
@@ -767,6 +804,10 @@ function showCzjAccountError(name, error) {
 
 async function refreshCzjAccount(forceLogin = false, onError = null) {
   const currentName = getCzjCurrentAccount();
+  if (!currentName) {
+    buildCzjRows("", false);
+    return false;
+  }
   try {
     const res = await (forceLogin ? czjLoginAndMe() : czjMe());
     const user = res?.user ?? {};
@@ -806,10 +847,16 @@ async function onCzjAccountClick(acc) {
 
 // 点击标题：遍历账号池逐个查询额度，最后切回原账号
 async function onCzjPoolTitleClick() {
+  const accountPool = getCzjAccountPool();
+  if (!accountPool.length) {
+    buildCzjRows("", false);
+    uni.showToast({ title: "请先添加查战绩账号", icon: "none" });
+    return;
+  }
   const original = getCzjCurrentAccount();
   let failCount = 0;
   const failures = [];
-  for (const name of getCzjAccountPool()) {
+  for (const name of accountPool) {
     uni.showLoading({ title: `查询 ${name}...` });
     if (!setCzjCurrentAccount(name)) continue;
     const collectedError = error => failures.push({ name, error });
@@ -1202,6 +1249,25 @@ async function checkinIN() {
 // 同步账号
 const captchaBase64 = ref("");
 
+function getBspappErrorMessage(res, fallback = "操作失败，请稍后重试") {
+  const data = res?.data ?? res ?? {};
+  return (
+    data.message ||
+    data.msg ||
+    data.error?.message ||
+    data.result?.message ||
+    fallback
+  );
+}
+
+function showBspappError(res, fallback) {
+  uni.showModal({
+    title: "操作失败",
+    content: String(getBspappErrorMessage(res, fallback)),
+    showCancel: false,
+  });
+}
+
 // 获取验证码
 function queryCaptcha(action) {
   loading.value = true;
@@ -1214,7 +1280,14 @@ function queryCaptcha(action) {
   })
     .then(res => {
       console.log("验证码2", res);
-      captchaBase64.value = res.data?.captchaBase64;
+      if (res.data?.captchaBase64) {
+        captchaBase64.value = res.data.captchaBase64;
+      } else {
+        showBspappError(res, "获取验证码失败");
+      }
+    })
+    .catch(error => {
+      showBspappError(error, "获取验证码失败");
     })
     .finally(() => {
       loading.value = false;
@@ -1269,11 +1342,11 @@ function syncRegister() {
         uni.setStorageSync("syncUserName", res.data?.result?.username);
         getStorageStr();
       } else {
-        uni.showToast({
-          title: res.data?.message ?? res.data?.error?.message,
-          icon: "error",
-        });
+        showBspappError(res, "注册失败");
       }
+    })
+    .catch(error => {
+      showBspappError(error, "注册失败");
     })
     .finally(() => {
       loading.value = false;
@@ -1291,7 +1364,7 @@ function syncLoginIN() {
   })
     .then(res => {
       console.log("登陆后", res);
-      const data = res.data
+      const data = res.data;
       if (data?.code === 0) {
         uni.showToast({
           title: "登陆成功",
@@ -1301,11 +1374,11 @@ function syncLoginIN() {
         uni.setStorageSync("syncToken", data?.token);
         uni.setStorageSync("syncUserName", data?.userInfo?.username);
       } else {
-        uni.showToast({
-          title: data?.error?.message,
-          icon: "error",
-        });
+        showBspappError(res, "登录失败");
       }
+    })
+    .catch(error => {
+      showBspappError(error, "登录失败");
     })
     .finally(() => {
       loading.value = false;
@@ -1330,11 +1403,11 @@ function logout() {
         uni.removeStorageSync("syncToken");
         uni.removeStorageSync("syncUserName");
       } else {
-        uni.showToast({
-          title: res.data?.msg ?? res.data?.error?.message,
-          icon: "error",
-        });
+        showBspappError(res, "退出登录失败");
       }
+    })
+    .catch(error => {
+      showBspappError(error, "退出登录失败");
     })
     .finally(() => {
       loading.value = false;
@@ -1370,19 +1443,17 @@ function synchronous() {
             });
           } catch (error) {
             console.log("Error: ", error);
-
-            uni.showToast({
-              title: "同步失败",
-              icon: "error",
-            });
+            showBspappError(error, "同步失败");
           }
+        } else {
+          showBspappError(res, "没有可同步的云端数据");
         }
       } else {
-        uni.showToast({
-          title: res.data?.msg ?? res.data?.error?.message,
-          icon: "error",
-        });
+        showBspappError(res, "同步失败");
       }
+    })
+    .catch(error => {
+      showBspappError(error, "同步失败");
     })
     .finally(() => {
       loading.value = false;
@@ -1391,6 +1462,7 @@ function synchronous() {
 
 // 备份
 function backups() {
+  getStorageStr();
   loading.value = true;
   getBspapp({
     action: "updateUser",
@@ -1407,11 +1479,11 @@ function backups() {
           icon: "success",
         });
       } else {
-        uni.showToast({
-          title: res.data?.msg ?? res.data?.error?.message,
-          icon: "error",
-        });
+        showBspappError(res, "备份失败");
       }
+    })
+    .catch(error => {
+      showBspappError(error, "备份失败");
     })
     .finally(() => {
       loading.value = false;

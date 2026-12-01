@@ -149,7 +149,10 @@ export const history_all = data =>
 // 验证码2
 export const getBspapp = data =>
   uni.request({
-    url: import.meta.env.VITE_APP_BASE_URL,
+    // 本地 H5 开发优先走 Vite 同源代理，生产环境仍使用环境变量中的完整地址。
+    url: import.meta.env.DEV
+      ? "/bspapp"
+      : import.meta.env.VITE_APP_BASE_URL,
     method: "post",
     data,
   });
