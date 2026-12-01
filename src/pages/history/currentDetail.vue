@@ -45,7 +45,6 @@
           class="flex pt-2 bg-green-100"
           v-for="(player, playerIndex) in userHistoryDetails1.teamOne"
           :key="playerIndex"
-          @click="goSO1HistoryList(player)"
         >
           <view>
             <HeroAvatar :championId="player.championId" :size="32" />
@@ -59,7 +58,6 @@
           <view class="ml-1">
             <view class="mt-1 text-sm">
               <text
-                class="cursor-pointer"
                 :class="{
                   'text-fuchsia-500': player.summonerInternalName?.includes(
                     userHistory.name
@@ -76,7 +74,6 @@
           class="flex pt-2 bg-red-100"
           v-for="(player, playerIndex) in userHistoryDetails1.teamTwo"
           :key="playerIndex"
-          @click="goSO1HistoryList(player)"
         >
           <view>
             <HeroAvatar :championId="player.championId" :size="32" />
@@ -90,7 +87,6 @@
           <view class="ml-1">
             <view class="mt-1 text-sm">
               <text
-                class="cursor-pointer"
                 :class="{
                   'text-fuchsia-500': player.summonerInternalName?.includes(
                     userHistory.name
@@ -111,14 +107,8 @@ import { onMounted, ref, watch } from "vue";
 import LolAvartar from "@/components/LolAvartar.vue";
 import HeroAvatar from "@/components/HeroAvatar.vue";
 import LolAbility from "@/components/LolAbility.vue";
-import { querySummonerProfile, history_all, spectator_info } from "@/axios/api";
-import {
-  parseTime,
-  timePassed,
-  handlerso1Data,
-  navigateToWithLimit,
-} from "@/utils/auth";
-import { levelConfig, platformMap } from "@/utils/area.js";
+import { parseTime, timePassed } from "@/utils/auth";
+import { levelConfig } from "@/utils/area.js";
 import { userHistoryStore } from "@/stores/userHistory";
 
 const historyStore = userHistoryStore();
@@ -143,63 +133,6 @@ watch(
   },
   { deep: true, immediate: true }
 );
-
-async function goSO1HistoryList(player) {
-  try {
-    loading.value = true;
-    const area = platformMap[userHistory.value?.list?.[0]?.platformId];
-    const res1 = await querySummonerProfile({
-      area,
-      puuid: player.puuid,
-    });
-    if (res1.data?.success === false) {
-      uni.showToast({
-        title: res1.data?.error?.message,
-        icon: "error",
-      });
-    }
-    const data = res1?.data?.data;
-    const res2 = await history_all({
-      area,
-      puuid: player.puuid,
-      beginIdx: 0,
-      count: 20,
-    });
-    const res3 = await spectator_info({
-      area,
-      puuid: player.puuid,
-    });
-    let currentGame = {};
-    if (res3.data.success && res3.data?.data) {
-      const data = res3.data.data;
-      const puuid = data.playerCredentials.puuid;
-      const nameList = [...data.game.teamOne, ...data.game.teamTwo];
-      const cur = nameList.find(v => v.puuid === puuid);
-      const championId = cur?.championId;
-      currentGame = {
-        ...res3.data?.data,
-        championId,
-      };
-    }
-    console.log("返回返沪i", res1, res2);
-    const recordData = {
-      ...handlerso1Data({
-        baseInfo: data,
-        allrequestParams: [],
-        list: res2.data?.data,
-      }),
-      currentGame,
-    };
-    historyStore.setSingleData(recordData);
-    navigateToWithLimit({
-      url: "/pages/index/index?activeTab=0",
-    });
-  } catch (error) {
-    console.log("错误2", error);
-  } finally {
-    loading.value = false;
-  }
-}
 
 const userHistoryDetails1 = ref({});
 

@@ -288,9 +288,6 @@ import {
 import {
   searchPlayerAll,
   getRankEloInfo,
-  querySummonerProfile,
-  history_all,
-  spectator_info,
 } from "@/axios/api";
 import {
   lesoFetchPlayerFull,
@@ -298,7 +295,7 @@ import {
 } from "@/api/leso";
 import { czjFetchPlayerFull, czjMatchPage } from "@/api/czj";
 import { getAugment } from "@/pages/history/utils/augment";
-import { areaMap, levelConfig, platformMap } from "@/utils/area.js";
+import { areaMap, levelConfig } from "@/utils/area.js";
 import { dataProcessing, handlerso1Data } from "@/utils/auth.js";
 import screenshot from "@/utils/screenshot";
 import { EventBus } from "@/utils/event-bus.js";
@@ -505,10 +502,8 @@ async function update3(init) {
   if (!recordData.value?.puuid) {
     return;
   }
-  const userHistory = historyStore.historyList ?? {};
   try {
     loading.value = true;
-    const area = areaMap[userHistory.areaId]?.name;
     const baseName = getBatchBaseUrlName();
     if (baseName === "地址3" || baseName === "地址4") {
       // 地址3（搜联盟）/地址4（峡谷查个分）：nameInfoNew（名字#tag）→ resolve → 分页拉战绩
@@ -553,57 +548,6 @@ async function update3(init) {
         recordData.value.list = [...recordData.value.list, ...newData?.list];
       }
       return;
-    }
-    const res1 = await querySummonerProfile({
-      area,
-      puuid: userHistory.puuid,
-    });
-    if (res1.data?.success === false) {
-      uni.showToast({
-        title: res1.data?.error?.message,
-        icon: "error",
-      });
-    }
-    const data = res1?.data?.data;
-    const res2 = await history_all({
-      area,
-      puuid: data.puuid,
-      beginIdx: beginIdx.value,
-      count: 20,
-    });
-    const res3 = await spectator_info({
-      area,
-      puuid: data.puuid,
-    });
-    let currentGame = {};
-    if (res3.data.success && res3.data?.data) {
-      const data = res3.data.data;
-      const puuid = data.playerCredentials.puuid;
-      const nameList = [...data.game.teamOne, ...data.game.teamTwo];
-      const cur = nameList.find(v => v.puuid === puuid);
-      const championId = cur?.championId;
-      currentGame = {
-        ...res3.data?.data,
-        championId,
-      };
-    }
-    console.log("返回返沪i", res1, res2);
-    if (init) {
-      recordData.value = {
-        ...handlerso1Data({
-          baseInfo: data,
-          allrequestParams: [],
-          list: res2.data?.data,
-        }),
-        currentGame,
-      };
-    } else {
-      const newData = handlerso1Data({
-        baseInfo: data,
-        allrequestParams: [],
-        list: res2.data?.data,
-      });
-      recordData.value.list = [...recordData.value.list, ...newData?.list];
     }
   } catch (error) {
     console.log("错误2", error);

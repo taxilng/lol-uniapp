@@ -311,10 +311,10 @@ export function lesoMatchAnalysis({ serverId, puuid, page = 1, size = 20, tag = 
 }
 
 /**
- * 获取玩家完整数据（对齐 akari 链路的 baseInfo + list 结构）
+ * 获取玩家完整数据（baseInfo + list 结构）
  * 返回 { puuid, serverId, base, matchHistory, statistics }
- * base 与 akari leagueSummoner 的 baseInfo 字段同构（含 lastGameDate/privacy/level）
- * matchHistory 与 akari history_all 的对局数组同构（participants/gameDuration/queueId 等）
+ * base 包含 lastGameDate/privacy/level 等基础信息
+ * matchHistory 为 Riot Match-V5 格式对局数组（participants/gameDuration/queueId 等）
  * statistics.summary 为多页汇总（按场次加权平均）
  */
 export async function lesoFetchPlayerFull({ gameName, tagLine, count = 20, queueId = 0 }) {

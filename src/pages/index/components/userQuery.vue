@@ -142,11 +142,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onActivated, nextTick, watch } from "vue";
-import {
-  searchPlayerAll,
-  history_all,
-  spectator_info,
-} from "@/axios/api.js";
+import { searchPlayerAll } from "@/axios/api.js";
 import { lesoFetchPlayerFull } from "@/api/leso";
 import { czjFetchPlayerFull } from "@/api/czj";
 import { EventBus } from "@/utils/event-bus.js";

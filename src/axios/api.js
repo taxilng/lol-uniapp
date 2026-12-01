@@ -1,5 +1,4 @@
 import { getBaseUrl } from "@/utils/auth";
-import { CustomRequesHeader } from "@/utils/crypt";
 
 export const searchPlayerAll = (data, baseUrl = getBaseUrl()) =>
   uni.request({ url: `${baseUrl}/lzyumi/lol/info`, data });
@@ -57,96 +56,7 @@ export const getYunDingDetailInfo = data =>
     data,
   });
 
-const baseUrl3 = "https://akari.opgg8.com";
-
-function requestWithHeader(url, method, data) {
-  const [Nami, violet, str16] = CustomRequesHeader(url);
-  return uni.request({
-    url: `${baseUrl3}${url}`,
-    method,
-    data,
-    header: {
-      "X-Request-Nami": Nami,
-      "X-Request-Violet": violet,
-      "X-Request-Nico": str16,
-    },
-  });
-}
-
-function requestWithAkali(url, method, data) {
-  const [Nami, violet, str16] = CustomRequesHeader(url);
-  return uni.request({
-    url: `${baseUrl3}${url}`,
-    method,
-    data,
-    header: {
-      "X-Request-Nami": Nami,
-      "X-Request-Violet": violet,
-      "X-Request-Nico": str16,
-      "x-Requested-Akali": uni.getStorageSync("m3-authorization"),
-    },
-  });
-}
-
-// 注册
-export const joinUN_USE = data =>
-  requestWithHeader(`/app/user/register`, "post", data);
-// export const joinUN_USE = data =>
-//   uni.request({
-//     url: `${baseUrl3}/app/user/register`,
-//     method: "post",
-//     data,
-//   });
-
-// 登录
-export const userLogin = data =>
-  requestWithHeader(`/app/user/login`, "post", data);
-// export const userLogin = data => {
-//   const [Nami, violet, str16] = CustomRequesHeader(`/app/user/login`);
-//   return uni.request({
-//     url: `${baseUrl3}/app/user/login`,
-//     method: "post",
-//     data,
-//     header: {
-//       "X-Request-Nami": Nami,
-//       "X-Request-Violet": violet,
-//       "X-Request-Nico": str16,
-//     },
-//   });
-// };
-// 获取用户信息
-export const profile = data =>
-  requestWithAkali(`/app/user/profile`, "post", data);
-// uni.request({
-//   url: `${baseUrl3}/app/user/profile`,
-//   method: "post",
-//   data,
-//   header: { "m3-authorization": uni.getStorageSync("m3-authorization") },
-// });
-// 验证码
-export const generate_captcha = () =>
-  uni.request({
-    url: `https://air.m3zz.com/v1/common/generate_captcha?width=100&height=32`,
-  });
-// 查询用户基本信息
-export const querySummonerProfile = data =>
-  requestWithAkali(`/lol/query-summoner-profile`, "post", data);
-// uni.request({
-//   url: `${baseUrl3}/lol/query-summoner-profile`,
-//   method: "post",
-//   data,
-//   header: { "m3-authorization": uni.getStorageSync("m3-authorization") },
-// });
-// 查询战绩
-export const history_all = data =>
-  requestWithAkali(`/lol/query-match-history-simple`, "post", data);
-// uni.request({
-//   url: `${baseUrl3}/lol/query-match-history-simple`,
-//   method: "post",
-//   data,
-//   header: { "m3-authorization": uni.getStorageSync("m3-authorization") },
-// });
-// 验证码2
+// 同步账号接口
 export const getBspapp = data =>
   uni.request({
     // 本地 H5 开发优先走 Vite 同源代理，生产环境仍使用环境变量中的完整地址。
@@ -156,12 +66,3 @@ export const getBspapp = data =>
     method: "post",
     data,
   });
-// 查询实时的比赛
-export const spectator_info = data =>
-  requestWithAkali(`/lol/query-spectator`, "post", data);
-// uni.request({
-//   url: `${baseUrl3}/lol/query-spectator`,
-//   method: "post",
-//   data,
-//   header: { "m3-authorization": uni.getStorageSync("m3-authorization") },
-// });

@@ -126,8 +126,6 @@ import {
   getYunDingDetailOneInfo,
   getYunDingDetailInfo,
   searchPlayerAll,
-  history_all,
-  spectator_info,
 } from "@/axios/api";
 import {
   getSign,
