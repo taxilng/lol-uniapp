@@ -42,19 +42,6 @@
           <uv-icon name="arrow-right"></uv-icon>
         </template>
       </uv-form-item>
-      <!-- <uv-form-item label="展示模式" borderBottom @click="openRolePick5">
-        <uv-input
-          v-model="displayModeValue"
-          disabled
-          disabledColor="#ffffff"
-          placeholder="请选择"
-          border="none"
-        >
-        </uv-input>
-        <template v-slot:right>
-          <uv-icon name="arrow-right"></uv-icon>
-        </template>
-      </uv-form-item> -->
       <uv-form-item label="接口地址" borderBottom @click="openRolePick4">
         <uv-input
           v-model="baseUrl"
@@ -461,12 +448,6 @@
       :columns="[baseUrlList]"
       keyName="name"
       @confirm="modeconfirm4"
-    ></uv-picker>
-    <uv-picker
-      ref="pickerRef5"
-      :columns="[DisplayMode]"
-      keyName="label"
-      @confirm="modeconfirm5"
     ></uv-picker>
     <uv-picker
       ref="pickerMergeRef"
@@ -906,25 +887,6 @@ function modeconfirm(e) {
   getStorageStr();
 }
 
-// 展示模式
-const pickerRef5 = ref();
-function openRolePick5() {
-  pickerRef5.value.open();
-}
-
-const displayModeValue = ref("普通");
-function modeconfirm5(e) {
-  console.log("展示模式", e);
-  uni.setStorageSync("displayMode", e?.indexs?.[0]);
-  displayModeValue.value = e?.value?.[0]?.label;
-  EventBus.emit("updateOption");
-}
-function initDisplayMode() {
-  const idx = uni.getStorageSync("displayMode");
-  const name = DisplayMode?.[idx]?.label ?? "普通";
-  displayModeValue.value = name;
-}
-
 const defaultPage = ref("查询用户");
 function initDefaultPage() {
   const idx = uni.getStorageSync("defaultPage");
@@ -1062,7 +1024,6 @@ function getStorageStr() {
     baseUrl: uni.getStorageSync("baseUrl"),
     selectedUserList: uni.getStorageSync("selectedUserList"),
     defaultPage: uni.getStorageSync("defaultPage"),
-    displayMode: uni.getStorageSync("displayMode"),
     userList: uni.getStorageSync("userList"),
     mergeList: uni.getStorageSync("mergeList"),
     czjAccountPool: uni.getStorageSync("czjAccountPool"),
