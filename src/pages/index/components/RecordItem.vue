@@ -302,6 +302,16 @@ function percentageConversion(val, decimal = 2) {
   return ((val / item.value.totalGames) * 100).toFixed(decimal);
 }
 
+// 兼容旧缓存：缓存瘦身曾遗漏场均 KDA 字段，可按累计数据补算。
+function averageStat(average, total, sum) {
+  if (average !== undefined && average !== null && average !== "") {
+    return average;
+  }
+  const totalGames = Number(total) || 0;
+  if (!totalGames) return 0;
+  return +(Number(sum || 0) / totalGames).toFixed(0);
+}
+
 function getRanking(item, index) {
   if (batchBaseUrl.value === "地址3" || batchBaseUrl.value === "地址4") {
     if (activeTab.value?.name?.includes("总胜场")) {
@@ -456,7 +466,19 @@ const userInfos = computed(() =>
     },
     {
       label: "KDA",
-      value: `${item.value.avgkills} / ${item.value.avgDeaths} / ${item.value.avgAssists}`,
+      value: `${averageStat(
+        item.value.avgkills,
+        item.value.totalGames,
+        item.value.kills
+      )} / ${averageStat(
+        item.value.avgDeaths,
+        item.value.totalGames,
+        item.value.deaths
+      )} / ${averageStat(
+        item.value.avgAssists,
+        item.value.totalGames,
+        item.value.assists
+      )}`,
       visible:
         mode.value === "detailed" || !activeTab.value.name?.includes("黑"),
     },

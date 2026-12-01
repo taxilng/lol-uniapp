@@ -513,7 +513,7 @@ import {
 
 onMounted(() => {
   init();
-  refreshCzjAccount();
+  buildCzjRows(getCzjCurrentAccount(), false);
 });
 
 function init() {
