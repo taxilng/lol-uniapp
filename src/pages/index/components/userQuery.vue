@@ -433,6 +433,7 @@ function divideBy200(num) {
 
 const passwordVerifiersRef = ref();
 async function getHistoryOne() {
+  if (loading.value) return;
   console.log("大区", userInfo.value.areaId);
   const { name: areaName } = areaMap[userInfo.value.areaId];
   if (!userInfo.value.nickname) {
@@ -465,6 +466,7 @@ async function getHistoryOne() {
       });
       return;
     }
+    loading.value = true;
     try {
       // 地址3（搜联盟）/地址4（峡谷查个分）：解析召唤师后分页拉战绩
       const full =
@@ -498,6 +500,21 @@ async function getHistoryOne() {
       handleAfterSuccess();
     } catch (error) {
       console.log("错误2", error);
+      if (error?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED") {
+        uni.showModal({
+          title: "查询失败",
+          content: error.message,
+          showCancel: false,
+          confirmText: "知道了",
+        });
+        return;
+      }
+      uni.showToast({
+        title: error?.message || "查询数据失败，请重试",
+        icon: "none",
+      });
+    } finally {
+      loading.value = false;
     }
   } else {
     const sign = getSign();

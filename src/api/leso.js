@@ -162,12 +162,13 @@ function ensureLesoLogin() {
 
 let switchingPromise = null;
 
-// 额度用尽：切换到账号池下一个账号并重新登录（循环使用）
-// 并发请求共享同一次切换，避免同时触发时连跳多个账号
-function switchToNextAccount() {
+// 额度用尽：切换到账号池下一个账号并重新登录
+// 并发请求共享同一次切换，旧账号的迟到响应不会再次推进账号下标
+function switchToNextAccount(failedAccount) {
+  if (getLesoCurrentAccount() !== failedAccount) {
+    return switchingPromise ?? Promise.resolve();
+  }
   if (!switchingPromise) {
-    // 标记当前账号额度已用完，再切换到下一个账号
-    setAccountStatus(getLesoCurrentAccount(), { exhausted: true });
     const nextIdx = (getLesoAccountIndex() + 1) % LESO_ACCOUNT_POOL.length;
     uni.setStorageSync(LESO_ACCOUNT_INDEX_KEY, nextIdx);
     console.log("搜联盟额度用尽，切换账号：", getLesoCurrentAccount());
@@ -180,23 +181,58 @@ function switchToNextAccount() {
 
 async function lesoRequest(pathWithQuery, { method = "GET", body } = {}) {
   const path = pathWithQuery.split("?")[0];
-  let resData = await lesoRawRequest(pathWithQuery, { method, body });
-  // 登录接口本身不做登录态/额度处理，避免死循环
-  if (path !== "/user/login") {
+  if (path === LESO_LOGIN_PATH) {
+    const resData = await lesoRawRequest(pathWithQuery, { method, body });
+    if (resData.errCode === "0000" || resData.errCode === 0) {
+      return resData.data;
+    }
+    const err = new Error(resData.message || "搜联盟接口请求失败");
+    err.errCode = resData.errCode;
+    err.requestID = resData.requestID;
+    throw err;
+  }
+
+  let resData = {};
+  let accountAttempts = 0;
+  for (
+    let attempt = 0;
+    attempt < LESO_ACCOUNT_POOL.length;
+    attempt += 1
+  ) {
+    const requestAccount = getLesoCurrentAccount();
+    accountAttempts += 1;
+    resData = await lesoRawRequest(pathWithQuery, { method, body });
+
+    if (resData.errCode === "0000" || resData.errCode === 0) {
+      return resData.data;
+    }
+
     if (resData.errCode === "ERR_UNAUTHORIZED") {
       // 会话失效：自动登录一次并重试
       await ensureLesoLogin();
       resData = await lesoRawRequest(pathWithQuery, { method, body });
-    } else if (resData.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED") {
-      // 当前账号额度用尽：切换到下一个账号并重试
-      await switchToNextAccount();
-      resData = await lesoRawRequest(pathWithQuery, { method, body });
+      if (resData.errCode === "0000" || resData.errCode === 0) {
+        return resData.data;
+      }
     }
+
+    if (resData.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED") {
+      setAccountStatus(requestAccount, { exhausted: true });
+      if (attempt < LESO_ACCOUNT_POOL.length - 1) {
+        await switchToNextAccount(requestAccount);
+        continue;
+      }
+    }
+    break;
   }
-  if (resData.errCode === "0000" || resData.errCode === 0) {
-    return resData.data;
-  }
-  const err = new Error(resData.message || "搜联盟接口请求失败");
+
+  const triedAllAccounts =
+    resData.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED" &&
+    accountAttempts >= LESO_ACCOUNT_POOL.length;
+  const message = triedAllAccounts
+    ? `已尝试 ${LESO_ACCOUNT_POOL.length} 个账号，均无可用查询额度。${resData.message ?? ""}`
+    : resData.message || "搜联盟接口请求失败";
+  const err = new Error(message);
   err.errCode = resData.errCode;
   err.requestID = resData.requestID;
   throw err;

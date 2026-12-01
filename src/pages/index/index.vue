@@ -320,9 +320,9 @@ const userInfo = ref({
   names: "",
   role: [1, 2, 3, 4, 5],
   num: 10,
-  competitionType: "5",
-  competitionTypeName: "大乱斗",
-  queueId: 450,
+  competitionType: "1",
+  competitionTypeName: "全部比赛",
+  queueId: 0,
   dateRange: "",
   batchBaseUrl: "地址1",
 });
@@ -393,7 +393,26 @@ function isSamePlayer(a, b) {
   return !!a?.nameInfoNew && a.nameInfoNew === b?.nameInfoNew;
 }
 
+function showBatchQueryError(error) {
+  const message = error?.message || "查询数据失败，请重试";
+  if (error?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED") {
+    uni.showModal({
+      title: "查询失败",
+      content: message,
+      showCancel: false,
+      confirmText: "知道了",
+    });
+    return;
+  }
+  uni.showToast({
+    title: message,
+    icon: "error",
+  });
+}
+
 async function getNewOnline(requestScope = "all") {
+  if (loading.value) return;
+  loading.value = true;
   let allrequestParams = [];
   if (requestScope === "all") {
     allrequestParams = options1.value.filter(v =>
@@ -433,7 +452,6 @@ async function getNewOnline(requestScope = "all") {
   });
   let resp = null;
   try {
-    loading.value = true;
     resp = await Promise.allSettled(allrequest);
     console.log("查在线相应", resp);
 
@@ -489,10 +507,13 @@ async function getNewOnline(requestScope = "all") {
         icon: "error",
       });
     } else {
-      uni.showToast({
-        title: allData.find(v => v.status === "rejected")?.reason?.message,
-        icon: "error",
-      });
+      const rejected = allData.filter(v => v.status === "rejected");
+      showBatchQueryError(
+        rejected.find(
+          v =>
+            v.reason?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED"
+        )?.reason ?? rejected[0]?.reason
+      );
     }
   } catch (error) {
     console.log("有错误", error);
@@ -504,6 +525,8 @@ async function getNewOnline(requestScope = "all") {
 
 const failHistoryData = ref([]);
 async function getNewHistorys(requestScope = "all") {
+  if (loading.value) return;
+  loading.value = true;
   let allrequestParams = [];
   if (requestScope === "all") {
     allrequestParams = options1.value.filter(v =>
@@ -548,7 +571,6 @@ async function getNewHistorys(requestScope = "all") {
   });
   let resp = null;
   try {
-    loading.value = true;
     resp = await Promise.allSettled(allrequest);
     console.log("相应战绩列表", resp);
 
@@ -598,10 +620,13 @@ async function getNewHistorys(requestScope = "all") {
         icon: "error",
       });
     } else {
-      uni.showToast({
-        title: allData.find(v => v.status === "rejected")?.reason?.message,
-        icon: "error",
-      });
+      const rejected = allData.filter(v => v.status === "rejected");
+      showBatchQueryError(
+        rejected.find(
+          v =>
+            v.reason?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED"
+        )?.reason ?? rejected[0]?.reason
+      );
     }
   } catch (error) {
     console.log("有错误", error);
@@ -617,7 +642,7 @@ const failRequest = ref([]);
 
 // 基础选项：地址3/4（搜联盟/峡谷查个分）支持海克斯大乱斗，地址1/2/5 不支持需隐藏
 const baseCompetitionOptions = [
-  { value: "1", label: "全部比赛" },
+  { value: "1", label: "全部比赛", queueId: 0 },
   { value: "2", label: "单双排", queueId: 420 },
   { value: "3", label: "灵活排位", queueId: 440 },
   { value: "4", label: "匹配赛", queueId: 430 },
