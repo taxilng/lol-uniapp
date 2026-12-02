@@ -59,7 +59,7 @@ const { list, listOnline, editStatus, dataRange } = toRefs(props);
 const currentTabs = ref(0);
 const tabs = ref([
   { name: "总胜场", value: "TotalVictoryField", sort: sortField },
-  { name: "在线时间", value: "onlineTimeOld", sort: sortOnlineTimeOld },
+  { name: "在线时间", value: "onlineTimeOld", sort: sortOnlineTimeMixed },
   { name: "总胜率", value: "TotalWinRate", sort: sortTotalWinRateField },
   { name: "总CARRY", value: "allCarry", sort: sortAllCarry },
   { name: "黑胜场", value: "blackField", sort: sortBlackfield },
@@ -73,6 +73,10 @@ function tabChange(item) {
 }
 
 const emit = defineEmits(["activeTabChange"]);
+// 在线时间 tab（接口1/2/5 为 onlineTimeOld，接口3/4 为 onlineTime）都读 listOnline（lolOnline 缓存）
+function isOnlineTab() {
+  return ["onlineTimeOld", "onlineTime"].includes(activeTab.value?.value);
+}
 watch(
   () => activeTab.value?.value,
   val => emit("activeTabChange", val),
@@ -82,7 +86,7 @@ watch(
 const currentTabs3 = ref(0);
 const tabs3 = ref([
   { name: "总胜场", value: "TotalVictoryField", sort: sortField },
-  { name: "在线时间", value: "onlineTime", sort: sortOnlineTime },
+  { name: "在线时间", value: "onlineTime", sort: sortOnlineTimeMixed },
 ]);
 function tabChange3(item) {
   // console.log("item", item);
@@ -165,14 +169,85 @@ function sortBlackfield(a, b) {
   );
 }
 
-function sortOnlineTime(a, b) {
-  if (a?.currentGame?.gameName) {
-    return 1;
+// 统一的"最近活跃时间"提取（毫秒时间戳），兼容接口1/2/5 与接口3/4 混排在同一列表。
+// 返回值越大越新：Infinity = 正在游戏中，-Infinity = 无任何时间信息（排最后）
+function getOnlineSortTime(item) {
+  // 正在游戏中（接口1 的 currentGame/curryMap；接口3/4 无实时对局接口不会命中）
+  if (item?.curryMap || item?.currentGame?.gameName) return Infinity;
+
+  const onlineInfo = item?.onlineInfo;
+  // 接口1：明确的在线状态，视为最近活跃
+  if (onlineInfo === "在线" || onlineInfo === "不在游戏中") return Date.now();
+
+  // 接口3/4：lastGameDate 为毫秒时间戳（兼容秒级）
+  const lastGameTime = parseLooseTime(item?.lastGameDate);
+  if (lastGameTime) return lastGameTime;
+
+  // 接口1：完整时间文本（"2026-05-06 12:34:56"）
+  if (
+    typeof onlineInfo === "string" &&
+    /^\d{4}-\d{1,2}-\d{1,2}/.test(onlineInfo)
+  ) {
+    const time = new Date(onlineInfo.replace(/-/g, "/")).getTime();
+    if (!Number.isNaN(time)) return time;
   }
-  if (b?.currentGame?.gameName) {
-    return -1;
+
+  // 接口1：括号内时刻（如 "(05-06 12:34:56)"），按今年该时刻算
+  const bracketTime = parseLooseTime(extractTimeFromText(onlineInfo));
+  if (bracketTime) return bracketTime;
+
+  // 接口1：相对时间文本（"x分钟前"/"x小时前"/"x天前"）
+  if (typeof onlineInfo === "string") {
+    const rel = onlineInfo.match(/(\d+)\s*(分钟|小时|天)前/);
+    if (rel) {
+      const unit = { 分钟: 60e3, 小时: 3600e3, 天: 86400e3 }[rel[2]];
+      return Date.now() - Number(rel[1]) * unit;
+    }
   }
-  return a.lastGameDate - b.lastGameDate;
+
+  // 兜底：拿不到在线时间时，以最后一局的结束时间为准
+  // effectiveCompetition[0] 是最近一局（接口1），list[0] 同样是新→旧排列
+  const lastTitle =
+    item?.effectiveCompetition?.[0]?.titleTime ?? item?.list?.[0]?.titleTime;
+  const lastTime = parseLooseTime(lastTitle);
+  if (lastTime) return lastTime;
+
+  return -Infinity;
+}
+
+// 宽松解析时间：支持毫秒/秒级时间戳、"MM-DD HH:mm"（自动补年）、"yyyy-MM-dd HH:mm..."
+function parseLooseTime(text) {
+  if (!text) return null;
+  const str = String(text).trim();
+  if (/^\d{9,13}$/.test(str)) {
+    const num = Number(str);
+    return num > 1e12 ? num : num * 1000;
+  }
+  const now = new Date();
+  let full = str;
+  // "MM-DD ..." 开头的补上当前年份
+  if (/^\d{1,2}-\d{1,2}/.test(str)) {
+    full = `${now.getFullYear()}-${str}`;
+  }
+  if (!/^\d{4}-\d{1,2}-\d{1,2}/.test(full)) return null;
+  const time = new Date(full.slice(0, 19).replace(/-/g, "/")).getTime();
+  if (Number.isNaN(time)) return null;
+  // 未来时间视为去年同日（跨年的旧战绩，"12-30" 在 1 月看不能当成今年年底）
+  if (time > Date.now() + 60e3) {
+    const date = new Date(time);
+    date.setFullYear(date.getFullYear() - 1);
+    return date.getTime();
+  }
+  return time;
+}
+
+// 在线时间排序（升序，sortList 会 reverse 成新→旧），接口1/3/4 混排统一走这里
+function sortOnlineTimeMixed(a, b) {
+  const timeA = getOnlineSortTime(a);
+  const timeB = getOnlineSortTime(b);
+  if (timeA > timeB) return 1;
+  if (timeA < timeB) return -1;
+  return 0;
 }
 
 function extractTimeFromText(text) {
@@ -183,42 +258,6 @@ function extractTimeFromText(text) {
     return match[1];
   } else {
     return null;
-  }
-}
-
-function sortOnlineTimeOld(a, b) {
-  // console.log("a", a);
-  // console.log("b", b);
-  if (a?.curryMap || ["在线", "不在游戏中"].includes(a?.onlineInfo)) {
-    return 1;
-  }
-  if (b?.curryMap || ["在线", "不在游戏中"].includes(b?.onlineInfo)) {
-    return -1;
-  }
-  const aTime =
-    a.onlineInfo === null
-      ? a.effectiveCompetition?.[0]?.titleTime
-        ? `${new Date().getFullYear()}-${a.effectiveCompetition[0].titleTime.slice(
-            0,
-            13
-          )}`
-        : null
-      : extractTimeFromText(a.onlineInfo);
-  const bTime =
-    b.onlineInfo === null
-      ? b.effectiveCompetition?.[0]?.titleTime
-        ? `${new Date().getFullYear()}-${b.effectiveCompetition[0].titleTime.slice(
-            0,
-            13
-          )}`
-        : null
-      : extractTimeFromText(b.onlineInfo);
-  if (!aTime) return -1;
-  if (!bTime) return 1;
-  if (aTime < bTime) {
-    return -1;
-  } else {
-    return 1;
   }
 }
 
@@ -250,8 +289,7 @@ function sortField(a, b) {
 // }
 
 const sortList = computed(() => {
-  const mylist =
-    activeTab.value.value === "onlineTimeOld" ? listOnline.value : list.value;
+  const mylist = isOnlineTab() ? listOnline.value : list.value;
 
   const result = mylist?.map((item, index) => ({
     ...item,
@@ -263,8 +301,7 @@ const sortList = computed(() => {
 });
 
 function handleDelItem(index) {
-  const mylist =
-    activeTab.value.value === "onlineTimeOld" ? listOnline.value : list.value;
+  const mylist = isOnlineTab() ? listOnline.value : list.value;
   mylist.splice(index, 1);
 
   if (uni.getStorageSync("lol")) {

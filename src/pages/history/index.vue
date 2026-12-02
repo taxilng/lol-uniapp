@@ -535,6 +535,8 @@ async function update3(init) {
         puuid: full.puuid,
         serverId: full.serverId,
       };
+      // 接口3/4 的在线查询与接口1/2/5 共用 lolOnline 缓存，按 nameInfoNew 替换/追加
+      saveLolOnlineCache(recordData.value);
     } else {
       // 滚动加载：按页增量拉取（每页 20 场）
       const page = beginIdx.value / 20 + 1;
@@ -604,6 +606,27 @@ onReachBottom(() => {
   handleScrollToBottom1();
 });
 
+// 把战绩记录 upsert 进 lolOnline 缓存（接口1/2/5 与接口3/4 的在线查询共用一个存储）
+// 按 nameInfoNew 匹配：同一玩家无论用哪个接口查，都替换同一条记录
+function saveLolOnlineCache(record, fallbackKey) {
+  const matchKey = record?.nameInfoNew || fallbackKey;
+  if (!matchKey) return;
+  try {
+    const lolOnlineRaw = uni.getStorageSync("lolOnline");
+    const lolOnlineArr = lolOnlineRaw ? JSON.parse(lolOnlineRaw) : [];
+    if (!Array.isArray(lolOnlineArr)) return;
+    const idx = lolOnlineArr.findIndex(v => v.nameInfoNew === matchKey);
+    if (idx !== -1) {
+      lolOnlineArr[idx] = record;
+    } else {
+      lolOnlineArr.push(record);
+    }
+    uni.setStorageSync("lolOnline", JSON.stringify(lolOnlineArr));
+  } catch (error) {
+    console.log("更新 lolOnline 缓存失败", error);
+  }
+}
+
 function updateRecord() {
   const userHistory = historyStore.historyList ?? {};
   const { name: areaName } = areaMap[userHistory.areaId];
@@ -651,24 +674,7 @@ function updateRecord() {
 
       // 先取出已缓存的 lolOnline，再按 nameInfoNew 更新对应项后保存
       // 不能用 openId 匹配：同一账号不同大区的 openId 相同，会互相覆盖
-      const matchKey = newData.nameInfoNew || userHistory.nameInfoNew;
-      try {
-        const lolOnlineRaw = uni.getStorageSync("lolOnline");
-        const lolOnlineArr = lolOnlineRaw ? JSON.parse(lolOnlineRaw) : [];
-        if (Array.isArray(lolOnlineArr) && matchKey) {
-          const idx = lolOnlineArr.findIndex(
-            v => v.nameInfoNew === matchKey
-          );
-          if (idx !== -1) {
-            lolOnlineArr[idx] = newData;
-          } else {
-            lolOnlineArr.push(newData);
-          }
-          uni.setStorageSync("lolOnline", JSON.stringify(lolOnlineArr));
-        }
-      } catch (error) {
-        console.log("更新 lolOnline 缓存失败", error);
-      }
+      saveLolOnlineCache(newData, userHistory.nameInfoNew);
 
       uni.showToast({
         title: "更新战绩成功",

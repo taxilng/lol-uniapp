@@ -482,18 +482,21 @@ async function getNewOnline(requestScope = "all") {
     console.log("失败数据", failOnlineData.value);
 
     newData = handlerMerge(newData);
+    // 与接口1/2/5 的在线查询一致：结果写入在线时间 tab（tableDataOnline/lolOnline），
+    // 不再混入总胜场 tab（tableData1/lol），两个 tab 数据分开存储
+    const myTableData = tableDataOnline.value;
     newData.forEach(y => {
-      const findIdx = tableData1.value.findIndex(v => isSamePlayer(y, v));
+      const findIdx = myTableData.findIndex(v => isSamePlayer(y, v));
       if (findIdx !== -1) {
-        tableData1.value[findIdx] = {
-          ...tableData1.value[findIdx],
-          currentGame: y.currentGame,
-          onlineInfo: y.onlineInfo,
-          lastGameDate: y.lastGameDate,
-          assets: y.assets,
-        };
+        myTableData[findIdx] = y;
+        // 清理历史遗留的重复记录（旧链路按不同键写入导致的同名多条）
+        for (let i = myTableData.length - 1; i > findIdx; i--) {
+          if (isSamePlayer(y, myTableData[i])) {
+            myTableData.splice(i, 1);
+          }
+        }
       } else {
-        tableData1.value.push(y);
+        myTableData.push(y);
       }
     });
     // console.log("中级接口过", newData, tableData1.value);
@@ -872,7 +875,11 @@ function save() {
 
 function clear() {
   // 根据 RecordList 当前排序 tab 清空：在线时间清 lolOnline，其他清 lol
-  if (recordSortTab.value === "onlineTimeOld") {
+  // 在线时间 tab 有两个值：接口1/2/5 为 onlineTimeOld，接口3/4 为 onlineTime
+  const isOnlineTab = ["onlineTimeOld", "onlineTime"].includes(
+    recordSortTab.value
+  );
+  if (isOnlineTab) {
     tableDataOnline.value = [];
     uni.removeStorageSync("lolOnline");
   } else {
