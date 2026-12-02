@@ -379,6 +379,9 @@ export async function czjLoginAndMe() {
 // 返回完整响应（含 message），用于区分「签到成功」和「今天已签到」
 export async function czjCheckin(code) {
   const path = "/User/checkin.php";
+  // 每次签到前都按当前账号重新登录。否则 H5 浏览器可能继续携带上一个账号
+  // 仍有效的会话 Cookie，导致本次签到记到上一个账号上。
+  await ensureCzjLogin();
   let resData = await czjRawRequest(path, { method: "POST", body: { code } });
   if (isCzjAuthExpired(resData)) {
     await ensureCzjLogin();
