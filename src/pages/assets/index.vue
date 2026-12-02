@@ -33,7 +33,7 @@
               {{ skin.skinName || skin.name || "未知皮肤" }}
             </text>
             <text v-if="getOwnedDate(skin)" class="asset-owned">
-              已拥有 {{ getOwnedDate(skin) }}
+              {{ getOwnedDate(skin) }}
             </text>
           </view>
         </view>
@@ -108,7 +108,7 @@ function imageKeys(skin) {
 
 function getSkinImageKey(skin) {
   return imageKeys(skin).find(
-    value => failedImages.value[String(value)] !== "png"
+    value => failedImages.value[String(value)] !== "png",
   );
 }
 
@@ -117,13 +117,13 @@ function getSkinImageUrl(skin) {
   if (key === undefined) return "";
   const extension = failedImages.value[String(key)] === "jpg" ? "png" : "jpg";
   return `https://game.gtimg.cn/images/lol/act/img/skinloading/${encodeURIComponent(
-    String(key)
+    String(key),
   )}.${extension}`;
 }
 
 function getOwnedDate(skin) {
   const createTime = String(skin?.createTime || "").match(
-    /^(\d{4})-(\d{1,2})-(\d{1,2})/
+    /^(\d{4})-(\d{1,2})-(\d{1,2})/,
   );
   if (createTime) {
     const [, year, month, day] = createTime;
