@@ -10,7 +10,7 @@
               :iconId="recordData.iconId"
               :loading="loading"
             />
-            <uv-icon @click="initUpdateRecord" class="mt-2" name="moments" color="#2979ff" size="28"></uv-icon>
+            <uv-icon @click="refreshRecords" class="mt-2" name="moments" color="#2979ff" size="28"></uv-icon>
           </view>
           
 
@@ -40,7 +40,7 @@
               v-html="renderImg(recordData.messageDetail)"
             ></view>
           </view>
-          <view class="ml-2 p-2" v-if="recordData.list" @click="initUpdate">
+          <view class="ml-2 p-2" v-if="recordData.list" @click="refreshRecords">
             <uv-icon name="reload" size="20"></uv-icon>
           </view>
         </view>
@@ -392,9 +392,19 @@ const handleScrollToBottom3 = throttle(
   { leading: true, trailing: false }
 );
 
-function initUpdate() {
+function isLesoOrCzjBase() {
+  const baseName = getBatchBaseUrlName();
+  return baseName === "地址3" || baseName === "地址4";
+}
+
+function refreshRecords() {
   beginIdx.value = 0;
-  update3(true);
+  allCount.value = 10;
+  if (isLesoOrCzjBase()) {
+    update3(true);
+    return;
+  }
+  updateRecord();
 }
 
 const allCount = ref(10);
@@ -402,7 +412,7 @@ const handleScrollToBottom1 = throttle(
   () => {
     console.log("滚动到底部");
     // 地址1、地址2 走 updateRecord；地址3、地址4 走 update3
-    if (getBatchBaseUrlName() === "地址3" || getBatchBaseUrlName() === "地址4") {
+    if (isLesoOrCzjBase()) {
       beginIdx.value += 20;
       update3();
       return;
@@ -413,17 +423,6 @@ const handleScrollToBottom1 = throttle(
   2000,
   { leading: true, trailing: false }
 );
-
-function initUpdateRecord() {
-  // 地址3（recordData.list）走 update3，地址1/2（recordData.data）走 updateRecord
-  if (recordData.value?.list) {
-    beginIdx.value = 0;
-    update3(true);
-    return;
-  }
-  allCount.value = 10;
-  updateRecord();
-}
 
 // 点击单局进详情：URL 带 nameInfoNew + gameIndex，刷新后可从本地缓存定位回这局
 function handleOpenHistoryDetail(item, index) {
@@ -499,55 +498,58 @@ function hideBrokenIcon(e) {
 
 // 接口3 列表更新
 async function update3(init) {
-  if (!recordData.value?.puuid) {
+  const baseName = getBatchBaseUrlName();
+  if (baseName !== "地址3" && baseName !== "地址4") {
+    return;
+  }
+  // 首次刷新可以没有 puuid，由地址3/4根据玩家名和标签解析；
+  // 后续分页必须已有 puuid，才能继续查询同一玩家。
+  if (!init && !recordData.value?.puuid) {
     return;
   }
   try {
     loading.value = true;
-    const baseName = getBatchBaseUrlName();
-    if (baseName === "地址3" || baseName === "地址4") {
-      // 地址3（搜联盟）/地址4（峡谷查个分）：nameInfoNew（名字#tag）→ resolve → 分页拉战绩
-      const isCzj = baseName === "地址4";
-      const [gameName, tagLine] = (recordData.value.nameInfoNew ?? "").split("#");
-      if (init) {
-        const full = isCzj
-          ? await czjFetchPlayerFull({ gameName, tagLine, count: 20 })
-          : await lesoFetchPlayerFull({ gameName, tagLine, count: 20 });
-        recordData.value = {
-          ...handlerso1Data({
-            baseInfo: full.base,
-            allrequestParams: [{ label: gameName, tagLine }],
-            list: full.matchHistory,
-          }),
-          serverId: full.serverId,
-        };
-      } else {
-        // 滚动加载：按页增量拉取（每页 20 场）
-        const page = beginIdx.value / 20 + 1;
-        const matchList = isCzj
-          ? await czjMatchPage({
-              region: recordData.value.serverId,
+    // 地址3（搜联盟）/地址4（峡谷查个分）：nameInfoNew（名字#tag）→ resolve → 分页拉战绩
+    const isCzj = baseName === "地址4";
+    const [gameName, tagLine] = (recordData.value.nameInfoNew ?? "").split("#");
+    if (init) {
+      const full = isCzj
+        ? await czjFetchPlayerFull({ gameName, tagLine, count: 20 })
+        : await lesoFetchPlayerFull({ gameName, tagLine, count: 20 });
+      recordData.value = {
+        ...handlerso1Data({
+          baseInfo: full.base,
+          allrequestParams: [{ label: gameName, tagLine }],
+          list: full.matchHistory,
+        }),
+        puuid: full.puuid,
+        serverId: full.serverId,
+      };
+    } else {
+      // 滚动加载：按页增量拉取（每页 20 场）
+      const page = beginIdx.value / 20 + 1;
+      const matchList = isCzj
+        ? await czjMatchPage({
+            region: recordData.value.serverId,
+            puuid: recordData.value.puuid,
+            page,
+            size: 20,
+          })
+        : (
+            await lesoMatchAnalysis({
+              serverId: recordData.value.serverId,
               puuid: recordData.value.puuid,
               page,
               size: 20,
+              tag: -1,
             })
-          : (
-              await lesoMatchAnalysis({
-                serverId: recordData.value.serverId,
-                puuid: recordData.value.puuid,
-                page,
-                size: 20,
-                tag: -1,
-              })
-            )?.matchHistory ?? [];
-        const newData = handlerso1Data({
-          baseInfo: recordData.value,
-          allrequestParams: [{ label: gameName, tagLine }],
-          list: matchList,
-        });
-        recordData.value.list = [...recordData.value.list, ...newData?.list];
-      }
-      return;
+          )?.matchHistory ?? [];
+      const newData = handlerso1Data({
+        baseInfo: recordData.value,
+        allrequestParams: [{ label: gameName, tagLine }],
+        list: matchList,
+      });
+      recordData.value.list = [...recordData.value.list, ...newData?.list];
     }
   } catch (error) {
     console.log("错误2", error);
@@ -591,10 +593,10 @@ function renderImg(messageDetail) {
 
 const loading = ref(false);
 
-// 页面滚动到底部：地址3（recordData.list）走 update3，地址1/2（recordData.data）走 updateRecord
+// 页面滚动到底部：按当前接口地址决定分页查询方式，避免切换地址后沿用旧数据结构
 onReachBottom(() => {
   if (loading.value) return;
-  if (recordData.value?.list) {
+  if (isLesoOrCzjBase()) {
     handleScrollToBottom3();
     return;
   }
