@@ -1,7 +1,68 @@
 import { getBaseUrl } from "@/utils/auth";
 
-export const searchPlayerAll = (data, baseUrl = getBaseUrl()) =>
-  uni.request({ url: `${baseUrl}/lzyumi/lol/info`, data });
+// #ifdef APP-PLUS
+function requestAndroidGet(url, referer) {
+  return new Promise((resolve, reject) => {
+    const xhr = new plus.net.XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.setRequestHeader("Accept", "application/json, text/plain, */*");
+    xhr.setRequestHeader("Accept-Language", "zh-CN,zh;q=0.9");
+    // 地址1会按请求来源选择上游链路，缺少 Referer 时会走进异常分支返回 NPE。
+    xhr.setRequestHeader("Referer", referer);
+    xhr.timeout = 30000;
+    xhr.onreadystatechange = () => {
+      if (xhr.readyState !== 4) return;
+
+      let data = xhr.responseText;
+      try {
+        data = JSON.parse(data);
+      } catch {
+        // Keep non-JSON responses compatible with uni.request.
+      }
+
+      const response = {
+        data,
+        statusCode: xhr.status,
+        header: {},
+      };
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(response);
+      } else {
+        reject({
+          errMsg: `request:fail statusCode ${xhr.status}`,
+          ...response,
+        });
+      }
+    };
+    xhr.onerror = () => reject({ errMsg: "request:fail" });
+    xhr.ontimeout = () => reject({ errMsg: "request:fail timeout" });
+    xhr.send();
+  });
+}
+// #endif
+
+export const searchPlayerAll = (data, baseUrl = getBaseUrl()) => {
+  const url = `${baseUrl}/lzyumi/lol/info`;
+
+  // #ifdef APP-PLUS
+  if (uni.getSystemInfoSync().platform === "android") {
+    const query = Object.entries(data || {})
+      .filter(([, value]) => value !== undefined && value !== null)
+      .map(
+        ([key, value]) =>
+          `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`
+      )
+      .join("&");
+
+    return requestAndroidGet(
+      query ? `${url}?${query}` : url,
+      `${baseUrl.replace(/\/+$/, "")}/`
+    );
+  }
+  // #endif
+
+  return uni.request({ url, data, method: "GET" });
+};
 
 // 查询战绩列表
 // openId: HKrfJ4eSdQZsr9zzTJKVww==

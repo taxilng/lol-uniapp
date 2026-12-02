@@ -544,6 +544,7 @@ async function getHistoryOne() {
           }
         }
         if (!res.data) {
+          console.log("失败2", res);
           uni.showToast({
             title: "查询数据失败，请重试",
             icon: "error",
@@ -563,8 +564,11 @@ async function getHistoryOne() {
       .catch(error => {
         console.log("错误", error);
         uni.showToast({
-          message: "查询数据失败，请重试",
-          type: "error",
+          title:
+            error?.data?.message ||
+            error?.errMsg ||
+            "查询数据失败，请重试",
+          icon: "none",
         });
         loading.value = false;
       });

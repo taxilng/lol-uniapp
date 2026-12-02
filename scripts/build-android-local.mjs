@@ -30,6 +30,7 @@ const androidSdk =
   path.join(os.homedir(), 'Library', 'Android', 'sdk')
 const args = new Set(process.argv.slice(2))
 const checkOnly = args.has('--check')
+const frontendOnly = args.has('--frontend-only')
 const skipBuild = args.has('--skip-build')
 
 function log(message) {
@@ -478,7 +479,10 @@ function buildFrontendWithHBuilderX() {
   const builtCompilerVersion = appConfig.match(
     /["']?compilerVersion["']?\s*:\s*["']([^"']+)["']/,
   )?.[1]
-  if (!builtCompilerVersion?.startsWith(`${expectedCompilerVersion}.`)) {
+  if (
+    builtCompilerVersion !== expectedCompilerVersion &&
+    !builtCompilerVersion?.startsWith(`${expectedCompilerVersion}.`)
+  ) {
     fail(
       `编译产物版本校验失败。期望 ${expectedCompilerVersion}，` +
         `实际为 ${builtCompilerVersion || '未知'}。`,
@@ -701,6 +705,11 @@ function main() {
 
   if (checkOnly) {
     printCheck(info)
+    return
+  }
+
+  if (frontendOnly) {
+    buildFrontendWithHBuilderX()
     return
   }
 

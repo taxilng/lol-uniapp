@@ -963,14 +963,20 @@ async function getHistorys(searchType = "history", searchRange = "all") {
       filter,
       openId: "",
       ...sign,
-    }).then(res => ({ ...res.data, idx }))
+    })
+      .then(res => ({ ...res.data, idx }))
+      .catch(requestError => ({ requestError, idx }))
   );
   let resp = [];
   const failResp = [];
   try {
     for await (const result of allrequest) {
       // console.log("打印接口result", result);
-      if (result.battleInfo) {
+      const requestParam = allrequestParams[result.idx];
+      if (result.requestError) {
+        failResp.push(requestParam);
+        console.log("单项请求失败", result.requestError);
+      } else if (result.battleInfo) {
         resp.push(result);
         let newData = resp.map(x => {
           return {
@@ -997,7 +1003,7 @@ async function getHistorys(searchType = "history", searchRange = "all") {
           }
         });
       } else {
-        failResp.push(allrequestParams[result.idx]);
+        failResp.push(requestParam);
       }
 
       if (searchType === "history") {
@@ -1011,10 +1017,7 @@ async function getHistorys(searchType = "history", searchRange = "all") {
       // results.push(result);
       // renderResults(results); // 每次有新结果就更新UI
     }
-    const failNumber =
-      searchType === "history"
-        ? failRequest.value?.length
-        : failOnlineData.value?.length;
+    const failNumber = failResp.length;
     const successNumber = allrequestParams?.length - failNumber;
     // 查询有成功返回数据时，自动静默缓存一次
     if (successNumber > 0) {
@@ -1029,7 +1032,6 @@ async function getHistorys(searchType = "history", searchRange = "all") {
       icon: "error",
     });
   } catch (error) {
-    failResp.push(allrequestParams[result.idx]);
     if (searchType === "history") {
       failRequest.value = [...failResp];
       console.log("失败3", failRequest.value);

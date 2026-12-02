@@ -26,6 +26,7 @@
     "build:app": "uni build -p app",
     "build:android:local": "node scripts/build-android-local.mjs",
     "build:android:local:check": "node scripts/build-android-local.mjs --check",
+    "build:android:local:frontend": "node scripts/build-android-local.mjs --frontend-only",
     "build:app-android": "uni build -p app-android",
     "build:app-ios": "uni build -p app-ios",
     "build:custom": "uni build -p",
