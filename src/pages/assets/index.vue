@@ -87,8 +87,8 @@ let kind = "skins";
 
 onLoad(query => {
   kind = query.kind === "chromas" ? "chromas" : "skins";
-  openId = query.openId || "";
-  areaId = query.areaId || "";
+  openId = decodeQueryParam(query.openId);
+  areaId = decodeQueryParam(query.areaId);
   uni.setNavigationBarTitle({
     title: kind === "chromas" ? "炫彩预览" : "皮肤预览",
   });
@@ -112,6 +112,17 @@ onLoad(query => {
 function getCurrentInstanceEventChannel() {
   const pages = getCurrentPages();
   return pages[pages.length - 1]?.eventChannel;
+}
+
+// H5 的 onLoad query 会自动解码，微信小程序不会；这里补一次解码抹平差异。
+// openId 是 base64 形态（+/=），正常不含百分号，重复解码无副作用。
+function decodeQueryParam(value) {
+  if (!value) return "";
+  try {
+    return decodeURIComponent(value);
+  } catch (error) {
+    return value;
+  }
 }
 
 async function loadAssets() {
