@@ -280,6 +280,7 @@ function dateConfirm(e) {
 // 清空日期
 function clearDate() {
   dataRange.value = {};
+  defaultDate.value = [];
   userInfo.value.dateRange = ``;
 }
 
@@ -707,8 +708,6 @@ onMounted(() => {
   refreshCacheData();
   addSelectedUser();
   initDisplayMode();
-  // 初始化日期
-  initDate();
   initBatchBaseUrl();
   initBatchGameMode();
 });
@@ -769,22 +768,6 @@ function setParams() {
 }
 
 const defaultDate = ref([]);
-function initDate() {
-  const day = new Date().getDate();
-  const year = new Date().getFullYear();
-  const month = new Date().getMonth() + 1;
-  if (day === 1) {
-    defaultDate.value = [`${year}-${month}-1`, `${year}-${month}-2`];
-  } else {
-    defaultDate.value = [`${year}-${month}-1`, `${year}-${month}-${day}`];
-  }
-  userInfo.value.dateRange = `${defaultDate.value[0]}-${defaultDate.value[1]}`;
-  dataRange.value = {
-    before: defaultDate.value[0],
-    after: defaultDate.value[1],
-  };
-  // userInfo.value.num = calculationSessions();
-}
 
 function addUserOptions() {
   // 批量查询增加额外的召唤师
