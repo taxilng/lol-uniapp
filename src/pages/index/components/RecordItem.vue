@@ -155,6 +155,13 @@
           v-html="normalizeRecordHtml(item.messageDetail)"
         ></view>
       </view>
+      <PlayerAssets
+        v-if="mode === 'detailed' && item.assets"
+        class="mt-2"
+        :assets="item.assets"
+        :openId="item.openId || item.battleInfo?.openId"
+        :areaId="item.areaId || item.battleInfo?.areaId"
+      />
       <view class="flex flex-wrap text-sm text-gray-500 gap-2 mt-2">
         <view
           v-for="(info, key) in userInfos"
@@ -234,6 +241,7 @@
 import { ref, toRefs, computed } from "vue";
 
 import LolAvartar from "@/components/LolAvartar.vue";
+import PlayerAssets from "@/components/PlayerAssets.vue";
 import { EventBus } from "@/utils/event-bus.js";
 import { areaMap } from "@/utils/area.js";
 import {

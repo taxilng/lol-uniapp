@@ -486,6 +486,7 @@ async function getHistoryOne() {
           baseInfo: full.base,
           allrequestParams: [],
           list: full.matchHistory,
+          assets: full.assets,
           dataRange: dataRange.value,
         }),
         label: nicknameArr[0],

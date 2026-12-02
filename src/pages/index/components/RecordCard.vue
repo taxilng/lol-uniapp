@@ -26,6 +26,13 @@
         </view>
         <!-- 用户信息 -->
         <view class="flex-1">
+          <PlayerAssets
+            v-if="recordData.assets"
+            class="mb-2"
+            :assets="recordData.assets"
+            :openId="recordData.openId || recordData.battleInfo?.openId"
+            :areaId="recordData.areaId || recordData.battleInfo?.areaId"
+          />
           <view class="flex flex-wrap gap-4">
             <view
               v-for="(item, index) in descriptionItems"
@@ -224,6 +231,7 @@ import {
 } from "@/utils/auth";
 import { userHistoryStore } from "@/stores/userHistory";
 import HeroAvatar from "@/components/HeroAvatar.vue";
+import PlayerAssets from "@/components/PlayerAssets.vue";
 import useRewardedVideoAd from "@/useHooks/use_rewarded_video_ad";
 const { initVideoAd, showVideoAd } = useRewardedVideoAd();
 

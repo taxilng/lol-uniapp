@@ -1,4 +1,4 @@
-import { getBaseUrl } from "@/utils/auth";
+import { getBaseUrl, getSign } from "@/utils/auth";
 
 // #ifdef APP-PLUS
 function requestAndroidGet(url, referer) {
@@ -41,8 +41,8 @@ function requestAndroidGet(url, referer) {
 }
 // #endif
 
-export const searchPlayerAll = (data, baseUrl = getBaseUrl()) => {
-  const url = `${baseUrl}/lzyumi/lol/info`;
+function requestLzyumiGet(path, data, baseUrl = getBaseUrl()) {
+  const url = `${baseUrl}${path}`;
 
   // #ifdef APP-PLUS
   if (uni.getSystemInfoSync().platform === "android") {
@@ -62,7 +62,129 @@ export const searchPlayerAll = (data, baseUrl = getBaseUrl()) => {
   // #endif
 
   return uni.request({ url, data, method: "GET" });
-};
+}
+
+function parseResponseData(data) {
+  if (typeof data !== "string") return data;
+  try {
+    return JSON.parse(data);
+  } catch (error) {
+    return data;
+  }
+}
+
+function normalizeAssetCount(value) {
+  const match = String(value ?? "").match(/\d+/);
+  return match ? Number(match[0]) : 0;
+}
+
+function normalizeSkinName(value) {
+  return String(value || "")
+    .replace(/[（(][^）)]*[）)]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function findBaseSkin(chroma, skinList) {
+  const chromaName = normalizeSkinName(chroma?.skinName);
+  if (!chromaName) return null;
+
+  return skinList
+    .map(skin => ({
+      skin,
+      name: normalizeSkinName(skin?.skinName),
+    }))
+    .filter(({ name }) => name && chromaName.startsWith(name))
+    .sort((left, right) => right.name.length - left.name.length)[0]?.skin;
+}
+
+export function normalizeLzyumiAssets(payload) {
+  const source =
+    payload?.data && !Array.isArray(payload.data) ? payload.data : payload;
+  const allList = Array.isArray(source?.skinListInfoAll)
+    ? source.skinListInfoAll
+    : [];
+  const skinList = Array.isArray(source?.skinListInfo)
+    ? source.skinListInfo
+    : allList.filter(skin => Number(skin?.chromas) !== 1);
+  const chromaSource = Array.isArray(source?.skinListInfoXuanCai)
+    ? source.skinListInfoXuanCai
+    : [];
+  const chromaList = chromaSource.map(chroma => {
+    const baseSkin = findBaseSkin(chroma, skinList);
+    return baseSkin?.instance_id
+      ? {
+          ...chroma,
+          previewInstanceId: baseSkin.instance_id,
+        }
+      : chroma;
+  });
+
+  return {
+    heroes: normalizeAssetCount(source?.championStr),
+    skins: normalizeAssetCount(
+      source?.skinNumStrAll ?? source?.skinNumStr
+    ),
+    chromas: normalizeAssetCount(source?.skinNumStrXuanCai),
+    skinList,
+    chromaList,
+    source: "lzyumi",
+  };
+}
+
+// 地址1/2/5 玩家资产：英雄、皮肤、炫彩数量及预览列表
+export async function searchPlayerAssets(
+  { openId, areaId },
+  baseUrl = getBaseUrl()
+) {
+  const response = await requestLzyumiGet(
+    "/lzyumi/lol/info/findSkinListInfoAll",
+    {
+      openId,
+      areaId,
+      ...getSign(),
+    },
+    baseUrl
+  );
+  const payload = parseResponseData(response?.data);
+  if (!payload || payload.code !== 1) {
+    const error = new Error(payload?.message || "玩家资产查询失败");
+    error.code = payload?.code;
+    error.data = payload;
+    throw error;
+  }
+  return normalizeLzyumiAssets(payload);
+}
+
+export const searchPlayerAll = (data, baseUrl = getBaseUrl()) =>
+  requestLzyumiGet("/lzyumi/lol/info", data, baseUrl).then(async response => {
+    const payload = parseResponseData(response?.data);
+    const openId = payload?.battleInfo?.openId;
+    if (payload?.code !== 1 || !openId) {
+      return response;
+    }
+
+    try {
+      const assets = await searchPlayerAssets(
+        {
+          openId,
+          areaId: payload?.battleInfo?.areaId ?? data?.areaId,
+        },
+        baseUrl
+      );
+      return {
+        ...response,
+        data: {
+          ...payload,
+          assets,
+        },
+      };
+    } catch (error) {
+      // 资产是附加展示项，接口异常不能影响正常战绩查询
+      console.log("地址1/2/5玩家资产查询失败", error);
+      return response;
+    }
+  });
 
 // 查询战绩列表
 // openId: HKrfJ4eSdQZsr9zzTJKVww==

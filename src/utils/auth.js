@@ -346,6 +346,7 @@ export function handlerso1Data(source) {
     assistsMax: 0,
     pentaKills: 0,
     nameInfoNew: `${source?.label}#${source.tagLine}`,
+    assets: source?.assets,
   };
 
   // 搜联盟 statistics.summary 派生指标（仅地址3链路提供）
@@ -785,6 +786,7 @@ const RECORD_CACHE_FIELDS = [
   "pentaKills",
   "avgDamageShareOfTeam",
   "avgDamageTakenShareOfTeam",
+  "assets",
   "yourMatchPlayersList",
   // 排序、合并、重新查询需要
   "label",
@@ -806,6 +808,15 @@ const RECORD_CACHE_FIELDS = [
 export function trimLolRecordCache(record) {
   if (!record || typeof record !== "object") return record;
   const trimmed = pick(record, RECORD_CACHE_FIELDS);
+  if (trimmed.assets) {
+    // 资产列表较大，本地缓存只保留数量；打开预览时再按需拉取。
+    trimmed.assets = pick(trimmed.assets, [
+      "heroes",
+      "skins",
+      "chromas",
+      "source",
+    ]);
+  }
   if (trimmed.battleInfo) {
     // battleInfo 只留隐藏分查询（openId/areaId）和卡片展示的赛季汇总
     trimmed.battleInfo = {

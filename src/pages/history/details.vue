@@ -492,6 +492,7 @@ async function goSO1HistoryList(player) {
         allrequestParams: [],
         list: full.matchHistory,
         statistics: full.statistics,
+        assets: full.assets,
       }),
       serverId: full.serverId,
       currentGame: {},

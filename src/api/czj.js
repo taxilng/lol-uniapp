@@ -261,7 +261,10 @@ function ensureCzjLogin() {
   return loginPromise;
 }
 
-async function czjRequest(pathWithQuery, { method = "GET", body } = {}) {
+async function czjRequestResponse(
+  pathWithQuery,
+  { method = "GET", body } = {}
+) {
   const path = pathWithQuery.split("?")[0];
   let resData = await czjRawRequest(pathWithQuery, { method, body });
   if (path !== CZJ_LOGIN_PATH) {
@@ -278,7 +281,7 @@ async function czjRequest(pathWithQuery, { method = "GET", body } = {}) {
     }
   }
   if (resData.code === 0 || resData.code === 200) {
-    return resData.data;
+    return resData;
   }
   if (isCzjBannedRes(resData)) {
     bannedAccounts.add(getCzjCurrentAccount());
@@ -288,6 +291,32 @@ async function czjRequest(pathWithQuery, { method = "GET", body } = {}) {
   err.data = resData.data;
   err.banned = isCzjBannedRes(resData);
   throw err;
+}
+
+async function czjRequest(pathWithQuery, options) {
+  const resData = await czjRequestResponse(pathWithQuery, options);
+  return resData.data ?? {};
+}
+
+function normalizeAssetCount(value) {
+  const count = Number(value);
+  return Number.isFinite(count) ? count : 0;
+}
+
+// 玩家资产：英雄、皮肤、炫彩数量
+export async function czjPlayerAssets({ region, puuid }) {
+  // 该接口把资产字段直接放在响应根节点，没有 data 包装
+  const data = await czjRequestResponse("/api/get_assets.php", {
+    method: "POST",
+    body: { region, puuid },
+  });
+  return {
+    heroes: normalizeAssetCount(data?.heros ?? data?.heroes ?? data?.hero),
+    skins: normalizeAssetCount(data?.skins ?? data?.skin),
+    chromas: normalizeAssetCount(
+      data?.colorfuls ?? data?.chromas ?? data?.chroma ?? data?.colorful
+    ),
+  };
 }
 
 // 解析召唤师：游戏名 + 尾标 → { puuid, region(中文大区名) 等基础信息 }
@@ -398,7 +427,7 @@ export async function czjCheckin(code) {
 
 /**
  * 获取玩家完整数据（对齐搜联盟链路的 baseInfo + list 结构）
- * 返回 { puuid, serverId, base, matchHistory, statistics }
+ * 返回 { puuid, serverId, base, matchHistory, statistics, assets }
  */
 export async function czjFetchPlayerFull({
   gameName,
@@ -468,6 +497,14 @@ export async function czjFetchPlayerFull({
       }
     : undefined;
 
+  let assets;
+  try {
+    assets = await czjPlayerAssets({ region: serverId, puuid });
+  } catch (error) {
+    // 资产是附加展示项，接口异常不能影响正常战绩查询
+    console.log("峡谷查个分玩家资产查询失败", error);
+  }
+
   return {
     puuid,
     serverId,
@@ -481,5 +518,6 @@ export async function czjFetchPlayerFull({
     },
     matchHistory,
     statistics,
+    assets,
   };
 }

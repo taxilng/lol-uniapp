@@ -35,6 +35,13 @@
             <view class="mt-1 text-xs">
               在线时间: {{ recordData.onlineInfo }}
             </view>
+            <PlayerAssets
+              v-if="recordData.assets"
+              class="mt-1"
+              :assets="recordData.assets"
+              :openId="recordData.openId || recordData.battleInfo?.openId"
+              :areaId="recordData.areaId || recordData.battleInfo?.areaId"
+            />
             <view
               class="message-detail text-xs"
               v-html="normalizeRecordHtml(recordData.messageDetail)"
@@ -301,6 +308,7 @@ import { dataProcessing, handlerso1Data } from "@/utils/auth.js";
 import screenshot from "@/utils/screenshot";
 import { EventBus } from "@/utils/event-bus.js";
 import { userHistoryStore } from "@/stores/userHistory";
+import PlayerAssets from "@/components/PlayerAssets.vue";
 const historyStore = userHistoryStore();
 
 const dataRankEloNum = ref("");
@@ -522,6 +530,7 @@ async function update3(init) {
           baseInfo: full.base,
           allrequestParams: [{ label: gameName, tagLine }],
           list: full.matchHistory,
+          assets: full.assets,
         }),
         puuid: full.puuid,
         serverId: full.serverId,

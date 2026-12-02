@@ -445,6 +445,7 @@ async function getNewOnline(requestScope = "all") {
         list: full.matchHistory,
         currentGame: {},
         statistics: full.statistics,
+        assets: full.assets,
       };
     } catch (error) {
       console.log("错误2", error);
@@ -489,6 +490,7 @@ async function getNewOnline(requestScope = "all") {
           currentGame: y.currentGame,
           onlineInfo: y.onlineInfo,
           lastGameDate: y.lastGameDate,
+          assets: y.assets,
         };
       } else {
         tableData1.value.push(y);
@@ -564,6 +566,7 @@ async function getNewHistorys(requestScope = "all") {
         list: full.matchHistory,
         currentGame: {},
         statistics: full.statistics,
+        assets: full.assets,
       };
     } catch (error) {
       console.log("错误2", error);
