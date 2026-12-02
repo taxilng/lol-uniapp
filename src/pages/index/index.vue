@@ -759,6 +759,7 @@ onLoad(options => {
 
 EventBus.on("updateOption", () => {
   // console.log("触发更新哦");
+  addUserOptions();
   addSelectedUser();
   initDisplayMode();
 });
@@ -773,12 +774,18 @@ function setParams() {
 const defaultDate = ref([]);
 
 function addUserOptions() {
-  // 批量查询增加额外的召唤师
-  const userList = uni.getStorageSync("userList");
+  // 批量查询下拉 options 只展示设置页“显示”开关打开的召唤师（与勾选状态无关）
   try {
-    if (userList && Array.isArray(JSON.parse(userList))) {
-      options1.value = [...defaultUser, ...JSON.parse(userList)];
-    }
+    const pool = JSON.parse(uni.getStorageSync("userList"));
+    if (!Array.isArray(pool)) return;
+    const rawVisible = uni.getStorageSync("batchVisibleUserList");
+    let visibleList = rawVisible ? JSON.parse(rawVisible) : null;
+    // 没配置过可见名单时默认全部显示
+    if (!Array.isArray(visibleList)) visibleList = pool.map(v => v.value);
+    options1.value = [
+      ...defaultUser,
+      ...pool.filter(v => visibleList.includes(v.value)),
+    ];
   } catch (error) {
     console.log("添加召唤师报错", error);
   }

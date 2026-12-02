@@ -91,6 +91,19 @@ export function addUserList(userInfo) {
     );
     if (!flag) {
       list.push(userInfo);
+      // 新召唤师默认加入可见名单（仅在名单已初始化时维护）
+      const rawVisible = uni.getStorageSync("batchVisibleUserList");
+      if (rawVisible) {
+        try {
+          const visibleList = JSON.parse(rawVisible);
+          if (Array.isArray(visibleList) && !visibleList.includes(userInfo.value)) {
+            visibleList.push(userInfo.value);
+            uni.setStorageSync("batchVisibleUserList", JSON.stringify(visibleList));
+          }
+        } catch (error) {
+          console.log("维护可见名单失败", error);
+        }
+      }
     }
   } catch (error) {
     list = [userInfo];

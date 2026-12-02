@@ -1,34 +1,47 @@
 <template>
   <view class="max-w-screen-xl mx-auto h-full overflow-y-auto p-4">
-    <uv-form labelPosition="top" labelWidth="200">
-      <uv-form-item
-        label="批量查询的召唤师"
-        borderBottom
-        @click="openRolePick"
+    <view
+      class="mb-2 flex items-center justify-between"
+      @click="tableVisible = !tableVisible"
+    >
+      <text>批量查询的召唤师</text>
+      <uv-icon
+        :name="tableVisible ? 'arrow-down' : 'arrow-right'"
+        size="16"
+      ></uv-icon>
+    </view>
+    <template v-if="tableVisible">
+      <view class="text-sm flex items-center">
+        <text class="flex-1">昵称</text>
+        <text class="w-20 text-center">显示</text>
+        <text class="w-20 text-center">删除</text>
+      </view>
+      <view
+        class="mt-2 flex items-center"
+        v-for="(row, index) in tableUsers"
+        :key="row.value"
       >
-        <uv-input
-          disabled
-          disabledColor="#ffffff"
-          placeholder="请选择"
-          border="none"
-        >
-        </uv-input>
-        <template v-slot:right>
-          <uv-icon name="arrow-right"></uv-icon>
-        </template>
-      </uv-form-item>
-      <!-- <uv-form-item label="默认选中召唤师" borderBottom @click="openRolePick2">
-        <uv-input
-          disabled
-          disabledColor="#ffffff"
-          placeholder="请选择"
-          border="none"
-        >
-        </uv-input>
-        <template v-slot:right>
-          <uv-icon name="arrow-right"></uv-icon>
-        </template>
-      </uv-form-item> -->
+        <text class="flex-1">{{ row.label }}</text>
+        <view class="w-20 flex justify-center">
+          <uv-switch
+            v-model="row.visible"
+            size="20"
+            @change="onVisibleChange(row)"
+          ></uv-switch>
+        </view>
+        <view class="w-20 flex justify-center">
+          <uv-button
+            size="small"
+            type="error"
+            :plain="true"
+            text="删除"
+            @click="deleteUser(index)"
+          ></uv-button>
+        </view>
+      </view>
+    </template>
+    <view class="mt-4"></view>
+    <uv-form labelPosition="top" labelWidth="200">
       <uv-form-item label="默认页面" borderBottom @click="openRolePick3">
         <uv-input
           v-model="defaultPage"
@@ -347,8 +360,19 @@
     </view>
     <!-- 搜联盟账号池使用情况 -->
     <view class="mb-4 mt-4">
-      <text class="font-bold" @click="onPoolTitleClick">搜联盟账号池</text>
-      <view class="mt-2 text-sm">
+      <view
+        class="flex items-center justify-between"
+        @click="lesoPoolVisible = !lesoPoolVisible"
+      >
+        <text class="font-bold" @click.stop="onPoolTitleClick"
+          >搜联盟账号池</text
+        >
+        <uv-icon
+          :name="lesoPoolVisible ? 'arrow-down' : 'arrow-right'"
+          size="16"
+        ></uv-icon>
+      </view>
+      <view v-if="lesoPoolVisible" class="mt-2 text-sm">
         <view class="flex border-b border-gray-300 py-1">
           <text class="flex-1">账号</text>
           <text class="flex-1">状态</text>
@@ -425,18 +449,6 @@
         ></uv-button>
       </view>
     </view>
-    <multiple-select
-      v-model="show"
-      :data="userOptions"
-      :default-selected="user"
-      @confirm="confirmRole"
-    ></multiple-select>
-    <multiple-select
-      v-model="show2"
-      :data="allUserOptions"
-      :default-selected="selectedUser"
-      @confirm="confirmRole2"
-    ></multiple-select>
     <uv-picker
       ref="pickerRef"
       :columns="[tabList]"
@@ -468,7 +480,6 @@ import {
 } from "@/utils/area.js";
 import { getGuid } from "@/utils/auth.js";
 import { EventBus } from "@/utils/event-bus.js";
-import multipleSelect from "@/components/multiple-select";
 import { getBspapp } from "@/axios/api.js";
 import {
   lesoLogin,
@@ -499,7 +510,7 @@ onMounted(() => {
 
 function init() {
   initUserOptions();
-  initselectedUserOptions();
+  initUserTable();
   initBaseUrl();
   initDefaultPage();
   initAuth();
@@ -509,8 +520,6 @@ function init() {
   initVconsole();
 }
 
-const user = ref([]);
-const userOptions = ref([]);
 const allUserOptions = ref([...defaultUser]);
 
 // 清除缓存
@@ -633,6 +642,7 @@ function initAuth() {
 }
 
 // 搜联盟账号池使用情况表格（登录过/已用完，高亮当前账号）
+const lesoPoolVisible = ref(false);
 const lesoAccountRows = ref([]);
 function refreshLesoAccounts() {
   const status = getLesoAccountStatus();
@@ -962,55 +972,76 @@ function initVconsole() {
   if (vconsoleEnabled.value) setVconsole(true);
 }
 
-const show = ref(false);
-function openRolePick() {
-  show.value = true;
-}
-function confirmRole(data) {
-  console.log("选择的", data);
-  uni.setStorageSync("userList", JSON.stringify(data));
-  getStorageStr();
+// 批量查询的召唤师表格：昵称 / 显示 / 删除
+const tableUsers = ref([]);
+// 表格默认收起，点击标题展开
+const tableVisible = ref(false);
+
+function readJsonStorage(key, fallback = []) {
+  try {
+    const raw = uni.getStorageSync(key);
+    if (raw && Array.isArray(JSON.parse(raw))) {
+      return JSON.parse(raw);
+    }
+  } catch (error) {
+    console.log(key + " 解析报错", error);
+  }
+  return fallback;
 }
 
-const show2 = ref(false);
-function openRolePick2() {
-  show2.value = true;
+function initUserOptions() {
+  // 合并下拉等处还在用的全量账号池
+  const userListArr = readJsonStorage("userList");
+  allUserOptions.value = [...defaultUser, ...userListArr];
 }
-function confirmRole2(data) {
-  console.log("选择的2", data);
-  const newData = data.map(v => v.value);
-  uni.setStorageSync("selectedUserList", JSON.stringify(newData));
+
+function initUserTable() {
+  const pool = readJsonStorage("userList");
+  // 可见名单独立于勾选名单；没配置过时默认全部显示
+  const rawVisible = uni.getStorageSync("batchVisibleUserList");
+  const visibleList = rawVisible ? readJsonStorage("batchVisibleUserList") : null;
+  tableUsers.value = [...defaultUser, ...pool].map(u => ({
+    ...u,
+    visible: visibleList ? visibleList.includes(u.value) : true,
+  }));
+}
+
+// 显示开关：只控制批量查询下拉的 options，不影响勾选状态
+function onVisibleChange(row) {
+  let visibleList = readJsonStorage("batchVisibleUserList", null);
+  if (!Array.isArray(visibleList)) {
+    // 首次切换：以“全部可见”为基数做增减
+    visibleList = readJsonStorage("userList").map(v => v.value);
+  }
+  visibleList = row.visible
+    ? [...new Set([...visibleList, row.value])]
+    : visibleList.filter(v => v !== row.value);
+  uni.setStorageSync("batchVisibleUserList", JSON.stringify(visibleList));
   EventBus.emit("updateOption");
   getStorageStr();
 }
 
-function initUserOptions() {
-  // 批量查询增加额外的召唤师
-  const userList = uni.getStorageSync("userList");
-  try {
-    if (userList && Array.isArray(JSON.parse(userList))) {
-      const userListArr = JSON.parse(userList);
-      userOptions.value = userListArr;
-      allUserOptions.value = [...defaultUser, ...userListArr];
-      user.value = userListArr.map(v => v.value);
-    }
-  } catch (error) {
-    console.log("召唤师报错", error);
+// 删除：从账号池、勾选名单、显示名单里一并移除
+function deleteUser(index) {
+  const row = tableUsers.value[index];
+  if (!row) return;
+  const pool = readJsonStorage("userList").filter(v => v.value !== row.value);
+  uni.setStorageSync("userList", JSON.stringify(pool));
+  const selected = readJsonStorage("selectedUserList").filter(
+    v => v !== row.value
+  );
+  uni.setStorageSync("selectedUserList", JSON.stringify(selected));
+  const visibleList = readJsonStorage("batchVisibleUserList", null);
+  if (Array.isArray(visibleList)) {
+    uni.setStorageSync(
+      "batchVisibleUserList",
+      JSON.stringify(visibleList.filter(v => v !== row.value))
+    );
   }
-}
-
-const selectedUser = ref([]);
-function initselectedUserOptions() {
-  // 批量查询增加额外的召唤师
-  const selectedUserList = uni.getStorageSync("selectedUserList");
-  try {
-    if (selectedUserList && Array.isArray(JSON.parse(selectedUserList))) {
-      const selectedUserArr = JSON.parse(selectedUserList);
-      selectedUser.value = selectedUserArr;
-    }
-  } catch (error) {
-    console.log("默认召唤师报错", error);
-  }
+  uni.showToast({ title: "已删除", icon: "success" });
+  EventBus.emit("updateOption");
+  initUserTable();
+  getStorageStr();
 }
 
 onMounted(() => {
@@ -1025,6 +1056,7 @@ function getStorageStr() {
     selectedUserList: uni.getStorageSync("selectedUserList"),
     defaultPage: uni.getStorageSync("defaultPage"),
     userList: uni.getStorageSync("userList"),
+    batchVisibleUserList: uni.getStorageSync("batchVisibleUserList"),
     mergeList: uni.getStorageSync("mergeList"),
     czjAccountPool: uni.getStorageSync("czjAccountPool"),
   };
