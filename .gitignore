@@ -19,3 +19,10 @@ dist
 *.njsproj
 *.sln
 *.sw?
+
+# Local Android packaging
+android-local/
+local.properties
+.gradle/
+**/build/
+*.apk

@@ -30,14 +30,21 @@
             <view
               v-for="(item, index) in descriptionItems"
               :key="index"
-              class="flex items-center mb-2 text-sm"
+              class="flex flex-wrap mb-2 text-sm"
+              :class="
+                item.label === '详细评价' ? 'items-start' : 'items-center'
+              "
             >
               <template v-if="item.value">
                 <view class="font-medium text-gray-600 whitespace-nowrap">
                   {{ item.label }}:
                 </view>
                 <view
-                  class="text-blue-500 ml-2"
+                  :class="
+                    item.label === '详细评价'
+                      ? 'message-detail mt-1 w-full'
+                      : 'text-blue-500 ml-2 break-words'
+                  "
                   v-html="
                     typeof item.value == 'number'
                       ? String(item.value)
@@ -102,7 +109,11 @@
             <view>
               <view class="mr-2 ml-4 greenRound">
                 <view
-                  v-html="replaceStrings(recordData?.curryMap?.title)"
+                  v-html="
+                    normalizeRecordHtml(
+                      replaceStrings(recordData?.curryMap?.title),
+                    )
+                  "
                 ></view>
               </view>
             </view>
@@ -202,11 +213,13 @@ import { useRouter } from "vue-router";
 import LolAvartar from "@/components/LolAvartar.vue";
 import { getRankEloInfo } from "@/axios/api.js";
 import { levelConfig } from "@/utils/area.js";
+import { getRankImage } from "@/utils/rankImage.js";
 import {
   getSign,
   parseTime,
   timePassed,
   replaceStrings,
+  normalizeRecordHtml,
   navigateToWithLimit,
 } from "@/utils/auth";
 import { userHistoryStore } from "@/stores/userHistory";
@@ -259,7 +272,7 @@ async function getRankElo(data) {
 }
 
 function getDanImg(item) {
-  return `/image/${item.tier?.slice(0, 2) || "王者"}.png`;
+  return getRankImage(item.tier);
 }
 
 const ranks = [
@@ -300,15 +313,13 @@ const descriptionItems = computed(() => [
       ? `${recordData.value.battleInfo?.seasonInfoMap?.maxTier}${recordData.value.battleInfo?.seasonInfoMap?.maxQueue}`
       : "",
   },
-  { label: "综合评价", value: recordData.value.message },
+  {
+    label: "综合评价",
+    value: normalizeRecordHtml(recordData.value.message),
+  },
   {
     label: "详细评价",
-    value: recordData.value.messageDetail
-      ?.replaceAll(
-        '<img style="margin-left:0.1rem;width: 0.36rem;" src="./image/zd.png">',
-        "",
-      )
-      ?.replaceAll("font-size: 0.36rem;", ""),
+    value: normalizeRecordHtml(recordData.value.messageDetail),
   },
   { label: "总局数", value: recordData.value.totalGames },
   { label: "赢", value: recordData.value.wins },
@@ -500,6 +511,9 @@ function handleOpenHistory() {
     openHistory();
   });
   /* #endif */
+  /* #ifdef APP-PLUS */
+  openHistory();
+  /* #endif */
   /* #ifdef H5 */
   openHistory();
   /* #endif */
@@ -554,6 +568,15 @@ function handleOpenCurrentDetailCorn() {
     border-radius: 50%;
     animation: indicatorpulse 4s infinite;
   }
+}
+
+.message-detail {
+  min-width: 0;
+  line-height: 1.7;
+  color: #2563eb;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
 }
 
 @keyframes indicatorpulse {

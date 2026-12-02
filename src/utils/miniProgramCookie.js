@@ -38,17 +38,17 @@ function extractCookiePair(setCookie) {
   return [...new Set(pairs)].join("; ");
 }
 
-// 微信小程序不会自动维护 uni.request 的会话 Cookie，需要手动持久化并回传。
+// 小程序和 App 不会像浏览器一样自动维护 uni.request 的会话 Cookie。
 export function getMiniProgramSessionCookie(storageKey) {
   let cookie = "";
-  // #ifdef MP-WEIXIN
+  // #ifndef H5
   cookie = String(uni.getStorageSync(storageKey) || "").trim();
   // #endif
   return cookie;
 }
 
 export function saveMiniProgramSessionCookie(storageKey, headers, cookies) {
-  // #ifdef MP-WEIXIN
+  // #ifndef H5
   const setCookie = getResponseHeader(headers, "set-cookie");
   const cookie = extractCookiePair(
     []
@@ -62,7 +62,7 @@ export function saveMiniProgramSessionCookie(storageKey, headers, cookies) {
 }
 
 export function clearMiniProgramSessionCookie(storageKey) {
-  // #ifdef MP-WEIXIN
+  // #ifndef H5
   uni.removeStorageSync(storageKey);
   // #endif
 }

@@ -8,15 +8,15 @@ import {
 /**
  * lolso1.com（搜联盟）接口封装
  *
- * 走 vite 代理 /leso -> https://r1.lolso1.com（同源下 HttpOnly 会话 cookie 由浏览器自动携带）
- * 微信小程序直连时需手动保存并回传 Set-Cookie。
+ * H5 开发环境走 vite 代理 /leso -> https://r1.lolso1.com（同源下会话 cookie 由浏览器自动携带）
+ * 微信小程序和 App 直连时需手动保存并回传 Set-Cookie。
  * 登录：POST /user/login { account, password, rememberMe }，成功后服务端 Set-Cookie 会话
  * 注意：同一账号重复登录会顶掉旧会话（浏览器登录会顶掉 App/其他端登录态）
  */
 
 let LESO_BASE = "/leso";
-// 微信小程序没有开发服务器代理，必须直接请求完整域名。
-// #ifdef MP-WEIXIN
+// 小程序和 App 没有开发服务器代理，必须直接请求完整域名。
+// #ifndef H5
 LESO_BASE = "https://r1.lolso1.com";
 // #endif
 

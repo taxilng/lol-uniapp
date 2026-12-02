@@ -146,10 +146,13 @@
       v-show="['normal', 'detailed'].includes(mode)"
     >
       <view class="mt-2" v-if="!['地址3', '地址4'].includes(batchBaseUrl) && mode === 'detailed'">
-        <view class="text-black" v-html="item.message"></view>
         <view
-          class="text-black mt-4"
-          v-html="handlerStr(item.messageDetail)"
+          class="message-detail text-black"
+          v-html="normalizeRecordHtml(item.message)"
+        ></view>
+        <view
+          class="message-detail text-black mt-4"
+          v-html="normalizeRecordHtml(item.messageDetail)"
         ></view>
       </view>
       <view class="flex flex-wrap text-sm text-gray-500 gap-2 mt-2">
@@ -233,7 +236,11 @@ import { ref, toRefs, computed } from "vue";
 import LolAvartar from "@/components/LolAvartar.vue";
 import { EventBus } from "@/utils/event-bus.js";
 import { areaMap } from "@/utils/area.js";
-import { navigateToWithLimit, getBatchBaseUrlName } from "@/utils/auth";
+import {
+  navigateToWithLimit,
+  getBatchBaseUrlName,
+  normalizeRecordHtml,
+} from "@/utils/auth";
 import { userHistoryStore } from "@/stores/userHistory";
 
 const props = defineProps({
@@ -249,15 +256,6 @@ const props = defineProps({
 const emits = defineEmits(["delItem"]);
 
 const { item, mode, activeTab, list, editStatus, dataRange } = toRefs(props);
-
-function handlerStr(str) {
-  return str
-    ?.replaceAll(
-      '<img style="margin-left:0.1rem;width: 0.36rem;" src="./image/zd.png">',
-      ""
-    )
-    ?.replaceAll("font-size: 0.36rem;", "");
-}
 
 function isCurrentMonth(dateStr) {
   // console.log("当前日期范围dataRange", dataRange.value);
@@ -681,11 +679,11 @@ function delItem() {
   }
 }
 .message-detail {
-  line-height: 32px;
-
-  // :deep(img) {
-  //   width: 1rem !important;
-  // }
+  min-width: 0;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
 }
 .avartarBox {
   position: relative;

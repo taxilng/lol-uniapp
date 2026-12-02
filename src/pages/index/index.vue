@@ -1,6 +1,6 @@
 <template>
   <view
-    class="max-w-screen-xl mx-auto h-full overflow-y-auto flex justify-between items-center"
+    class="max-w-screen-xl mx-auto flex justify-between items-center"
   >
     <uv-tabs :list="tabList" @click="changtab" :current="activeTab"></uv-tabs>
     <view class="mr-2" @click="setParams">

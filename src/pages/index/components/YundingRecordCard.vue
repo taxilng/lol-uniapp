@@ -205,6 +205,7 @@ import { useRouter } from "vue-router";
 import LolAvartar from "@/components/LolAvartar.vue";
 import { getRankEloInfo } from "@/axios/api.js";
 import { levelConfig } from "@/utils/area.js";
+import { getRankImage } from "@/utils/rankImage.js";
 import {
   getSign,
   parseTime,
@@ -236,7 +237,7 @@ const dataRankEloNum = ref("");
 const loading = ref(false);
 
 function getDanImg(item) {
-  return `/image/${item.tier?.slice(0, 2) || "王者"}.png`;
+  return getRankImage(item.tier);
 }
 
 const ranks = [

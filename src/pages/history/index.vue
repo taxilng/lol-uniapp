@@ -37,7 +37,7 @@
             </view>
             <view
               class="message-detail text-xs"
-              v-html="renderImg(recordData.messageDetail)"
+              v-html="normalizeRecordHtml(recordData.messageDetail)"
             ></view>
           </view>
           <view class="ml-2 p-2" v-if="recordData.list" @click="refreshRecords">
@@ -282,6 +282,7 @@ import {
   timePassed,
   navigateToWithLimit,
   replaceStrings,
+  normalizeRecordHtml,
   getBatchBaseUrlName,
   restoreLolRecord,
 } from "@/utils/auth";
@@ -582,15 +583,6 @@ onMounted(() => {
   }
 });
 
-function renderImg(messageDetail) {
-  return messageDetail
-    ?.replaceAll(
-      '<img style="margin-left:0.1rem;width: 0.36rem;" src="./image/zd.png">',
-      ""
-    )
-    ?.replaceAll("font-size: 0.36rem;", "");
-}
-
 const loading = ref(false);
 
 // 页面滚动到底部：按当前接口地址决定分页查询方式，避免切换地址后沿用旧数据结构
@@ -744,11 +736,11 @@ function handleShare() {
 }
 
 .message-detail {
+  min-width: 0;
   line-height: 24px;
-
-  :deep(img) {
-    width: 1rem !important;
-  }
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
 }
 
 .share {

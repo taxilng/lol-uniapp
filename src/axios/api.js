@@ -56,13 +56,18 @@ export const getYunDingDetailInfo = data =>
     data,
   });
 
+const BSPAPP_ORIGIN = "https://fund-api-url.rabt.top/http/user-center/";
+
 // 同步账号接口
-export const getBspapp = data =>
-  uni.request({
-    // 本地 H5 开发优先走 Vite 同源代理，生产环境仍使用环境变量中的完整地址。
-    url: import.meta.env.DEV
-      ? "/bspapp"
-      : import.meta.env.VITE_APP_BASE_URL,
+export const getBspapp = data => {
+  let url = BSPAPP_ORIGIN;
+  // #ifdef H5
+  url = import.meta.env.VITE_APP_BASE_URL || BSPAPP_ORIGIN;
+  if (import.meta.env.DEV) url = "/bspapp";
+  // #endif
+  return uni.request({
+    url,
     method: "post",
     data,
   });
+};

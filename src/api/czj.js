@@ -7,8 +7,8 @@ import {
 /**
  * chazhanji.cn（峡谷查个分）接口封装
  *
- * 走 vite 代理 /czj -> https://chazhanji.cn（同源会话 cookie 由浏览器自动携带）
- * 微信小程序直连时需手动保存并回传 Set-Cookie。
+ * H5 开发环境走 vite 代理 /czj -> https://chazhanji.cn（同源会话 cookie 由浏览器自动携带）
+ * 微信小程序和 App 直连时需手动保存并回传 Set-Cookie。
  * 登录：POST /User/login_password.php { account, password }，成功后服务端 Set-Cookie 会话
  * 注意：战绩/资产等查询接口要求当前会话先按 puuid 请求一次 /api/get_puuid.php 授权，
  * 否则返回 403「请刷新网页，即可恢复E3」
@@ -16,8 +16,8 @@ import {
 
 const CZJ_ORIGIN = "https://chazhanji.cn";
 let CZJ_BASE = "/czj";
-// 微信小程序没有开发服务器代理，必须直接请求完整域名。
-// #ifdef MP-WEIXIN
+// 小程序和 App 没有开发服务器代理，必须直接请求完整域名。
+// #ifndef H5
 CZJ_BASE = CZJ_ORIGIN;
 // #endif
 
@@ -108,8 +108,8 @@ function czjUrl(path, query = {}) {
 async function czjRawRequest(pathWithQuery, { method = "GET", body } = {}) {
   const path = pathWithQuery.split("?")[0];
   const header = { "Content-Type": "application/json" };
-  // #ifdef MP-WEIXIN
-  // 服务端会用 Origin 校验请求是否来自本站，仅携带 Cookie 会返回“非法调用”。
+  // #ifndef H5
+  // 服务端会用 Origin 校验请求是否来自本站，小程序和 App 也需要显式携带。
   header.Origin = CZJ_ORIGIN;
   // #endif
   if (path === CZJ_LOGIN_PATH) {

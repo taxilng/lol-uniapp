@@ -1272,3 +1272,29 @@ export function replaceStrings(str) {
   });
   return result;
 }
+
+// 接口详情包含 div/img/自定义标签，App 端直接 v-html 容易不显示。
+// 仅保留文字、换行和 br，避免 Android WebView 解析不完整。
+export function normalizeRecordHtml(value) {
+  if (value === null || value === undefined) {
+    return "";
+  }
+  return String(value)
+    .replace(/\r\n?/g, "\n")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, "")
+    .replace(/<input\b[^>]*\/?>/gi, "")
+    .replace(/<today\b[^>]*>[\s\S]*?<\/today\s*>/gi, "")
+    .replace(/<img\b[^>]*\/?>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<div\b[^>]*>/gi, "\n")
+    .replace(/<\/div\s*>/gi, "\n")
+    .replace(/<\/(?:p|section|article|header|footer|li|tr|h[1-6])\s*>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;|&#160;|&#xa0;/gi, " ")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n[ \t]+/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .replace(/\n/g, "<br>");
+}
