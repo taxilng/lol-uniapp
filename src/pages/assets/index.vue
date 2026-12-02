@@ -16,6 +16,7 @@
           v-for="(skin, index) in items"
           :key="skin.instance_id || skin.id || index"
           class="asset-card"
+          @click="openDetail(skin)"
         >
           <view class="asset-media">
             <image
@@ -39,6 +40,34 @@
         </view>
       </view>
     </scroll-view>
+
+    <view
+      v-if="detailSkin"
+      class="detail-mask"
+      @click="closeDetail"
+    >
+      <view class="detail-panel" @click.stop>
+        <view class="detail-close" @click="closeDetail">
+          <uv-icon name="close" size="22" color="#475569"></uv-icon>
+        </view>
+        <image
+          v-if="getSkinImageUrl(detailSkin)"
+          class="detail-image"
+          :src="getSkinImageUrl(detailSkin)"
+          mode="aspectFit"
+          @error="handleImageError(detailSkin)"
+        ></image>
+        <view v-else class="detail-image-empty">暂无图片</view>
+        <view class="detail-info">
+          <text class="detail-name">
+            {{ detailSkin.skinName || detailSkin.name || "未知皮肤" }}
+          </text>
+          <text v-if="getOwnedDateTime(detailSkin)" class="detail-time">
+            已拥有 {{ getOwnedDateTime(detailSkin) }}
+          </text>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -97,6 +126,15 @@ async function loadAssets() {
   }
 }
 
+// 点击卡片的大图弹窗
+const detailSkin = ref(null);
+function openDetail(skin) {
+  detailSkin.value = skin;
+}
+function closeDetail() {
+  detailSkin.value = null;
+}
+
 function imageKeys(skin) {
   return [
     skin?.previewInstanceId,
@@ -151,6 +189,27 @@ function handleImageError(skin) {
     ...failedImages.value,
     [key]: failedImages.value[key] === "jpg" ? "png" : "jpg",
   };
+}
+
+// 弹窗里展示到时分秒
+function getOwnedDateTime(skin) {
+  const createTime = String(skin?.createTime || "").match(
+    /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{1,2}):(\d{1,2}))?/,
+  );
+  if (createTime) {
+    const [, year, month, day, hour = "0", minute = "0", second = "0"] =
+      createTime;
+    return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")} ${hour.padStart(2, "0")}:${minute.padStart(2, "0")}:${second.padStart(2, "0")}`;
+  }
+
+  const timestamp = Number(skin?.create_time);
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return "";
+
+  const date = new Date(timestamp * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+
+  const pad = n => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 </script>
 
@@ -235,6 +294,85 @@ function handleImageError(skin) {
     rgba(15, 23, 42, 0.94) 100%
   );
   text-shadow: 0 1px 2px rgba(15, 23, 42, 0.7);
+}
+
+.detail-mask {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.62);
+}
+
+.detail-panel {
+  position: relative;
+  box-sizing: border-box;
+  width: calc(100% - 32px);
+  max-width: 960px;
+  padding: 16px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.3);
+}
+
+.detail-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #f1f5f9;
+}
+
+.detail-image {
+  display: block;
+  width: 100%;
+  height: 60vh;
+  border-radius: 6px;
+  background: #e2e8f0;
+}
+
+.detail-image-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 60vh;
+  border-radius: 6px;
+  background: #e2e8f0;
+  color: #94a3b8;
+  font-size: 14px;
+}
+
+.detail-info {
+  margin-top: 12px;
+}
+
+.detail-name {
+  display: block;
+  color: #0f172a;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.detail-time {
+  display: block;
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .asset-name {
