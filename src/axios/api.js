@@ -122,9 +122,7 @@ export function normalizeLzyumiAssets(payload) {
 
   return {
     heroes: normalizeAssetCount(source?.championStr),
-    skins: normalizeAssetCount(
-      source?.skinNumStrAll ?? source?.skinNumStr
-    ),
+    skins: normalizeAssetCount(source?.skinNumStr),
     chromas: normalizeAssetCount(source?.skinNumStrXuanCai),
     skinList,
     chromaList,
