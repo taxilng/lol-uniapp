@@ -279,6 +279,7 @@ function handleImageError(skin) {
   display: flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   padding: 16px;
   background: rgba(15, 23, 42, 0.62);
 }
@@ -286,7 +287,8 @@ function handleImageError(skin) {
 .asset-preview-panel {
   display: flex;
   flex-direction: column;
-  width: 100%;
+  box-sizing: border-box;
+  width: calc(100% - 32px);
   max-width: 960px;
   max-height: 86vh;
   overflow: hidden;
@@ -327,6 +329,8 @@ function handleImageError(skin) {
 }
 
 .asset-preview-scroll {
+  box-sizing: border-box;
+  width: 100%;
   height: 68vh;
   min-height: 240px;
   padding: 14px;
@@ -344,6 +348,8 @@ function handleImageError(skin) {
 
 .asset-preview-grid {
   display: grid;
+  box-sizing: border-box;
+  width: 100%;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
