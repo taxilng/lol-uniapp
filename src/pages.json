@@ -84,6 +84,17 @@
           }
         }
       ]
+    },
+    {
+      "root": "pages/assets",
+      "pages": [
+        {
+          "path": "index",
+          "style": {
+            "navigationBarTitleText": "皮肤预览"
+          }
+        }
+      ]
     }
   ],
   "globalStyle": {
