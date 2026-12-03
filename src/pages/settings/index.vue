@@ -1,137 +1,181 @@
 <template>
-  <view class="max-w-screen-xl mx-auto h-full overflow-y-auto p-4">
-    <view
-      class="mb-2 flex items-center justify-between"
-      @click="tableVisible = !tableVisible"
-    >
-      <text>批量查询的召唤师</text>
-      <uv-icon
-        :name="tableVisible ? 'arrow-down' : 'arrow-right'"
-        size="16"
-      ></uv-icon>
+  <view class="settings-page max-w-screen-xl mx-auto h-full overflow-y-auto">
+    <view class="settings-header">
+      <text class="settings-title">设置</text>
+      <text class="settings-subtitle">管理查询偏好、账号和本地数据</text>
     </view>
-    <template v-if="tableVisible">
-      <view class="text-sm flex items-center">
-        <text class="flex-1">昵称</text>
-        <text class="w-20 text-center">显示</text>
-        <text class="w-20 text-center">删除</text>
-      </view>
-      <view
-        class="mt-2 flex items-center"
-        v-for="(row, index) in tableUsers"
-        :key="row.value"
-      >
-        <text class="flex-1">{{ row.label }}</text>
-        <view class="w-20 flex justify-center">
-          <uv-switch
-            v-model="row.visible"
-            size="20"
-            @change="onVisibleChange(row)"
-          ></uv-switch>
+
+    <view class="settings-section">
+      <text class="section-label">查询设置</text>
+      <view class="settings-list">
+        <view
+          class="collapse-trigger"
+          @click="tableVisible = !tableVisible"
+        >
+          <view class="trigger-copy">
+            <text class="trigger-title">批量查询的召唤师</text>
+            <text class="trigger-hint">
+              {{ tableVisible ? `${tableUsers.length} 个召唤师` : "显示与删除" }}
+            </text>
+          </view>
+          <uv-icon
+            :name="tableVisible ? 'arrow-down' : 'arrow-right'"
+            size="16"
+            color="#94a3b8"
+          ></uv-icon>
         </view>
-        <view class="w-20 flex justify-center">
-          <uv-button
-            size="small"
-            type="error"
-            :plain="true"
-            text="删除"
-            @click="deleteUser(index)"
-          ></uv-button>
+        <view v-if="tableVisible" class="expand-area">
+          <view class="table-header table-row">
+            <text class="flex-1">昵称</text>
+            <text class="w-20 text-center">显示</text>
+            <text class="w-20 text-center">删除</text>
+          </view>
+          <view
+            class="table-row"
+            v-for="(row, index) in tableUsers"
+            :key="row.value"
+          >
+            <text class="flex-1 table-name">{{ row.label }}</text>
+            <view class="w-20 flex justify-center">
+              <uv-switch
+                v-model="row.visible"
+                size="20"
+                @change="onVisibleChange(row)"
+              ></uv-switch>
+            </view>
+            <view class="w-20 flex justify-center">
+              <uv-button
+                size="small"
+                type="error"
+                :plain="true"
+                text="删除"
+                @click="deleteUser(index)"
+              ></uv-button>
+            </view>
+          </view>
         </view>
+
+        <view class="section-divider"></view>
+        <uv-form class="settings-form" labelPosition="top" labelWidth="200">
+          <uv-form-item label="默认页面" borderBottom @click="openRolePick3">
+            <uv-input
+              v-model="defaultPage"
+              disabled
+              disabledColor="#ffffff"
+              placeholder="请选择"
+              border="none"
+            >
+            </uv-input>
+            <template v-slot:right>
+              <uv-icon name="arrow-right" color="#94a3b8"></uv-icon>
+            </template>
+          </uv-form-item>
+          <uv-form-item label="接口地址" borderBottom @click="openRolePick4">
+            <uv-input
+              v-model="baseUrl"
+              disabled
+              disabledColor="#ffffff"
+              placeholder="请选择"
+              border="none"
+            >
+            </uv-input>
+            <template v-slot:right>
+              <uv-icon name="arrow-right" color="#94a3b8"></uv-icon>
+            </template>
+          </uv-form-item>
+          <uv-form-item label="vConsole调试" borderBottom>
+            <uv-radio-group
+              v-model="vconsoleEnabled"
+              placement="row"
+              @change="onVconsoleChange"
+            >
+              <uv-radio
+                :customStyle="{ marginRight: '16px' }"
+                label="关闭"
+                :name="false"
+              ></uv-radio>
+              <uv-radio label="开启" :name="true"></uv-radio>
+            </uv-radio-group>
+          </uv-form-item>
+        </uv-form>
       </view>
-    </template>
-    <view class="mt-4"></view>
-    <uv-form labelPosition="top" labelWidth="200">
-      <uv-form-item label="默认页面" borderBottom @click="openRolePick3">
-        <uv-input
-          v-model="defaultPage"
-          disabled
-          disabledColor="#ffffff"
-          placeholder="请选择"
-          border="none"
-        >
-        </uv-input>
-        <template v-slot:right>
-          <uv-icon name="arrow-right"></uv-icon>
-        </template>
-      </uv-form-item>
-      <uv-form-item label="接口地址" borderBottom @click="openRolePick4">
-        <uv-input
-          v-model="baseUrl"
-          disabled
-          disabledColor="#ffffff"
-          placeholder="请选择"
-          border="none"
-        >
-        </uv-input>
-        <template v-slot:right>
-          <uv-icon name="arrow-right"></uv-icon>
-        </template>
-      </uv-form-item>
-      <uv-form-item label="vConsole调试" borderBottom>
-        <uv-radio-group
-          v-model="vconsoleEnabled"
-          placement="row"
-          @change="onVconsoleChange"
-        >
-          <uv-radio
-            :customStyle="{ marginRight: '16px' }"
-            label="关闭"
-            :name="false"
-          ></uv-radio>
-          <uv-radio label="开启" :name="true"></uv-radio>
-        </uv-radio-group>
-      </uv-form-item>
-    </uv-form>
-    <view class="mb-2">
-      <text class="mr-2">数据合并</text>
     </view>
-    <view class="text-sm">
-      <text class="inline-block w-36">源数据</text>
-      <text>合并到</text>
-    </view>
-    <view class="mt-2 flex" v-for="(single, index) in mergeList" :key="index">
-      <view @click="openMergePick('source', index)">
-        <uv-input
-          v-model="single.sourceName"
-          disabled
-          disabledColor="#ffffff"
-          placeholder="请选择"
-          border="none"
+
+    <view class="settings-section">
+      <text class="section-label">数据整理</text>
+      <view class="settings-list">
+        <view
+          class="collapse-trigger"
+          @click="mergeVisible = !mergeVisible"
         >
-        </uv-input>
-      </view>
-      <view @click="openMergePick('target', index)">
-        <uv-input
-          v-model="single.targetName"
-          disabled
-          disabledColor="#ffffff"
-          placeholder="请选择"
-          border="none"
-        >
-        </uv-input>
-      </view>
-      <uv-button
-        size="small"
-        :plain="true"
-        type="error"
-        @click="deleteLine(index)"
-        >删除</uv-button
-      >
-    </view>
-    <view class="mt-2">
-      <uv-button size="small" type="success" @click="addLine"
-        >添加一行</uv-button
-      >
-    </view>
-    <view class="flex flex-wrap items-center mt-2">
-      <view class="mr-4">
-        <uv-button
-          size="small"
-          type="primary"
-          text="确认"
-          @click="saveLine"
-        ></uv-button>
+          <view class="trigger-copy">
+            <text class="trigger-title">数据合并</text>
+            <text class="trigger-hint">将账号数据合并到目标表格</text>
+          </view>
+          <uv-icon
+            :name="mergeVisible ? 'arrow-down' : 'arrow-right'"
+            size="16"
+            color="#94a3b8"
+          ></uv-icon>
+        </view>
+        <view v-if="mergeVisible" class="expand-area">
+          <view class="merge-columns">
+            <text class="merge-column">源数据</text>
+            <text class="merge-column">合并到</text>
+            <text class="merge-action-label"></text>
+          </view>
+          <view
+            class="merge-row"
+            v-for="(single, index) in mergeList"
+            :key="index"
+          >
+            <view
+              class="merge-field"
+              @click="openMergePick('source', index)"
+            >
+              <uv-input
+                v-model="single.sourceName"
+                disabled
+                disabledColor="#ffffff"
+                placeholder="请选择"
+                border="none"
+              >
+              </uv-input>
+            </view>
+            <view
+              class="merge-field"
+              @click="openMergePick('target', index)"
+            >
+              <uv-input
+                v-model="single.targetName"
+                disabled
+                disabledColor="#ffffff"
+                placeholder="请选择"
+                border="none"
+              >
+              </uv-input>
+            </view>
+            <uv-button
+              class="merge-delete"
+              size="small"
+              :plain="true"
+              type="error"
+              @click="deleteLine(index)"
+              >删除</uv-button
+            >
+          </view>
+          <view class="action-row">
+            <uv-button size="small" type="success" @click="addLine"
+              >添加一行</uv-button
+            >
+            <uv-button
+              size="small"
+              type="primary"
+              text="确认"
+              @click="saveLine"
+            ></uv-button>
+          </view>
+        </view>
       </view>
     </view>
     <!-- <view class="mb-4 mt-4">
@@ -141,312 +185,306 @@
       href="https://lol.qq.com/gicp/news/423/2/1334/1.html"
       text="LOL版本公告"
     ></uv-link> -->
-    <uv-tabs
-      :list="tabAccountList"
-      @click="changtab"
-      :current="activeTab"
-    ></uv-tabs>
-    <view v-if="activeTab === 0">
-      <view class="mt-4 flex items-center">
-        <uv-input
-          v-model="userInfo.username"
-          @input="usernameChange"
-          placeholder="请输入账号"
-          border="bottom"
-          clearable
-        ></uv-input>
-      </view>
-      <view class="mt-4 flex items-center" v-if="registerFlag">
-        <uv-input
-          v-model="userInfo.phone"
-          placeholder="请输入手机号"
-          border="bottom"
-          clearable
-        ></uv-input>
-      </view>
-      <view class="mt-4 flex items-center" v-if="registerFlag">
-        <uv-input
-          v-model="userInfo.email"
-          placeholder="请输入邮箱"
-          border="bottom"
-          clearable
-        ></uv-input>
-      </view>
-
-      <view class="mt-4">剩余次数 {{ quotaRemaining }} </view>
-      <view class="flex flex-wrap items-center mt-2">
-        <view class="mr-4"  v-if="!registerFlag">
-          <uv-button
-            size="small"
-            type="primary"
-            text="去注册"
-            @click="registerFlag = true"
-          ></uv-button>
+    <view class="settings-section">
+      <text class="section-label">账号</text>
+      <view class="settings-list account-panel">
+        <uv-tabs
+          :list="tabAccountList"
+          :activeStyle="{ color: '#1d4ed8', fontWeight: '600' }"
+          :inactiveStyle="{ color: '#64748b' }"
+          :lineWidth="24"
+          :lineHeight="3"
+          lineColor="#2563eb"
+          :itemStyle="{ height: '44px', fontSize: '14px' }"
+          @click="changtab"
+          :current="activeTab"
+        ></uv-tabs>
+        <view v-if="activeTab === 0" class="tab-panel">
+          <template v-if="syncUsernameLogged">
+            <view class="account-summary">
+              <view class="account-summary-copy">
+                <text class="summary-label">当前同步账号</text>
+                <text class="summary-name">{{ syncUsernameLogged }}</text>
+              </view>
+              <uv-button
+                type="error"
+                size="small"
+                :plain="true"
+                :loading="loading"
+                @click="logout"
+                >退出</uv-button
+              >
+            </view>
+            <view class="action-row account-actions">
+              <uv-button
+                size="small"
+                type="primary"
+                icon="arrow-downward"
+                plain
+                text="同步"
+                :loading="loading"
+                @click="synchronous"
+              ></uv-button>
+              <uv-button
+                size="small"
+                type="success"
+                icon="arrow-upward"
+                plain
+                text="备份"
+                :loading="loading"
+                @click="backups"
+              ></uv-button>
+            </view>
+          </template>
+          <template v-else>
+            <view class="form-stack">
+              <uv-input
+                v-model="syncUsername"
+                placeholder="请输入账号"
+                border="bottom"
+                clearable
+              ></uv-input>
+              <view v-if="captchaBase64" class="captcha-row">
+                <uv-input
+                  v-model="captcha"
+                  placeholder="请输入验证码"
+                  border="bottom"
+                  clearable
+                ></uv-input>
+                <img
+                  class="captcha-image"
+                  :src="captchaBase64"
+                  @click="queryCaptcha('refreshCaptcha')"
+                />
+              </view>
+            </view>
+            <view class="action-row">
+              <uv-button
+                v-if="!captchaBase64"
+                size="small"
+                type="primary"
+                text="去注册"
+                :loading="loading"
+                @click="queryCaptcha('createCaptcha')"
+              ></uv-button>
+              <uv-button
+                v-if="captchaBase64"
+                size="small"
+                type="primary"
+                text="注册"
+                :loading="loading"
+                @click="syncRegister"
+              ></uv-button>
+              <uv-button
+                size="small"
+                type="primary"
+                text="登录"
+                :loading="loading"
+                @click="syncLoginIN"
+              ></uv-button>
+            </view>
+          </template>
         </view>
-        <view class="mr-4" v-if="registerFlag">
-          <uv-button
-            size="small"
-            type="primary"
-            text="注册"
-            @click="register"
-          ></uv-button>
-        </view>
-        <view class="mr-4">
-          <uv-button
-            size="small"
-            type="primary"
-            text="登录"
-            @click="loginIN"
-          ></uv-button>
+        <view v-if="activeTab === 1" class="tab-panel">
+          <view class="form-stack">
+            <uv-input
+              v-model="checkinCode"
+              placeholder="请输入公众号获取的签到口令"
+              border="bottom"
+              clearable
+            ></uv-input>
+          </view>
+          <view class="action-row">
+            <uv-button
+              size="small"
+              type="primary"
+              text="签到"
+              :loading="checkinLoading"
+              @click="checkinIN"
+            ></uv-button>
+          </view>
         </view>
       </view>
     </view>
-    <view v-if="activeTab === 1">
-      <template v-if="syncUsernameLogged">
-        <view class="flex items-center">
-          <text class="mr-4">欢迎登陆，{{ syncUsernameLogged }}</text>
-          <uv-button
-            type="error"
-            size="small"
-            :loading="loading"
-            @click="logout"
-            >退出</uv-button
+
+    <view class="settings-section">
+      <text class="section-label">账号池</text>
+      <view class="settings-list">
+        <!-- 搜联盟账号池使用情况 -->
+        <view class="pool-block">
+          <view
+            class="collapse-trigger"
+            @click="lesoPoolVisible = !lesoPoolVisible"
           >
-        </view>
-        <view class="flex flex-wrap items-center mt-2">
-          <view class="mr-4">
-            <uv-button
-              size="small"
-              type="primary"
-              icon="arrow-downward"
-              plain
-              text="同步"
-              :loading="loading"
-              @click="synchronous"
-            ></uv-button>
+            <view class="trigger-copy">
+              <text
+                class="trigger-title pool-title-action"
+                @click.stop="onPoolTitleClick"
+                >搜联盟账号池</text
+              >
+              <text class="trigger-hint">{{ lesoAccountRows.length }} 个账号</text>
+            </view>
+            <uv-icon
+              :name="lesoPoolVisible ? 'arrow-down' : 'arrow-right'"
+              size="16"
+              color="#94a3b8"
+            ></uv-icon>
           </view>
-          <view class="mr-4">
-            <uv-button
-              size="small"
-              type="success"
-              icon="arrow-upward"
-              plain
-              text="备份"
-              :loading="loading"
-              @click="backups"
-            ></uv-button>
+          <view v-if="lesoPoolVisible" class="expand-area pool-content">
+            <view class="account-table">
+              <view class="account-table-row account-table-head">
+                <text class="flex-1">账号</text>
+                <text class="flex-1">状态</text>
+                <text class="flex-1">剩余次数</text>
+              </view>
+              <view
+                v-for="acc in lesoAccountRows"
+                :key="acc.name"
+                class="account-table-row account-click-row"
+                :class="acc.current ? 'account-current' : ''"
+                @click="onAccountClick(acc)"
+              >
+                <text class="flex-1 account-name">{{ acc.name }}</text>
+                <text class="flex-1 account-muted">{{ acc.status }}</text>
+                <text class="flex-1 account-quota">{{ acc.quotaText }}</text>
+              </view>
+            </view>
           </view>
-        </view>
-      </template>
-      <template v-else>
-        <view class="mt-4 flex items-center">
-          <uv-input
-            v-model="syncUsername"
-            placeholder="请输入账号"
-            border="bottom"
-            clearable
-          ></uv-input>
         </view>
 
-        <view class="mt-4 flex items-center" v-if="captchaBase64">
-          <uv-input
-            v-model="captcha"
-            placeholder="请输入验证码"
-            border="bottom"
-            clearable
-          ></uv-input>
-          <img
-            class="w-20 h-6"
-            :src="captchaBase64"
-            @click="queryCaptcha('refreshCaptcha')"
-          />
-        </view>
-        <view class="flex flex-wrap items-center mt-2">
-          <view class="mr-4" v-if="!captchaBase64">
-            <uv-button
-              size="small"
-              type="primary"
-              text="去注册"
-              :loading="loading"
-              @click="queryCaptcha('createCaptcha')"
-            ></uv-button>
+        <!-- 查战绩账号池（峡谷查个分） -->
+        <view class="pool-block">
+          <view
+            class="collapse-trigger"
+            @click="czjPoolVisible = !czjPoolVisible"
+          >
+            <view class="trigger-copy">
+              <text
+                class="trigger-title pool-title-action"
+                @click.stop="onCzjPoolTitleClick"
+                >查战绩账号池</text
+              >
+              <text class="trigger-hint">{{ czjAccountRows.length }} 个账号</text>
+            </view>
+            <uv-icon
+              :name="czjPoolVisible ? 'arrow-down' : 'arrow-right'"
+              size="16"
+              color="#94a3b8"
+            ></uv-icon>
           </view>
-          <view class="mr-4" v-if="captchaBase64">
-            <uv-button
-              size="small"
-              type="primary"
-              text="注册"
-              :loading="loading"
-              @click="syncRegister"
-            ></uv-button>
+          <view v-if="czjPoolVisible" class="expand-area pool-content">
+            <view class="account-table">
+              <view class="account-table-row account-table-head">
+                <text class="flex-1">账号</text>
+                <text class="flex-1">状态</text>
+                <text class="flex-1">剩余次数</text>
+                <text class="w-20 text-center">操作</text>
+              </view>
+              <view
+                v-for="acc in czjAccountRows"
+                :key="acc.name"
+                class="account-table-row account-click-row"
+                :class="acc.current ? 'account-current' : ''"
+                @click="onCzjAccountClick(acc)"
+              >
+                <text class="flex-1 account-name">{{ acc.name }}</text>
+                <text class="flex-1 account-muted">{{ acc.status }}</text>
+                <text class="flex-1 account-quota">{{ acc.quotaText }}</text>
+                <view class="w-20 flex justify-center" @click.stop>
+                  <uv-button
+                    size="small"
+                    :plain="true"
+                    type="error"
+                    text="删除"
+                    @click="deleteCzjAccount(acc)"
+                  ></uv-button>
+                </view>
+              </view>
+              <view v-if="!czjAccountRows.length" class="empty-state">
+                暂无账号，请在下方添加
+              </view>
+            </view>
+            <view class="form-stack pool-form">
+              <uv-input
+                v-model="czjAccountInput"
+                placeholder="请输入账号"
+                border="bottom"
+                clearable
+              ></uv-input>
+              <uv-input
+                v-model="czjPasswordInput"
+                type="password"
+                placeholder="请输入密码"
+                border="bottom"
+                clearable
+              ></uv-input>
+            </view>
+            <view class="action-row">
+              <uv-button
+                size="small"
+                type="primary"
+                text="保存"
+                @click="saveCzjAccount"
+              ></uv-button>
+            </view>
           </view>
-          <view class="mr-4">
-            <uv-button
-              size="small"
-              type="primary"
-              text="登录"
-              :loading="loading"
-              @click="syncLoginIN"
-            ></uv-button>
+        </view>
+      </view>
+    </view>
+
+    <view class="settings-section settings-section-last">
+      <text class="section-label">本地数据</text>
+      <view class="settings-list">
+        <!-- 缓存管理 -->
+        <view class="collapse-trigger" @click="cacheVisible = !cacheVisible">
+          <view class="trigger-copy">
+            <text class="trigger-title">缓存管理</text>
+            <text class="trigger-hint">查看、导入或清理本地数据</text>
           </view>
+          <uv-icon
+            :name="cacheVisible ? 'arrow-down' : 'arrow-right'"
+            size="16"
+            color="#94a3b8"
+          ></uv-icon>
         </view>
-      </template>
-    </view>
-    <view v-if="activeTab === 2">
-      <view class="mt-4 flex items-center">
-        <uv-input
-          v-model="checkinCode"
-          placeholder="请输入公众号获取的签到口令"
-          border="bottom"
-          clearable
-        ></uv-input>
-      </view>
-      <view class="flex flex-wrap items-center mt-2">
-        <view class="mr-4">
-          <uv-button
-            size="small"
-            type="primary"
-            text="签到"
-            :loading="checkinLoading"
-            @click="checkinIN"
-          ></uv-button>
-        </view>
-      </view>
-    </view>
-    <view
-      class="flex flex-wrap items-center pt-2 mt-2 mb-2 border-t-2 border-gray-300"
-    >
-      <view class="mr-4">
-        <uv-button
-          size="small"
-          type="primary"
-          text="部分清除缓存"
-          @click="clearpart"
-        ></uv-button>
-      </view>
-      <view class="mr-4">
-        <uv-button
-          size="small"
-          type="primary"
-          text="全部清除缓存"
-          @click="clearAll"
-        ></uv-button>
-      </view>
-    </view>
-    <view clss="mt-4">
-      <uv-textarea
-        v-model="storageStr"
-        :maxlength="-1"
-        placeholder="本地缓存的数据"
-      ></uv-textarea>
-    </view>
-    <view class="flex flex-wrap items-center mt-2">
-      <view class="mr-4">
-        <uv-button
-          size="small"
-          type="primary"
-          text="导入"
-          @click="importStorage"
-        ></uv-button>
-      </view>
-      <view class="mr-4">
-        <uv-button
-          size="small"
-          type="primary"
-          text="导出"
-          @click="exportStorage"
-        ></uv-button>
-      </view>
-    </view>
-    <!-- 搜联盟账号池使用情况 -->
-    <view class="mb-4 mt-4">
-      <view
-        class="flex items-center justify-between"
-        @click="lesoPoolVisible = !lesoPoolVisible"
-      >
-        <text class="font-bold" @click.stop="onPoolTitleClick"
-          >搜联盟账号池</text
-        >
-        <uv-icon
-          :name="lesoPoolVisible ? 'arrow-down' : 'arrow-right'"
-          size="16"
-        ></uv-icon>
-      </view>
-      <view v-if="lesoPoolVisible" class="mt-2 text-sm">
-        <view class="flex border-b border-gray-300 py-1">
-          <text class="flex-1">账号</text>
-          <text class="flex-1">状态</text>
-          <text class="flex-1">剩余次数</text>
-        </view>
-        <view
-          v-for="acc in lesoAccountRows"
-          :key="acc.name"
-          class="flex py-1"
-          :class="acc.current ? 'bg-blue-100 font-bold' : ''"
-          @click="onAccountClick(acc)"
-        >
-          <text class="flex-1">{{ acc.name }}</text>
-          <text class="flex-1">{{ acc.status }}</text>
-          <text class="flex-1">{{ acc.quotaText }}</text>
-        </view>
-      </view>
-    </view>
-    <!-- 查战绩账号池（峡谷查个分） -->
-    <view class="mb-4 mt-4">
-      <text class="font-bold" @click="onCzjPoolTitleClick">查战绩账号池</text>
-      <view class="mt-2 text-sm">
-        <view class="flex border-b border-gray-300 py-1">
-          <text class="flex-1">账号</text>
-          <text class="flex-1">状态</text>
-          <text class="flex-1">剩余次数</text>
-          <text class="w-20 text-center">操作</text>
-        </view>
-        <view
-          v-for="acc in czjAccountRows"
-          :key="acc.name"
-          class="flex py-1"
-          :class="acc.current ? 'bg-blue-100 font-bold' : ''"
-          @click="onCzjAccountClick(acc)"
-        >
-          <text class="flex-1">{{ acc.name }}</text>
-          <text class="flex-1">{{ acc.status }}</text>
-          <text class="flex-1">{{ acc.quotaText }}</text>
-          <view class="w-20 flex justify-center" @click.stop>
+        <view v-if="cacheVisible" class="expand-area">
+          <view class="action-row cache-actions">
             <uv-button
               size="small"
-              :plain="true"
               type="error"
-              text="删除"
-              @click="deleteCzjAccount(acc)"
+              :plain="true"
+              text="部分清除缓存"
+              @click="clearpart"
+            ></uv-button>
+            <uv-button
+              size="small"
+              type="error"
+              text="全部清除缓存"
+              @click="clearAll"
+            ></uv-button>
+          </view>
+          <view class="cache-editor">
+            <uv-textarea
+              v-model="storageStr"
+              :maxlength="-1"
+              placeholder="本地缓存的数据"
+            ></uv-textarea>
+          </view>
+          <view class="action-row">
+            <uv-button
+              size="small"
+              type="primary"
+              text="导入"
+              @click="importStorage"
+            ></uv-button>
+            <uv-button
+              size="small"
+              type="primary"
+              text="导出"
+              @click="exportStorage"
             ></uv-button>
           </view>
         </view>
-        <view v-if="!czjAccountRows.length" class="py-1 text-gray-400">
-          暂无账号，请在下方添加
-        </view>
-      </view>
-      <view class="mt-3">
-        <uv-input
-          v-model="czjAccountInput"
-          placeholder="请输入账号"
-          border="bottom"
-          clearable
-        ></uv-input>
-        <uv-input
-          v-model="czjPasswordInput"
-          type="password"
-          placeholder="请输入密码"
-          border="bottom"
-          clearable
-        ></uv-input>
-      </view>
-      <view class="mt-2">
-        <uv-button
-          size="small"
-          type="primary"
-          text="保存"
-          @click="saveCzjAccount"
-        ></uv-button>
       </view>
     </view>
     <uv-picker
@@ -482,10 +520,6 @@ import { getGuid } from "@/utils/auth.js";
 import { EventBus } from "@/utils/event-bus.js";
 import { getBspapp } from "@/axios/api.js";
 import {
-  lesoLogin,
-  lesoMe,
-  lesoMySubscription,
-  lesoRegister,
   lesoSelectPoolAccount,
   LESO_ACCOUNT_POOL,
   getLesoAccountIndex,
@@ -513,7 +547,6 @@ function init() {
   initUserTable();
   initBaseUrl();
   initDefaultPage();
-  initAuth();
   // initDisplayMode();
   initMergeList();
   initSyncAccount();
@@ -532,113 +565,6 @@ function clearpart() {
 
 function clearAll() {
   uni.clearStorage();
-}
-
-// 注册账号
-const userInfo = ref({
-  username: "",
-  phone: "",
-  email: "",
-});
-function usernameChange(val) {
-  console.log("账号变化", val, userInfo.value);
-  const str = val.slice(2);
-  userInfo.value.phone = `135718625${str}`;
-  userInfo.value.email = `${val}@qq.com`;
-}
-
-// 注册按钮控制
-const registerFlag = ref(false)
-function register() {
-  lesoRegister({
-    username: userInfo.value.username,
-    phone: userInfo.value.phone,
-    email: userInfo.value.email,
-    password: "123456",
-  })
-    .then(res => {
-      console.log("注册成功", res);
-      uni.showToast({
-        title: "注册成功",
-        icon: "success",
-      });
-      loginIN();
-    })
-    .catch(err => {
-      console.log("注册失败", err);
-      uni.showToast({
-        title: err.message || "注册失败",
-        icon: "error",
-      });
-    });
-}
-
-// 登录（搜联盟 lolso1，account 即用户名）
-function loginIN() {
-  lesoLogin({
-    account: userInfo.value.username,
-    password: "123456",
-  })
-    .then(res => {
-      console.log("登陆后", res);
-      uni.showToast({
-        title: "登陆成功",
-        icon: "success",
-      });
-      getProfile();
-    })
-    .catch(err => {
-      console.log("登陆失败", err);
-      uni.showToast({
-        title: err.message || "登陆失败",
-        icon: "error",
-      });
-    });
-}
-
-const quotaRemaining = ref("--");
-// 获取用户信息（搜联盟 /user/me，cookie 会话）
-function getProfile() {
-  lesoMe()
-    .then(res => {
-      console.log("用户信息", res);
-      uni.setStorageSync("authorization", JSON.stringify(res));
-      getStorageStr();
-      // 查询剩余次数（联盟每日免费额度）
-      lesoMySubscription()
-        .then(sub => {
-          const quota = sub?.[0]?.freeQuota;
-          if (quota) {
-            quotaRemaining.value = `${quota.remainingQuantity}/${quota.totalQuantity}`;
-          } else {
-            quotaRemaining.value = "--";
-          }
-        })
-        .catch(err => {
-          console.log("查询剩余次数失败", err);
-          quotaRemaining.value = "--";
-        });
-    })
-    .catch(err => {
-      console.log("查询用户信息失败", err);
-      uni.showToast({
-        title: err.message || "查询用户信息失败",
-        icon: "error",
-      });
-    });
-}
-
-const authObj = ref({});
-function initAuth() {
-  try {
-    const auth = JSON.parse(uni.getStorageSync("authorization"));
-    if (auth && typeof auth === "object") {
-      authObj.value = auth;
-      userInfo.value.username = auth.username;
-    }
-  } catch (error) {
-    console.log("查询登录账号报错", error);
-  }
 }
 
 // 搜联盟账号池使用情况表格（登录过/已用完，高亮当前账号）
@@ -714,6 +640,7 @@ onShow(() => {
 });
 
 // 查战绩（峡谷查个分）账号池：当前登录账号与每日查询额度
+const czjPoolVisible = ref(false);
 const czjAccountRows = ref([]);
 // 已查询到的账号额度，切换账号时不清空
 const czjAccountCache = ref({});
@@ -1049,6 +976,7 @@ onMounted(() => {
 });
 
 // 本地缓存的导入和导出
+const cacheVisible = ref(false);
 const storageStr = ref("");
 function getStorageStr() {
   const storageObj = {
@@ -1106,6 +1034,7 @@ function exportStorage() {
 const mergeList = ref([
   { source: "", sourceName: "", target: "", targetName: "" },
 ]);
+const mergeVisible = ref(false);
 
 function addLine() {
   mergeList.value.push({
@@ -1174,29 +1103,12 @@ function mergeConfirm(e) {
   mergeList.value[index][name] = confirmDate?.label;
 }
 
-const activeTab = ref(1);
+const activeTab = ref(0);
 function changtab(item) {
   console.log("item", item);
   activeTab.value = item.index;
-  // 切到接口账号 tab 时刷新剩余次数
-  if (item.index === 0) {
-    lesoMySubscription()
-      .then(sub => {
-        const quota = sub?.[0]?.freeQuota;
-        quotaRemaining.value = quota
-          ? `${quota.remainingQuantity}/${quota.totalQuantity}`
-          : "--";
-      })
-      .catch(() => {
-        quotaRemaining.value = "--";
-      });
-  }
 }
 const tabAccountList = [
-  {
-    name: "接口账号",
-    value: "api",
-  },
   {
     name: "同步账号",
     value: "synchronous",
@@ -1513,3 +1425,386 @@ function backups() {
     });
 }
 </script>
+
+<style scoped>
+.settings-page {
+  box-sizing: border-box;
+  padding: 24px 20px 40px;
+  color: #0f172a;
+  background: #f8fafc;
+}
+
+.settings-header {
+  padding: 0 2px;
+}
+
+.settings-title {
+  display: block;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  color: #0f172a;
+}
+
+.settings-subtitle {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+  line-height: 20px;
+  color: #64748b;
+}
+
+.settings-section {
+  margin-top: 24px;
+}
+
+.settings-section-last {
+  margin-bottom: 8px;
+}
+
+.section-label {
+  display: block;
+  padding: 0 16px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  color: #64748b;
+}
+
+.settings-list {
+  overflow: hidden;
+  border-top: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+
+.collapse-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 58px;
+  padding: 0 16px;
+}
+
+.trigger-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.trigger-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  color: #0f172a;
+}
+
+.pool-title-action {
+  align-self: flex-start;
+  display: inline-block;
+}
+
+.trigger-hint {
+  margin-top: 1px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 18px;
+  color: #94a3b8;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.expand-area {
+  padding: 0 16px 16px;
+}
+
+.table-header {
+  color: #64748b;
+  background: #f8fafc;
+}
+
+.table-row {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 13px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.table-header.table-row {
+  min-height: 36px;
+  padding: 0 8px;
+  font-size: 12px;
+  border-radius: 4px;
+}
+
+.table-name {
+  overflow: hidden;
+  color: #334155;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.section-divider {
+  height: 8px;
+  background: #f8fafc;
+  border-top: 1px solid #f1f5f9;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.settings-form {
+  padding: 4px 16px 0;
+}
+
+.settings-form :deep(.uv-form-item__body) {
+  padding: 7px 0;
+}
+
+.settings-form :deep(.uv-form-item__body__left) {
+  margin-bottom: 2px !important;
+}
+
+.settings-form :deep(.uv-form-item__body__left__content__label) {
+  font-size: 13px;
+  color: #64748b;
+}
+
+.merge-columns {
+  display: flex;
+  align-items: center;
+  padding: 10px 0 4px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.merge-column {
+  flex: 1;
+  min-width: 0;
+}
+
+.merge-column:nth-child(2) {
+  margin-left: 10px;
+}
+
+.merge-action-label {
+  flex: 0 0 52px;
+  width: 52px;
+}
+
+.merge-row {
+  display: flex;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.merge-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.merge-field + .merge-field {
+  margin-left: 10px;
+}
+
+.merge-delete {
+  flex: 0 0 auto;
+  margin-left: 8px;
+}
+
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.account-panel {
+  padding: 0 16px 18px;
+}
+
+.tab-panel {
+  padding: 16px 0 0;
+  border-top: 1px solid #f1f5f9;
+}
+
+.account-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 14px;
+  background: #eff6ff;
+  border-left: 3px solid #2563eb;
+  border-radius: 4px;
+}
+
+.account-summary-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  margin-right: 12px;
+}
+
+.summary-label {
+  font-size: 12px;
+  line-height: 18px;
+  color: #64748b;
+}
+
+.summary-name {
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: #1e3a8a;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-actions {
+  margin-top: 12px;
+}
+
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.captcha-row {
+  display: flex;
+  align-items: flex-end;
+}
+
+.captcha-row :deep(.uv-input) {
+  flex: 1;
+  min-width: 0;
+}
+
+.captcha-image {
+  flex: 0 0 104px;
+  width: 104px;
+  height: 36px;
+  margin: 0 0 1px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  cursor: pointer;
+  object-fit: cover;
+}
+
+.pool-block + .pool-block {
+  border-top: 1px solid #e2e8f0;
+}
+
+.pool-content {
+  padding-top: 2px;
+}
+
+.account-table {
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+}
+
+.account-table-row {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 12px;
+  font-size: 13px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.account-table-row:last-child {
+  border-bottom: 0;
+}
+
+.account-table-head {
+  min-height: 34px;
+  font-size: 12px;
+  color: #64748b;
+  background: #f8fafc;
+}
+
+.account-click-row {
+  color: #334155;
+}
+
+.account-current {
+  background: #eff6ff;
+  box-shadow: inset 3px 0 0 #60a5fa;
+}
+
+.account-name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-muted {
+  color: #64748b;
+}
+
+.account-quota {
+  color: #334155;
+}
+
+.empty-state {
+  padding: 14px 12px;
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+.pool-form {
+  margin-top: 16px;
+}
+
+.cache-actions {
+  margin-top: 0;
+}
+
+.cache-editor {
+  margin-top: 14px;
+}
+
+.cache-editor :deep(.uv-textarea) {
+  background: #f8fafc;
+}
+
+@media (max-width: 480px) {
+  .settings-page {
+    padding: 20px 16px 32px;
+  }
+
+  .section-label,
+  .collapse-trigger {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .expand-area,
+  .settings-form,
+  .account-panel {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .settings-title {
+    font-size: 22px;
+    line-height: 30px;
+  }
+
+  .merge-action-label {
+    flex-basis: 46px;
+    width: 46px;
+  }
+
+  .account-table-row {
+    padding: 0 9px;
+  }
+}
+</style>
