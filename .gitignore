@@ -26,3 +26,6 @@ local.properties
 .gradle/
 **/build/
 *.apk
+
+# 临时调试产物（CDP 脚本 / Chrome 探针 profile）
+.tmp-*

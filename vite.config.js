@@ -39,6 +39,8 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: p => p.replace(/^\/czj/, ""),
       },
+      // 吾玩战绩网页端（cha.lolcha.cn）由浏览器直连，官方 CORS 已放行，
+      // 且经代理转发会被风控判定为高风险并强制滑块，故不配置代理。
       "/bspapp": {
         target: "https://fund-api-url.rabt.top/http/user-center/",
         changeOrigin: true,

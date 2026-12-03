@@ -302,6 +302,7 @@ import {
   lesoMatchAnalysis,
 } from "@/api/leso";
 import { czjFetchPlayerFull, czjMatchPage } from "@/api/czj";
+import { wuwanFetchPlayerFull, wuwanMatchPage } from "@/api/wuwanAdapter";
 import { getAugment } from "@/pages/history/utils/augment";
 import { areaMap, levelConfig } from "@/utils/area.js";
 import { dataProcessing, handlerso1Data } from "@/utils/auth.js";
@@ -403,7 +404,7 @@ const handleScrollToBottom3 = throttle(
 
 function isLesoOrCzjBase() {
   const baseName = getBatchBaseUrlName();
-  return baseName === "地址3" || baseName === "地址4";
+  return baseName === "地址3" || baseName === "地址4" || baseName === "地址6";
 }
 
 function refreshRecords() {
@@ -508,7 +509,7 @@ function hideBrokenIcon(e) {
 // 接口3 列表更新
 async function update3(init) {
   const baseName = getBatchBaseUrlName();
-  if (baseName !== "地址3" && baseName !== "地址4") {
+  if (baseName !== "地址3" && baseName !== "地址4" && baseName !== "地址6") {
     return;
   }
   // 首次刷新可以没有 puuid，由地址3/4根据玩家名和标签解析；
@@ -518,12 +519,20 @@ async function update3(init) {
   }
   try {
     loading.value = true;
-    // 地址3（搜联盟）/地址4（峡谷查个分）：nameInfoNew（名字#tag）→ resolve → 分页拉战绩
+    // 地址3/4/6：nameInfoNew（名字#tag）→ resolve → 分页拉战绩
     const isCzj = baseName === "地址4";
+    const isWuwan = baseName === "地址6";
     const [gameName, tagLine] = (recordData.value.nameInfoNew ?? "").split("#");
     if (init) {
       const full = isCzj
         ? await czjFetchPlayerFull({ gameName, tagLine, count: 20 })
+        : isWuwan
+        ? await wuwanFetchPlayerFull({
+            gameName,
+            tagLine,
+            areaId: recordData.value.areaId,
+            count: 20,
+          })
         : await lesoFetchPlayerFull({ gameName, tagLine, count: 20 });
       recordData.value = {
         ...handlerso1Data({
@@ -545,6 +554,14 @@ async function update3(init) {
             region: recordData.value.serverId,
             puuid: recordData.value.puuid,
             page,
+            size: 20,
+          })
+        : isWuwan
+        ? await wuwanMatchPage({
+            serverId: recordData.value.serverId,
+            puuid: recordData.value.puuid,
+            // 小程序接口页码从 0 开始
+            page: page - 1,
             size: 20,
           })
         : (

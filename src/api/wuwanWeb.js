@@ -1,0 +1,508 @@
+/**
+ * 吾玩战绩网页端（cha.lolcha.cn）接口适配 —— 仅 H5
+ *
+ * 底层走官方 Web 混合加密协议（hybrid-v2）。浏览器直连官网域名：
+ * 官网 CORS 放行自定义混合加密头，且只有直连时风控才判 low（走无感验证）；
+ * 经本地/反向代理转发会被判 high 强制滑块，所以不要走代理。
+ *
+ * 账号池参考 czj：账号密码在设置页手动添加，持久化到本地。
+ */
+
+import {
+  base64ToBytes,
+  buildEnvelope,
+  collectFingerprint,
+  computeFingerprint,
+  createSession,
+  decryptEnvelope,
+  encryptWithSessionKey,
+  responseHeaders,
+  solvePow,
+} from "@/utils/webHybridCrypto";
+import {
+  getInteractionEvidence,
+  getInteractionSignals,
+  initInteractionTracker,
+} from "@/utils/wuwanInteraction";
+
+/**
+ * 直连官网域名。官方接口 CORS 完全放行（允许自定义混合加密头），
+ * 浏览器直连时风险评分为 low，走「无感验证」即可登录；
+ * 而经本地/反向代理转发会被风控判为 high 并强制滑块，所以不要走代理。
+ */
+const WUWAN_BASE = "https://cha.lolcha.cn";
+const POOL_KEY = "wuwanWebAccountPool";
+const INDEX_KEY = "wuwanWebAccountIndex";
+const LOGIN_PATH = "/api/login";
+const CAPTCHA_CHALLENGE = "/api/captcha/challenge";
+const CAPTCHA_VERIFY = "/api/captcha/verify";
+
+/* ------------------------------------------------------------------ */
+/* 账号池                                                              */
+/* ------------------------------------------------------------------ */
+
+function readPool() {
+  try {
+    const raw = uni.getStorageSync(POOL_KEY);
+    const list = typeof raw === "string" && raw ? JSON.parse(raw) : raw;
+    if (!Array.isArray(list)) return [];
+    const map = new Map();
+    list.forEach((item) => {
+      const account = String(typeof item === "string" ? item : item?.account ?? "").trim();
+      if (!account) return;
+      map.set(account, { account, password: String(item?.password ?? "") });
+    });
+    return [...map.values()];
+  } catch (error) {
+    console.log("读取吾玩战绩账号池失败", error);
+    return [];
+  }
+}
+
+export function getWuwanWebAccountPool() {
+  return readPool().map((item) => item.account);
+}
+
+export function setWuwanWebAccountPool(list) {
+  const previous = getWuwanWebCurrentAccount();
+  const entries = [];
+  const seen = new Set();
+  (list || []).forEach((item) => {
+    const account = String(typeof item === "string" ? item : item?.account ?? "").trim();
+    if (!account || seen.has(account)) return;
+    seen.add(account);
+    entries.push({ account, password: String(item?.password ?? "") });
+  });
+  uni.setStorageSync(POOL_KEY, JSON.stringify(entries));
+  const idx = entries.findIndex((item) => item.account === previous);
+  uni.setStorageSync(INDEX_KEY, idx >= 0 ? idx : 0);
+  resetSession();
+  return entries.map((item) => item.account);
+}
+
+export function getWuwanWebCurrentAccount() {
+  const pool = getWuwanWebAccountPool();
+  const idx = Number(uni.getStorageSync(INDEX_KEY));
+  return pool[idx] || pool[0];
+}
+
+export function setWuwanWebCurrentAccount(account) {
+  const idx = getWuwanWebAccountPool().indexOf(account);
+  if (idx < 0) return false;
+  uni.setStorageSync(INDEX_KEY, idx);
+  resetSession();
+  return true;
+}
+
+export function addWuwanWebAccount(account, password) {
+  const name = String(account || "").trim();
+  const pwd = String(password || "");
+  if (!name) throw new Error("请输入账号");
+  if (!pwd) throw new Error("请输入密码");
+  const entries = readPool();
+  const idx = entries.findIndex((item) => item.account === name);
+  if (idx >= 0) entries[idx] = { account: name, password: pwd };
+  else entries.push({ account: name, password: pwd });
+  setWuwanWebAccountPool(entries);
+  return true;
+}
+
+export function removeWuwanWebAccount(account) {
+  const entries = readPool().filter((item) => item.account !== account);
+  setWuwanWebAccountPool(entries);
+}
+
+/* ------------------------------------------------------------------ */
+/* 请求（hybrid 协议）                                                 */
+/* ------------------------------------------------------------------ */
+
+let sessionPromise = null;
+let loggedAccount = "";
+let authToken = "";
+let deviceFingerprint = "";
+/** 握手失败后的冷却窗口：官网风控会按 IP 计数，狂点重试只会让封禁更久 */
+let handshakeBlockedUntil = 0;
+let handshakeError = null;
+const HANDSHAKE_COOLDOWN = 20000;
+const CAPTCHA_CLIENT_KEY = "wuwanWebCaptchaClient";
+const AUTH_TOKEN_KEY = "wuwanWebAuthToken";
+
+function resetSession() {
+  sessionPromise = null;
+  loggedAccount = "";
+  authToken = "";
+  handshakeBlockedUntil = 0;
+  handshakeError = null;
+  try {
+    uni.removeStorageSync(AUTH_TOKEN_KEY);
+  } catch (error) {
+    /* ignore */
+  }
+}
+
+function readToken() {
+  if (authToken) return authToken;
+  try {
+    const saved = uni.getStorageSync(AUTH_TOKEN_KEY);
+    if (saved) authToken = String(saved);
+  } catch (error) {
+    /* ignore */
+  }
+  return authToken;
+}
+
+function saveToken(token) {
+  authToken = String(token || "");
+  try {
+    if (authToken) uni.setStorageSync(AUTH_TOKEN_KEY, authToken);
+    else uni.removeStorageSync(AUTH_TOKEN_KEY);
+  } catch (error) {
+    /* ignore */
+  }
+}
+
+/** 验证码客户端标识：官网用 32 位十六进制，challenge / verify 都需携带 */
+function getCaptchaClientId() {
+  try {
+    const cached = uni.getStorageSync(CAPTCHA_CLIENT_KEY);
+    if (cached && String(cached).length >= 16) return String(cached);
+  } catch (error) {
+    /* ignore */
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  const id = Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  try {
+    uni.setStorageSync(CAPTCHA_CLIENT_KEY, id);
+  } catch (error) {
+    /* ignore */
+  }
+  return id;
+}
+
+function getFingerprint() {
+  if (!deviceFingerprint) deviceFingerprint = computeFingerprint();
+  return deviceFingerprint;
+}
+
+const HANDSHAKE_TIMEOUT = 15000;
+
+function parseJsonBody(raw) {
+  if (raw == null) return null;
+  if (typeof raw === "object") return raw;
+  const text = String(raw).trim();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    return null; // 网关错误页 / 纯文本，交给调用方兜底
+  }
+}
+
+/**
+ * 明文握手。
+ *
+ * 注意两个坑（都已实测）：
+ *  1. body 必须交给 uni 传「对象」。若自己 JSON.stringify 成字符串再传，
+ *     uni 会再序列化一次，服务端收到的是字符串字面量 → 400「请求数据格式错误」。
+ *  2. Content-Type 必须是 application/json。服务端只要没按 JSON 解析就统一回
+ *     `WEB_HYBRID_INVALID / Missing client_public_key`（form、text/plain、
+ *     octet-stream、空对象都会报这条），所以不要再做换 Content-Type 的重试。
+ */
+async function sendHandshake(payload) {
+  const url = `${WUWAN_BASE}/api/crypto/handshake`;
+  let res;
+  try {
+    res = await uni.request({
+      url,
+      method: "POST",
+      data: payload,
+      header: { "content-type": "application/json" },
+      timeout: HANDSHAKE_TIMEOUT,
+    });
+  } catch (error) {
+    const networkError = new Error(
+      "无法连接吾玩战绩（cha.lolcha.cn）：网络被拦截或网关无响应。若手机流量能打开官网，说明当前网络的 IP 被官网风控临时屏蔽，可切换热点或稍后重试"
+    );
+    networkError.detail = error?.errMsg || error?.message || String(error);
+    throw networkError;
+  }
+
+  const status = Number(res?.statusCode) || 0;
+  const data = parseJsonBody(res?.data);
+  if (data && (data.session_id || data.success)) return data;
+
+  if (status >= 500) {
+    const error = new Error(
+      `吾玩战绩服务器拒绝响应（HTTP ${status}）：官网可能对当前网络做了临时风控，建议换网络（如手机热点）或稍后重试`
+    );
+    error.httpStatus = status;
+    throw error;
+  }
+
+  const plain = typeof res?.data === "string" ? res.data.trim() : "";
+  const detail = data?.message || plain.slice(0, 120) || "响应体为空";
+  const error = new Error(`吾玩战绩握手失败（HTTP ${status || "无响应"}）：${detail}`);
+  error.code = data?.code;
+  error.httpStatus = status;
+  throw error;
+}
+
+/**
+ * 复用会话。失败时必须把缓存的 promise 清掉：
+ * 否则一次失败后所有后续请求都会复用同一个已 reject 的 promise，
+ * 表现为「点登录毫无反应、Network 里也没有新请求」。
+ * 同时在失败后加冷却窗口，避免连续重试被官网风控记成高频访问、越封越久。
+ */
+function getSession() {
+  if (!sessionPromise) {
+    if (handshakeBlockedUntil > Date.now() && handshakeError) throw handshakeError;
+    const fingerprint = getFingerprint();
+    sessionPromise = createSession(sendHandshake, fingerprint).catch((error) => {
+      sessionPromise = null;
+      handshakeError = error;
+      handshakeBlockedUntil = Date.now() + HANDSHAKE_COOLDOWN;
+      throw error;
+    });
+  }
+  return sessionPromise;
+}
+
+async function rawRequest(method, path, body = null, { auth = false, headers: extra = null } = {}) {
+  if (typeof document !== "undefined") initInteractionTracker();
+  const session = await getSession();
+  const envelope = await buildEnvelope(session, { method, path, data: body });
+  const ts = Math.floor(Date.now() / 1000);
+  const headers = {
+    ...responseHeaders(ts, getFingerprint()),
+    ...(extra || {}),
+    ...(auth && readToken() ? { authorization: `Bearer ${readToken()}` } : {}),
+    "x-web-hybrid-envelope": envelope.envelope,
+    "content-type": "application/json",
+  };
+  // POST 请求需把信封 JSON 同时作为 HTTP body（GET 只放 header）
+  let requestBody = null;
+  if (method === "POST") {
+    try {
+      requestBody = JSON.parse(new TextDecoder().decode(base64ToBytes(envelope.envelope)));
+    } catch (error) {
+      requestBody = null;
+    }
+  }
+  const res = await uni.request({
+    url: `${WUWAN_BASE}${path}`,
+    method,
+    data: requestBody,
+    header: headers,
+    timeout: 20000,
+  });
+  const httpStatus = Number(res?.statusCode) || 0;
+  if (httpStatus >= 500) {
+    throw new Error(`吾玩战绩接口异常（HTTP ${httpStatus}），官网当前不可用，请稍后再试`);
+  }
+  if (!res?.data) {
+    throw new Error(`吾玩战绩接口无响应（HTTP ${httpStatus || "无"}），请稍后再试`);
+  }
+  let result;
+  try {
+    result = await decryptEnvelope(session, res?.data, { method, path });
+  } catch (error) {
+    console.log("吾玩战绩响应解密失败", error);
+    throw new Error("吾玩战绩响应解密失败");
+  }
+  const payload = result?.data ?? result;
+  if (result?.status === 401 || payload?.code === "UNAUTHORIZED") {
+    resetSession();
+  }
+  return { status: result?.status, data: payload };
+}
+
+/**
+ * 通过被动验证（nocaptcha）。
+ *
+ * 官网登录必定先被要求完成一次安全验证：
+ *   1. challenge 上报浏览器指纹 + 交互证据，低风险直接返回 kind=nocaptcha
+ *   2. 用 challenge.sessionKey 加密行为轨迹与 PoW，提交 verify（stage=passive）
+ *   3. verify 返回 ticket，登录时通过 x-captcha-ticket 头带上
+ * challenge / verify 都需要 x-captcha-client 头，否则服务端报「缺少有效的验证凭据」。
+ */
+async function passPassiveCaptcha(scene = "login") {
+  if (typeof document !== "undefined") initInteractionTracker();
+  const clientId = getCaptchaClientId();
+  const clientHeader = { "x-captcha-client": clientId };
+
+  const challenge = await rawRequest(
+    "POST",
+    CAPTCHA_CHALLENGE,
+    {
+      scene,
+      fingerprint: collectFingerprint(),
+      evidence: getInteractionEvidence(),
+    },
+    { headers: clientHeader }
+  );
+  const info = challenge?.data?.data || challenge?.data;
+  if (!info?.challengeId) {
+    throw new Error(challenge?.data?.message || "验证码初始化失败");
+  }
+  if (info.kind && info.kind !== "nocaptcha") {
+    const error = new Error("服务端要求滑块验证");
+    error.code = "CAPTCHA_SLIDER";
+    error.riskLevel = info.riskLevel;
+    throw error;
+  }
+
+  const pow = info.payload?.pow || {};
+  const difficulty = Number(pow.difficulty) || 2;
+  const counter = await solvePow(info.challengeId, pow.nonce || "", difficulty);
+  const encrypted = await encryptWithSessionKey(info.sessionKey, {
+    signals: getInteractionSignals(),
+    pow: { counter, difficulty },
+    scene,
+    challengeId: info.challengeId,
+    stage: "passive",
+  });
+
+  const verified = await rawRequest(
+    "POST",
+    CAPTCHA_VERIFY,
+    {
+      scene,
+      challengeId: info.challengeId,
+      stage: "passive",
+      encrypted,
+    },
+    { headers: clientHeader }
+  );
+  const verdict = verified?.data?.data || verified?.data;
+  if (!verdict?.passed || !verdict?.ticket) {
+    throw new Error(verified?.data?.message || "安全验证未通过");
+  }
+  return verdict;
+}
+
+function buildLoginBody(username, password) {
+  return { username, email: "", code: "", password, confirmPassword: "" };
+}
+
+/** 账号密码登录。返回 { success, needCaptcha } */
+export async function wuwanWebLogin({ account, password } = {}) {
+  const name = String(account || getWuwanWebCurrentAccount() || "").trim();
+  const pwd = String(password ?? readPool().find((i) => i.account === name)?.password ?? "");
+  if (!name || !pwd) throw new Error("请先添加账号和密码");
+
+  const body = buildLoginBody(name, pwd);
+  let { data } = await rawRequest("POST", LOGIN_PATH, body);
+
+  if (data?.code === "CAPTCHA_REQUIRED") {
+    // 官网的做法：被要求验证后重新握手开一个干净会话，
+    // 否则失败登录的风控标记会带到验证码环节，导致直接升级为滑块。
+    resetSession();
+    let ticket = "";
+    try {
+      const verdict = await passPassiveCaptcha("login");
+      ticket = verdict.ticket;
+    } catch (error) {
+      if (error?.code === "CAPTCHA_SLIDER") {
+        // 风险等级由官网按「出口网络」判定：本地宽带直连一般 low，
+        // 走代理/VPN、机房或共享 NAT 出口基本都会被判 high 并升级滑块。
+        return {
+          success: false,
+          needCaptcha: true,
+          riskLevel: error.riskLevel || "high",
+          message: error.message,
+        };
+      }
+      throw error;
+    }
+    ({ data } = await rawRequest("POST", LOGIN_PATH, body, {
+      headers: { "x-captcha-ticket": ticket },
+    }));
+  }
+
+  if (data?.code === "CAPTCHA_REQUIRED") {
+    return { success: false, needCaptcha: true, message: "安全验证未通过" };
+  }
+  if (!data?.success) throw new Error(data?.message || "登录失败");
+  loggedAccount = name;
+  saveToken(data.token);
+  return { success: true, token: data.token, username: data.username };
+}
+
+function ensureLogin() {
+  const pool = getWuwanWebAccountPool();
+  if (!pool.length) throw new Error("请先在设置页添加吾玩战绩账号");
+  if (readToken()) return Promise.resolve();
+  return wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
+}
+
+/* ------------------------------------------------------------------ */
+/* 查询接口                                                            */
+/* ------------------------------------------------------------------ */
+
+export async function wuwanWebRequest(method, path, data = null) {
+  await ensureLogin();
+  const { status, data: payload } = await rawRequest(method, path, data, { auth: true });
+  if (status === 401 || payload?.code === "UNAUTHORIZED") {
+    await wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
+    return wuwanWebRequest(method, path, data);
+  }
+  if (payload?.success === false) throw new Error(payload.message || "查询失败");
+  return payload;
+}
+
+/**
+ * 拉取玩家完整数据，结构与 lesoFetchPlayerFull / czjFetchPlayerFull 对齐
+ */
+export async function wuwanWebFetchPlayerFull({ gameName, tagLine, count = 20, queueId = 0 }) {
+  const name = tagLine ? `${gameName}#${tagLine}` : gameName;
+  const preview = await wuwanWebRequest("POST", "/api/summoner/preview", { name });
+  const summoner = preview?.data?.summoner || preview?.summoner || preview?.data || preview;
+  const puuid = summoner?.puuid || summoner?.id;
+  const serverId = summoner?.regionKey || summoner?.region || "HN1";
+  if (!puuid) throw new Error(summoner?.error || summoner?.message || "未找到该召唤师");
+
+  const [profile, ranks, assets, matches] = await Promise.all([
+    wuwanWebRequest("POST", `/api/summoner/${encodeURIComponent(puuid)}/profile`, { region: serverId, puuid }).catch(() => ({})),
+    wuwanWebRequest("POST", `/api/summoner/${encodeURIComponent(puuid)}/ranks`, { region: serverId, puuid }).catch(() => ({})),
+    wuwanWebRequest("POST", `/api/summoner/${encodeURIComponent(puuid)}/assets`, { region: serverId, puuid }).catch(() => ({})),
+    wuwanWebRequest("POST", `/api/summoner/${encodeURIComponent(puuid)}/matches`, {
+      region: serverId, puuid, page: 0, count,
+      queue: queueId > 0 ? String(queueId) : "",
+    }).catch(() => ({})),
+  ]);
+
+  const pData = profile?.data || profile;
+  const s = pData?.summoner || pData || summoner;
+  const matchHistory = matches?.data?.matches || matches?.matches || [];
+  const rankList = ranks?.data?.ranks || ranks?.ranks || [];
+  const assetData = assets?.data || assets;
+
+  return {
+    puuid,
+    serverId,
+    base: {
+      puuid,
+      profileIconId: s.profileIconId,
+      level: s.level ?? s.summonerLevel,
+      gameName: s.gameName || gameName,
+      tagLine: s.tagLine || tagLine,
+      regionName: s.regionName || serverId,
+    },
+    matchHistory,
+    ranks: rankList,
+    masteries: assetData?.masteries || [],
+    assets: assetData
+      ? {
+          heroes: Number(assetData.champions ?? assetData.heroCount ?? 0) || 0,
+          skins: Number(assetData.skins ?? assetData.skinCount ?? 0) || 0,
+          championList: assetData.champions || [],
+          skinList: assetData.skins || [],
+        }
+      : undefined,
+  };
+}
+

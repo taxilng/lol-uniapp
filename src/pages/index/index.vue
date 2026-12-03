@@ -230,6 +230,7 @@ import {
 } from "@/utils/auth";
 import { lesoFetchPlayerFull } from "@/api/leso";
 import { czjFetchPlayerFull } from "@/api/czj";
+import { wuwanFetchPlayerFull } from "@/api/wuwanAdapter";
 import multipleSelect from "@/components/multiple-select";
 import screenshot from "@/utils/screenshot";
 
@@ -349,7 +350,7 @@ function submit() {
       // console.log("输出form", userInfo.value);
       const batchBaseUrl = getBatchBaseUrlName();
       // console.log("当前地址", batchBaseUrl);
-      if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4") {
+      if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4" || batchBaseUrl === "地址6") {
         getNewHistorys();
       } else {
         getHistorys();
@@ -372,7 +373,7 @@ function onLineSubmit() {
       // console.log("输出form", userInfo.value);
       const batchBaseUrl = getBatchBaseUrlName();
       // console.log("当前地址", batchBaseUrl);
-      if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4") {
+      if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4" || batchBaseUrl === "地址6") {
         getNewOnline();
       } else {
         getHistorys("online");
@@ -425,12 +426,19 @@ async function getNewOnline(requestScope = "all") {
   console.log("allrequestParams", allrequestParams);
   const allrequest = allrequestParams.map(async (v, idx) => {
     try {
-      // 地址3（搜联盟）/地址4（峡谷查个分）链路：无实时对局接口，currentGame 为空
+      // 地址3/4/6 链路：无实时对局接口，currentGame 为空
+      const baseName = getBatchBaseUrlName();
       const full =
-        getBatchBaseUrlName() === "地址4"
+        baseName === "地址4"
           ? await czjFetchPlayerFull({
               gameName: v.label,
               tagLine: v.tagLine,
+            })
+          : baseName === "地址6"
+          ? await wuwanFetchPlayerFull({
+              gameName: v.label,
+              tagLine: v.tagLine,
+              areaId: v.areaId,
             })
           : await lesoFetchPlayerFull({
               gameName: v.label,
@@ -544,14 +552,23 @@ async function getNewHistorys(requestScope = "all") {
   console.log("allrequestParams", allrequestParams);
   const allrequest = allrequestParams.map(async v => {
     try {
-      // 地址3（搜联盟）/地址4（峡谷查个分）链路：解析召唤师后分页拉战绩
+      // 地址3/4/6 链路：解析召唤师后分页拉战绩
+      const baseName = getBatchBaseUrlName();
       const full =
-        getBatchBaseUrlName() === "地址4"
+        baseName === "地址4"
           ? await czjFetchPlayerFull({
               gameName: v.label,
               tagLine: v.tagLine,
               count: userInfo.value.num,
               // 模式筛选：后端按 queueId 过滤（全部比赛为 0）
+              queueId: userInfo.value.queueId || 0,
+            })
+          : baseName === "地址6"
+          ? await wuwanFetchPlayerFull({
+              gameName: v.label,
+              tagLine: v.tagLine,
+              areaId: v.areaId,
+              count: userInfo.value.num,
               queueId: userInfo.value.queueId || 0,
             })
           : await lesoFetchPlayerFull({
@@ -662,7 +679,8 @@ const CompetitionTypeOption = ref([...baseCompetitionOptions]);
 watch(
   () => userInfo.value?.batchBaseUrl,
   val => {
-    const supportHextechAram = val === "地址3" || val === "地址4";
+    const supportHextechAram =
+      val === "地址3" || val === "地址4" || val === "地址6";
     CompetitionTypeOption.value = baseCompetitionOptions.filter(
       v => supportHextechAram || v.value !== "6"
     );
@@ -1054,7 +1072,7 @@ async function getHistorys(searchType = "history", searchRange = "all") {
 function getAllFailHistorys() {
   const batchBaseUrl = getBatchBaseUrlName();
   console.log("当前地址", batchBaseUrl);
-  if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4") {
+  if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4" || batchBaseUrl === "地址6") {
     getNewHistorys("fail");
   } else {
     getHistorys("history", "fail");
@@ -1063,7 +1081,7 @@ function getAllFailHistorys() {
 
 function getAllFailOnline() {
   const batchBaseUrl = getBatchBaseUrlName();
-  if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4") {
+  if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4" || batchBaseUrl === "地址6") {
     getNewOnline("fail");
   } else {
     getHistorys("online", "fail");

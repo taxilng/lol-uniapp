@@ -83,6 +83,85 @@
         </uv-radio-group>
       </uv-form-item>
     </uv-form>
+    <!-- #ifdef H5 -->
+    <view class="mb-4 mt-4">
+      <text class="font-bold">吾玩战绩网页账号池</text>
+      <text class="block text-xs text-gray-400 mt-1">
+        登录走官网的无感安全验证，一般无需手动操作；只有风控判定环境异常时才会要求滑块。
+      </text>
+      <view class="mt-2 text-sm">
+        <view class="flex border-b border-gray-300 py-1">
+          <text class="flex-1">账号</text>
+          <text class="flex-1">状态</text>
+          <text class="w-20 text-center">操作</text>
+        </view>
+        <view
+          v-for="acc in wuwanWebAccountRows"
+          :key="acc.name"
+          class="flex py-1"
+          :class="acc.current ? 'bg-blue-100 font-bold' : ''"
+          @click="onWuwanWebAccountClick(acc)"
+        >
+          <text class="flex-1">{{ acc.name }}</text>
+          <text class="flex-1">{{ acc.status }}</text>
+          <view class="w-20 flex justify-center" @click.stop>
+            <uv-button size="small" :plain="true" type="error" text="删除" @click="deleteWuwanWebAccount(acc)"></uv-button>
+          </view>
+        </view>
+        <view v-if="!wuwanWebAccountRows.length" class="py-1 text-gray-400">暂无账号，请在下方添加</view>
+      </view>
+      <view class="mt-3">
+        <uv-input v-model="wuwanWebAccountInput" placeholder="请输入账号" border="bottom" clearable></uv-input>
+        <uv-input v-model="wuwanWebPasswordInput" type="password" placeholder="请输入密码" border="bottom" clearable></uv-input>
+      </view>
+      <view class="mt-2 flex">
+        <uv-button size="small" type="primary" text="保存" @click="saveWuwanWebAccount"></uv-button>
+        <uv-button size="small" type="success" class="ml-2" text="测试登录" :loading="wuwanWebTesting" @click="testWuwanWebLogin"></uv-button>
+      </view>
+    </view>
+    <!-- #endif -->
+    <!-- #ifdef MP-WEIXIN -->
+    <view class="mt-4">
+      <text class="text-sm">吾玩战绩（地址6）授权</text>
+      <uv-input
+        v-model="wuwanTokenInput"
+        placeholder="可粘贴小程序 token（可选）"
+        border="bottom"
+        clearable
+      ></uv-input>
+      <text class="text-xs text-gray-400 block mt-1">
+        自动登录需要吾玩战绩服务端授权本小程序 appid；若提示渠道校验失败，请手动粘贴 token。
+      </text>
+      <view class="flex flex-wrap items-center mt-2">
+        <view class="mr-4">
+          <uv-button
+            size="small"
+            type="primary"
+            text="保存令牌"
+            @click="saveWuwanToken"
+          ></uv-button>
+        </view>
+        <view class="mr-4">
+          <uv-button
+            size="small"
+            type="success"
+            text="微信登录"
+            :loading="wuwanLogging"
+            @click="doWuwanLogin"
+          ></uv-button>
+        </view>
+        <view class="mr-4">
+          <uv-button
+            size="small"
+            type="error"
+            :plain="true"
+            text="清除"
+            @click="clearWuwanToken"
+          ></uv-button>
+        </view>
+      </view>
+    </view>
+    <!-- #endif -->
     <view class="mb-2">
       <text class="mr-2">数据合并</text>
     </view>
@@ -482,6 +561,12 @@ import { getGuid } from "@/utils/auth.js";
 import { EventBus } from "@/utils/event-bus.js";
 import { getBspapp } from "@/axios/api.js";
 import {
+  getWuwanToken,
+  setWuwanToken,
+  clearWuwanSession,
+  wuwanLogin,
+} from "@/api/wuwan";
+import {
   lesoLogin,
   lesoMe,
   lesoMySubscription,
@@ -502,10 +587,23 @@ import {
   getCzjCurrentAccount,
   setCzjCurrentAccount,
 } from "@/api/czj";
+// #ifdef H5
+import {
+  getWuwanWebAccountPool,
+  getWuwanWebCurrentAccount,
+  setWuwanWebCurrentAccount,
+  addWuwanWebAccount,
+  removeWuwanWebAccount,
+  wuwanWebLogin,
+} from "@/api/wuwanWeb";
+// #endif
 
 onMounted(() => {
   init();
   buildCzjRows(getCzjCurrentAccount(), false);
+  // #ifdef H5
+  buildWuwanWebRows();
+  // #endif
 });
 
 function init() {
@@ -514,6 +612,7 @@ function init() {
   initBaseUrl();
   initDefaultPage();
   initAuth();
+  initWuwanToken();
   // initDisplayMode();
   initMergeList();
   initSyncAccount();
@@ -922,6 +1021,118 @@ function initBaseUrl() {
   const idx = uni.getStorageSync("baseUrl");
   const urlName = baseUrlList?.[idx]?.name ?? "地址1";
   baseUrl.value = urlName;
+}
+
+// #ifdef H5
+// 吾玩战绩网页账号池
+const wuwanWebAccountInput = ref("");
+const wuwanWebPasswordInput = ref("");
+const wuwanWebTesting = ref(false);
+const wuwanWebAccountRows = ref([]);
+function buildWuwanWebRows() {
+  const current = getWuwanWebCurrentAccount();
+  wuwanWebAccountRows.value = getWuwanWebAccountPool().map(name => ({
+    name,
+    current: name === current,
+    status: name === current ? "当前" : "待切换",
+  }));
+}
+function saveWuwanWebAccount() {
+  try {
+    addWuwanWebAccount(wuwanWebAccountInput.value, wuwanWebPasswordInput.value);
+    wuwanWebAccountInput.value = "";
+    wuwanWebPasswordInput.value = "";
+    buildWuwanWebRows();
+    uni.showToast({ title: "已保存", icon: "success" });
+  } catch (error) {
+    uni.showToast({ title: error?.message || "保存失败", icon: "none" });
+  }
+}
+function deleteWuwanWebAccount(acc) {
+  uni.showModal({
+    title: "删除账号",
+    content: `确定删除 ${acc.name}？`,
+    success: res => {
+      if (!res.confirm) return;
+      removeWuwanWebAccount(acc.name);
+      buildWuwanWebRows();
+    },
+  });
+}
+function onWuwanWebAccountClick(acc) {
+  if (acc.current) return;
+  setWuwanWebCurrentAccount(acc.name);
+  buildWuwanWebRows();
+  uni.showToast({ title: `已切换到 ${acc.name}`, icon: "success" });
+}
+async function testWuwanWebLogin() {
+  wuwanWebTesting.value = true;
+  try {
+    const result = await wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
+    if (result?.needCaptcha) {
+      const level = result.riskLevel ? `（风险等级：${result.riskLevel}）` : "";
+      uni.showModal({
+        title: "被风控拦截",
+        content:
+          `服务端判定当前网络环境风险较高${level}，把无感验证升级成了滑块验证。` +
+          "常见于开启代理/VPN、机房或共享出口 IP 的情况。请关闭代理、用本地宽带直连后重试；" +
+          "若宽带 IP 已被临时风控，可重启光猫换 IP，或改用手机热点。",
+        showCancel: false,
+      });
+    } else {
+      uni.showToast({ title: "登录成功", icon: "success" });
+    }
+  } catch (error) {
+    const message = error?.message || "登录失败";
+    // 网络/网关类错误信息较长，Toast 会截断，改用弹窗完整展示
+    if (message.length > 18) uni.showModal({ title: "登录失败", content: message, showCancel: false });
+    else uni.showToast({ title: message, icon: "none" });
+  } finally {
+    wuwanWebTesting.value = false;
+  }
+}
+// #endif
+
+// 吾玩战绩（地址6）：微信小程序端授权，自动 wx.login 失败时可手动粘贴 token
+const wuwanTokenInput = ref("");
+const wuwanLogging = ref(false);
+function initWuwanToken() {
+  wuwanTokenInput.value = getWuwanToken();
+}
+function saveWuwanToken() {
+  setWuwanToken(wuwanTokenInput.value);
+  uni.showToast({ title: "令牌已保存", icon: "success" });
+}
+async function doWuwanLogin() {
+  wuwanLogging.value = true;
+  try {
+    await wuwanLogin();
+    wuwanTokenInput.value = getWuwanToken();
+    uni.showToast({ title: "授权成功", icon: "success" });
+  } catch (error) {
+    console.log("吾玩战绩登录失败", error);
+    if (error?.code === "WUWAN_CHANNEL_DENIED") {
+      uni.showModal({
+        title: "自动登录不可用",
+        content:
+          "吾玩战绩服务端只接受官方小程序的 appid，本项目的小程序未加白名单。可在上方手动粘贴从官方小程序获取的 token，或联系吾玩战绩服务端将本小程序 appid 加入白名单。",
+        showCancel: false,
+        confirmText: "知道了",
+      });
+    } else {
+      uni.showToast({
+        title: error?.message || "授权失败，请手动填写令牌",
+        icon: "none",
+      });
+    }
+  } finally {
+    wuwanLogging.value = false;
+  }
+}
+function clearWuwanToken() {
+  clearWuwanSession();
+  wuwanTokenInput.value = "";
+  uni.showToast({ title: "已清除", icon: "success" });
 }
 
 // vConsole 调试开关（通过 CDN 动态加载）

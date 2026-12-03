@@ -345,6 +345,7 @@ import {
 } from "@/axios/api";
 import { lesoFetchPlayerFull } from "@/api/leso";
 import { czjFetchPlayerFull } from "@/api/czj";
+import { wuwanFetchPlayerFull } from "@/api/wuwanAdapter";
 import {
   getSign,
   dataProcessing,
@@ -467,12 +468,20 @@ async function goSO1HistoryList(player) {
   }
   try {
     loading.value = true;
-    // 地址3（搜联盟）/地址4（峡谷查个分）：解析召唤师后拉战绩，无实时对局接口
+    // 地址3/4/6：解析召唤师后拉战绩，无实时对局接口
+    const baseName = getBatchBaseUrlName();
     const full =
-      getBatchBaseUrlName() === "地址4"
+      baseName === "地址4"
         ? await czjFetchPlayerFull({
             gameName: player.riotIdGameName,
             tagLine: player.riotIdTagline,
+            count: 20,
+          })
+        : baseName === "地址6"
+        ? await wuwanFetchPlayerFull({
+            gameName: player.riotIdGameName,
+            tagLine: player.riotIdTagline,
+            areaId: player.areaId,
             count: 20,
           })
         : await lesoFetchPlayerFull({

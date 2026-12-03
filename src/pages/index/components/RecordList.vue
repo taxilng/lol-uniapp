@@ -3,7 +3,7 @@
     <uv-tabs
       class="tabc"
       :key="`tabsMain-${tabsRenderKey}`"
-      v-if="!['地址3', '地址4'].includes(batchBaseUrl)"
+      v-if="!['地址3', '地址4', '地址6'].includes(batchBaseUrl)"
       :list="tabs"
       @click="tabChange"
       :current="currentTabs"
@@ -11,7 +11,7 @@
     <uv-tabs
       class="tabc"
       :key="`tabs3-${tabsRenderKey}`"
-      v-if="['地址3', '地址4'].includes(batchBaseUrl)"
+      v-if="['地址3', '地址4', '地址6'].includes(batchBaseUrl)"
       :list="tabs3"
       @click="tabChange3"
       :current="currentTabs3"
@@ -109,7 +109,7 @@ initTabs();
 
 function initTabs() {
   // 切换地址后重置对应 tab 组的选中状态，保证高亮与 activeTab 一致
-  if (batchBaseUrl.value === "地址3" || batchBaseUrl.value === "地址4") {
+  if (batchBaseUrl.value === "地址3" || batchBaseUrl.value === "地址4" || batchBaseUrl.value === "地址6") {
     activeTab.value = tabs3.value?.[0];
     currentTabs3.value = 0;
   } else {

@@ -438,7 +438,12 @@ export const lesoBase = `https://r1.lolso1.com`;
 // 峡谷查个分（chazhanji.cn）接口地址，走 vite 代理 /czj -> https://chazhanji.cn
 export const czjBase = `https://chazhanji.cn`;
 
-export const baseUrlList = [
+// 吾玩战绩微信小程序（wxd1115988ae5b4db1）接口地址
+// 查询路径为 /api/summoner/*、/api/tft/summoner/* 等（POST），与网页端 cha.lolcha.cn/open-api/v1 不是同一套
+export const wuwanBase = `https://mini.lolcha.cn`;
+
+// 地址1~5：微信小程序、H5、安卓 APK 通用
+const commonBaseUrlList = [
   {
     name: "地址1",
     value: lzyumiA,
@@ -460,6 +465,25 @@ export const baseUrlList = [
     value: "https://a.2025lol.top",
   },
 ];
+
+// 地址6（吾玩战绩）：微信小程序走 mini.lolcha.cn，H5 走 cha.lolcha.cn 网页接口，APP 不显示
+// #ifdef MP-WEIXIN
+export const baseUrlList = [
+  ...commonBaseUrlList,
+  { name: "地址6", value: wuwanBase },
+];
+// #endif
+// #ifdef H5
+export const baseUrlList = [
+  ...commonBaseUrlList,
+  { name: "地址6", value: "https://cha.lolcha.cn" },
+];
+// #endif
+// #ifndef MP-WEIXIN
+// #ifndef H5
+export const baseUrlList = commonBaseUrlList;
+// #endif
+// #endif
 
 export const S5ChessList = [
   {

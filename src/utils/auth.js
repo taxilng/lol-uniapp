@@ -6,6 +6,7 @@ import {
   lzelo,
   lesoBase,
   czjBase,
+  wuwanBase,
   platform2areaId,
 } from "@/utils/area.js";
 
@@ -1058,7 +1059,10 @@ export function getBaseUrl() {
   const idx = uni.getStorageSync("baseUrl");
   const baseUrl = baseUrlList?.[idx]?.value ?? lzyumiA;
   // 地址3/地址4 分别是搜联盟、峡谷查个分地址，不提供 lzyumi 接口，回退用地址1
-  return baseUrl === lesoBase || baseUrl === czjBase ? lzyumiA : baseUrl;
+  // 地址6（吾玩战绩小程序 mini.lolcha.cn）走 /api/summoner/*，同样不提供 lzyumi 接口，回退用地址1
+  return baseUrl === lesoBase || baseUrl === czjBase || baseUrl === wuwanBase
+    ? lzyumiA
+    : baseUrl;
 }
 
 // 接口地址名称（统一取设置页 baseUrl 下标，默认「地址1」）
