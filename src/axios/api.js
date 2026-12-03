@@ -241,10 +241,12 @@ const BSPAPP_ORIGIN = "https://fund-api-url.rabt.top/http/user-center/";
 
 // 同步账号接口
 export const getBspapp = data => {
-  let url = BSPAPP_ORIGIN;
+  let url;
   // #ifdef H5
-  url = import.meta.env.VITE_APP_BASE_URL || BSPAPP_ORIGIN;
-  if (import.meta.env.DEV) url = "/bspapp";
+  url = "/bspapp";
+  // #endif
+  // #ifndef H5
+  url = BSPAPP_ORIGIN;
   // #endif
   return uni.request({
     url,

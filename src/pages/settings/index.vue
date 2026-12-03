@@ -559,6 +559,7 @@ const allUserOptions = ref([...defaultUser]);
 function clearpart() {
   uni.removeStorageSync("singlePlayerRecord");
   uni.removeStorageSync("lol");
+  uni.removeStorageSync("lolOnline");
   uni.removeStorageSync("userHistory");
   uni.removeStorageSync("userHistoryDetails");
 }
