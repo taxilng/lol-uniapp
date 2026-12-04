@@ -48,8 +48,17 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: p => p.replace(/^\/czj/, ""),
       },
-      // 吾玩战绩网页端（cha.lolcha.cn）由浏览器直连，官方 CORS 已放行，
-      // 且经代理转发会被风控判定为高风险并强制滑块，故不配置代理。
+      // 本地开发时由 Vite 转发，绕开浏览器禁止伪造 Origin/Referer 的限制。
+      // 服务端仍会按代理出口 IP 做风险评分，因此这里仅用于验证来源检查。
+      "/wuwan-api": {
+        target: "https://cha.lolcha.cn",
+        changeOrigin: true,
+        rewrite: p => p.replace(/^\/wuwan-api/, ""),
+        headers: {
+          origin: "https://cha.lolcha.cn",
+          referer: "https://cha.lolcha.cn/",
+        },
+      },
       "/bspapp": {
         target: "https://fund-api-url.rabt.top/http/user-center/",
         changeOrigin: true,

@@ -281,7 +281,7 @@ function dateConfirm(e) {
 // 清空日期
 function clearDate() {
   dataRange.value = {};
-  defaultDate.value = [];
+  defaultDate.value = "";
   userInfo.value.dateRange = ``;
 }
 
@@ -398,6 +398,15 @@ function isSamePlayer(a, b) {
 function showBatchQueryError(error) {
   const message = error?.message || "查询数据失败，请重试";
   if (error?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED") {
+    uni.showModal({
+      title: "查询失败",
+      content: message,
+      showCancel: false,
+      confirmText: "知道了",
+    });
+    return;
+  }
+  if (message.length > 18) {
     uni.showModal({
       title: "查询失败",
       content: message,
@@ -792,7 +801,7 @@ function setParams() {
   });
 }
 
-const defaultDate = ref([]);
+const defaultDate = ref("");
 
 function addUserOptions() {
   // 批量查询下拉 options 只展示设置页“显示”开关打开的召唤师（与勾选状态无关）

@@ -9,8 +9,27 @@
  *   5. 信封放 x-web-hybrid-envelope（base64 JSON）；响应同理解密
  *   6. x-sign = md5(timestamp秒 + "5v5Lol2026AESKEY")
  *
- * 仅用于 H5（浏览器原生 WebCrypto）。小程序/APP 不编译此模块。
+ * 用于 H5 / APP：H5 走原生 WebCrypto；安卓 APK 的页面跑在非安全上下文
+ * （file:// 本地 WebView）里，`crypto.subtle` 为 undefined，自动降级到
+ * pureJsCrypto（纯 JS 的 P-256 ECDH / HKDF-SHA256 / AES-256-GCM / inflate）。
+ * 小程序 JSCore 无 WebCrypto，业务上不接入本模块。
  */
+
+import {
+  aesGcmOpen,
+  aesGcmSeal,
+  base64Decode as pureBase64Decode,
+  base64Encode as pureBase64Encode,
+  bytesToUtf8,
+  concatBytes,
+  ecdhP256Generate,
+  ecdhP256Shared,
+  gunzipBytes,
+  hkdfSha256,
+  isGzip,
+  randomBytes as pureRandomBytes,
+  utf8ToBytes,
+} from "@/utils/pureJsCrypto";
 
 export const PROTOCOL = "hybrid-v2";
 export const ALG = "ECDH-P256+HKDF-SHA256+A256GCM";
@@ -25,21 +44,49 @@ const SIGN_SECRET = "5v5Lol2026AESKEY";
 /* ------------------------------------------------------------------ */
 
 export function bytesToBase64(bytes) {
-  let binary = "";
   const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  for (let i = 0; i < arr.length; i += 1) binary += String.fromCharCode(arr[i]);
-  return btoa(binary);
+  try {
+    if (typeof btoa === "function") {
+      let binary = "";
+      for (let i = 0; i < arr.length; i += 1) binary += String.fromCharCode(arr[i]);
+      return btoa(binary);
+    }
+  } catch (error) {
+    /* ignore */
+  }
+  return pureBase64Encode(arr);
 }
 
 export function base64ToBytes(value) {
-  const binary = atob(String(value || ""));
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
-  return out;
+  try {
+    if (typeof atob === "function") {
+      const binary = atob(String(value || ""));
+      const out = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
+      return out;
+    }
+  } catch (error) {
+    /* ignore */
+  }
+  return pureBase64Decode(value);
 }
 
 function utf8Encode(text) {
-  return new TextEncoder().encode(text);
+  return utf8ToBytes(text);
+}
+
+/** 原生 WebCrypto 是否可用：安卓 APK（非安全上下文）下为 undefined */
+export function getSubtle() {
+  try {
+    if (typeof crypto !== "undefined" && crypto && crypto.subtle) return crypto.subtle;
+  } catch (error) {
+    /* ignore */
+  }
+  return null;
+}
+
+export function hasWebCrypto() {
+  return Boolean(getSubtle());
 }
 
 /* ------------------------------------------------------------------ */
@@ -110,25 +157,28 @@ const SPKI_PREFIX = new Uint8Array([
  * @param {string} fingerprint 与请求头 x-web-hybrid-fingerprint 保持一致的设备指纹
  */
 export async function createSession(handshake, fingerprint = FINGERPRINT) {
-  const keyPair = await crypto.subtle.generateKey(
+  const subtle = getSubtle();
+  if (!subtle) return createSessionPureJs(handshake, fingerprint);
+
+  const keyPair = await subtle.generateKey(
     { name: "ECDH", namedCurve: "P-256" },
     true,
     ["deriveBits"]
   );
-  const rawPub = new Uint8Array(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  const rawPub = new Uint8Array(await subtle.exportKey("raw", keyPair.publicKey));
   const info = await handshake({ client_public_key: bytesToBase64(rawPub), fingerprint });
 
   const serverRaw = base64ToBytes(info.server_public_key);
-  const serverKey = await crypto.subtle.importKey(
+  const serverKey = await subtle.importKey(
     "raw", serverRaw, { name: "ECDH", namedCurve: "P-256" }, true, []
   );
-  const shared = await crypto.subtle.deriveBits(
+  const shared = await subtle.deriveBits(
     { name: "ECDH", public: serverKey }, keyPair.privateKey, 256
   );
-  const hkdfKey = await crypto.subtle.importKey(
+  const hkdfKey = await subtle.importKey(
     "raw", shared, { name: "HKDF" }, false, ["deriveBits"]
   );
-  const aesBits = await crypto.subtle.deriveBits(
+  const aesBits = await subtle.deriveBits(
     {
       name: "HKDF",
       hash: "SHA-256",
@@ -138,29 +188,79 @@ export async function createSession(handshake, fingerprint = FINGERPRINT) {
     hkdfKey,
     256
   );
-  const aesKey = await crypto.subtle.importKey(
+  const aesKey = await subtle.importKey(
     "raw", aesBits, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]
   );
-  return { sessionId: info.session_id, aesKey };
+  return { sessionId: info.session_id, aesKey, native: true };
+}
+
+/** 无 WebCrypto（安卓 APK）时的握手：整套 ECDH/HKDF 走纯 JS */
+async function createSessionPureJs(handshake, fingerprint) {
+  const keyPair = ecdhP256Generate();
+  const info = await handshake({
+    client_public_key: bytesToBase64(keyPair.publicKey),
+    fingerprint,
+  });
+  const shared = ecdhP256Shared(keyPair.privateKey, base64ToBytes(info.server_public_key));
+  const aesKey = hkdfSha256(
+    shared,
+    base64ToBytes(info.hkdf_salt),
+    base64ToBytes(info.hkdf_info),
+    32
+  );
+  return { sessionId: info.session_id, aesKey, native: false };
+}
+
+async function aesGcmEncryptWithSession(session, iv, plainBytes, aadBytes) {
+  const subtle = session.native ? getSubtle() : null;
+  if (!subtle) return aesGcmSeal(session.aesKey, iv, plainBytes, aadBytes);
+  const encrypted = await subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: aadBytes, tagLength: 128 },
+    session.aesKey,
+    plainBytes
+  );
+  return new Uint8Array(encrypted);
+}
+
+async function aesGcmDecryptWithSession(session, iv, sealed, aadBytes) {
+  const subtle = session.native ? getSubtle() : null;
+  if (!subtle) return aesGcmOpen(session.aesKey, iv, sealed, aadBytes);
+  const decrypted = await subtle.decrypt(
+    { name: "AES-GCM", iv, additionalData: aadBytes, tagLength: 128 },
+    session.aesKey,
+    sealed
+  );
+  return new Uint8Array(decrypted);
+}
+
+/** 生成 UUID v4：服务端强校验 request_id 必须是标准 UUID，非安全上下文没有 crypto.randomUUID */
+function uuidV4() {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+  } catch (error) {
+    /* ignore */
+  }
+  const b = pureRandomBytes(16);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const hex = Array.from(b, (v) => v.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 /**
  * 构造请求信封。返回 { envelope(base64), requestId, aad(bytes) }
  */
 export async function buildEnvelope(session, { method, path, data = null, params = null }) {
-  const requestId = crypto.randomUUID();
+  const requestId = uuidV4();
   const timestamp = Date.now();
   const plain = JSON.stringify({ timestamp, request_id: requestId, method, path, data, params });
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const iv = pureRandomBytes(12);
   const aad = utf8Encode(
     `5v5-web-hybrid-v2|request|${session.sessionId}|${requestId}|${method}|${path}`
   );
-  const encrypted = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv, additionalData: aad, tagLength: 128 },
-    session.aesKey,
-    utf8Encode(plain)
-  );
-  const bytes = new Uint8Array(encrypted);
+  const bytes = await aesGcmEncryptWithSession(session, iv, utf8Encode(plain), aad);
   const envelope = {
     __web_crypto: PROTOCOL,
     alg: ALG,
@@ -181,32 +281,38 @@ export async function decryptEnvelope(session, envelopeInput, meta) {
     typeof envelopeInput === "string" && envelopeInput.trim().startsWith("{")
       ? JSON.parse(envelopeInput)
       : typeof envelopeInput === "string"
-        ? JSON.parse(new TextDecoder().decode(base64ToBytes(envelopeInput)))
+        ? JSON.parse(bytesToUtf8(base64ToBytes(envelopeInput)))
         : envelopeInput;
   const aad = utf8Encode(
     `5v5-web-hybrid-v2|response|${session.sessionId}|${envelope.request_id}|${meta.method}|${meta.path}`
   );
-  const combined = new Uint8Array([
-    ...base64ToBytes(envelope.ciphertext),
-    ...base64ToBytes(envelope.auth_tag),
-  ]);
-  const decrypted = await crypto.subtle.decrypt(
-    {
-      name: "AES-GCM",
-      iv: base64ToBytes(envelope.iv),
-      additionalData: aad,
-      tagLength: 128,
-    },
-    session.aesKey,
-    combined
+  const combined = concatBytes(
+    base64ToBytes(envelope.ciphertext),
+    base64ToBytes(envelope.auth_tag)
+  );
+  const decrypted = await aesGcmDecryptWithSession(
+    session,
+    base64ToBytes(envelope.iv),
+    combined,
+    aad
   );
   // 部分接口（如 /api/captcha/challenge）解密后是 gzip 数据，需要先解压
-  let bytes = new Uint8Array(decrypted);
-  if (bytes[0] === 0x1f && bytes[1] === 0x8b && typeof DecompressionStream !== "undefined") {
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-    bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  const bytes = await maybeGunzip(new Uint8Array(decrypted));
+  return JSON.parse(bytesToUtf8(bytes));
+}
+
+/** gzip 解压：优先原生 DecompressionStream，缺失时用纯 JS inflate */
+async function maybeGunzip(bytes) {
+  if (!isGzip(bytes)) return bytes;
+  try {
+    if (typeof DecompressionStream !== "undefined" && typeof Blob !== "undefined") {
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+  } catch (error) {
+    /* 落到纯 JS inflate */
   }
-  return JSON.parse(new TextDecoder().decode(bytes));
+  return gunzipBytes(bytes);
 }
 
 export function responseHeaders(seconds, fingerprint = FINGERPRINT) {
@@ -440,13 +546,17 @@ export async function solvePow(challengeId, nonce, difficulty = 2) {
  */
 export async function encryptWithSessionKey(sessionKey, value) {
   const raw = base64ToBytes(sessionKey);
-  const key = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt"]);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const encrypted = new Uint8Array(
-    await crypto.subtle.encrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, utf8Encode(JSON.stringify(value)))
-  );
-  const combined = new Uint8Array(iv.length + encrypted.length);
-  combined.set(iv);
-  combined.set(encrypted, iv.length);
-  return bytesToBase64(combined);
+  const iv = pureRandomBytes(12);
+  const plain = utf8Encode(JSON.stringify(value));
+  const subtle = getSubtle();
+  let sealed;
+  if (subtle) {
+    const key = await subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt"]);
+    sealed = new Uint8Array(
+      await subtle.encrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, plain)
+    );
+  } else {
+    sealed = aesGcmSeal(raw, iv, plain, new Uint8Array(0));
+  }
+  return bytesToBase64(concatBytes(iv, sealed));
 }

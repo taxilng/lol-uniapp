@@ -259,35 +259,43 @@ const props = defineProps({
   activeTab: Object,
   list: Array,
   editStatus: Boolean,
-  dataRange: String,
+  dataRange: {
+    type: [Object, String],
+    default: () => ({}),
+  },
 });
 const emits = defineEmits(["delItem"]);
 
 const { item, mode, activeTab, list, editStatus, dataRange } = toRefs(props);
 
+function parseDateValue(value) {
+  if (!value) return null;
+  const raw = String(value).trim();
+  if (!raw) return null;
+
+  const currentYear = new Date().getFullYear();
+  const dateText = /^\d{2}-\d{2}$/.test(raw) ? `${currentYear}-${raw}` : raw;
+  const date = new Date(dateText.replace(/-/g, "/"));
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 function isCurrentMonth(dateStr) {
-  // console.log("当前日期范围dataRange", dataRange.value);
   if (activeTab.value?.name !== "总胜场") {
     return false;
   }
-  // console.log("这个日期dateStr", dateStr);
+
   const currentDate = new Date();
-  let inputDate;
-  if (dateStr.length === 5) {
-    const year = currentDate.getFullYear();
-    inputDate = new Date(`${year}-${dateStr}`);
-  } else {
-    inputDate = new Date(dateStr);
+  const inputDate = parseDateValue(dateStr);
+  if (!inputDate) return false;
+
+  const range = dataRange.value;
+  const rangeStart = parseDateValue(
+    range && typeof range === "object" ? range.before : range
+  );
+  if (rangeStart) {
+    return inputDate.getTime() >= rangeStart.getTime();
   }
-  // console.log("输入日期inputDate", inputDate, dateStr);
-  // 检查输入日期是否有效
-  if (isNaN(inputDate.getTime())) {
-    return false;
-  }
-  if (dataRange.value?.before) {
-    return inputDate.getTime() >= new Date(dataRange.value?.before).getTime();
-  }
-  // 比较年份和月份
+
   return (
     inputDate.getFullYear() === currentDate.getFullYear() &&
     inputDate.getMonth() === currentDate.getMonth()

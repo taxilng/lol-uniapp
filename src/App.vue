@@ -1,7 +1,14 @@
 <script>
+// #ifdef APP-PLUS
+import { markInteractionStart } from "@/utils/wuwanInteraction";
+// #endif
+
 export default {
   onLaunch: function () {
-    // console.log('App Launch')
+    // #ifdef APP-PLUS
+    // 吾玩验证码风控需要「页面停留时长」，APP 端从启动时开始计时
+    markInteractionStart();
+    // #endif
   },
   onShow: function () {
     // console.log('App Show')

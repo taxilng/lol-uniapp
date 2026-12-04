@@ -466,7 +466,7 @@ const commonBaseUrlList = [
   },
 ];
 
-// 地址6（吾玩战绩）：微信小程序走 mini.lolcha.cn，H5 走 cha.lolcha.cn 网页接口，APP 不显示
+// 地址6（吾玩战绩）：H5 走 /wuwan-api 代理到 cha.lolcha.cn；APP 直连 cha.lolcha.cn；小程序直连 mini.lolcha.cn
 // #ifdef MP-WEIXIN
 export const baseUrlList = [
   ...commonBaseUrlList,
@@ -479,9 +479,17 @@ export const baseUrlList = [
   { name: "地址6", value: "https://cha.lolcha.cn" },
 ];
 // #endif
+// #ifdef APP-PLUS
+export const baseUrlList = [
+  ...commonBaseUrlList,
+  { name: "地址6", value: "https://cha.lolcha.cn" },
+];
+// #endif
 // #ifndef MP-WEIXIN
 // #ifndef H5
+// #ifndef APP-PLUS
 export const baseUrlList = commonBaseUrlList;
+// #endif
 // #endif
 // #endif
 

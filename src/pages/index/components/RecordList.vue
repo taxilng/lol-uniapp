@@ -53,7 +53,10 @@ const props = defineProps({
   listOnline: Array,
   editStatus: Boolean,
   mode: String,
-  dataRange: String,
+  dataRange: {
+    type: [Object, String],
+    default: () => ({}),
+  },
 });
 const { list, listOnline, editStatus, dataRange } = toRefs(props);
 const currentTabs = ref(0);

@@ -294,18 +294,24 @@
 
               <view
                 v-if="augmentList(player).length"
-                class="flex items-center mt-1"
+                class="augment-list"
               >
-                <img
+                <view
                   v-for="aug in augmentList(player)"
                   :key="aug.id"
-                  class="augment-icon mr-1"
-                  :src="aug.icon"
-                  @error="hideBrokenIcon"
+                  class="augment-chip"
                   @mouseenter.stop="showAugmentTip($event, aug.id)"
                   @mouseleave="hideAugmentTip"
                   @click.stop="showAugmentTip($event, aug.id)"
-                />
+                >
+                  <img
+                    class="augment-icon"
+                    :src="aug.icon"
+                    :alt="aug.name"
+                    @error="hideBrokenIcon"
+                  />
+                  <text class="augment-name">{{ aug.name }}</text>
+                </view>
               </view>
             </view>
           </view>
@@ -789,11 +795,50 @@ onMounted(() => {
   border-top: 1px solid #ccc;
 }
 
+.augment-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 4px;
+}
+
+.augment-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 5px 1px 2px;
+  overflow: hidden;
+  color: #526078;
+  background: rgba(255, 255, 255, 0.76);
+  border: 1px solid rgba(100, 116, 139, 0.22);
+  border-radius: 999px;
+  box-sizing: border-box;
+}
+
 .augment-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 4px;
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  object-fit: cover;
+  border-radius: 50%;
   background-color: #424245;
+}
+
+.augment-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .augment-tip {

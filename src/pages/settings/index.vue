@@ -1,5 +1,10 @@
 <template>
-  <view class="settings-page max-w-screen-xl mx-auto h-full overflow-y-auto">
+  <view
+    class="settings-page max-w-screen-xl mx-auto h-full overflow-y-auto"
+    @touchstart="trackWuwanTouch('start', $event)"
+    @touchmove="trackWuwanTouch('move', $event)"
+    @touchend="trackWuwanTouch('end', $event)"
+  >
     <view class="settings-header">
       <text class="settings-title">设置</text>
       <text class="settings-subtitle">管理查询偏好、账号和本地数据</text>
@@ -429,6 +434,85 @@
             </view>
           </view>
         </view>
+
+        <view class="pool-block">
+          <view
+            class="collapse-trigger"
+            @click="wuwanWebPoolVisible = !wuwanWebPoolVisible"
+          >
+            <view class="trigger-copy">
+              <text class="trigger-title">吾玩战绩网页账号池</text>
+              <text class="trigger-hint">{{ wuwanWebAccountRows.length }} 个账号</text>
+            </view>
+            <uv-icon
+              :name="wuwanWebPoolVisible ? 'arrow-down' : 'arrow-right'"
+              size="16"
+              color="#94a3b8"
+            ></uv-icon>
+          </view>
+          <view v-if="wuwanWebPoolVisible" class="expand-area pool-content">
+            <view class="account-table">
+              <view class="account-table-row account-table-head">
+                <text class="flex-1">账号</text>
+                <text class="flex-1">状态</text>
+                <text class="w-20 text-center">操作</text>
+              </view>
+              <view
+                v-for="acc in wuwanWebAccountRows"
+                :key="acc.name"
+                class="account-table-row account-click-row"
+                :class="acc.current ? 'account-current' : ''"
+                @click="onWuwanWebAccountClick(acc)"
+              >
+                <text class="flex-1 account-name">{{ acc.name }}</text>
+                <text class="flex-1 account-muted">{{ acc.status }}</text>
+                <view class="w-20 flex justify-center" @click.stop>
+                  <uv-button
+                    size="small"
+                    :plain="true"
+                    type="error"
+                    text="删除"
+                    @click="deleteWuwanWebAccount(acc)"
+                  ></uv-button>
+                </view>
+              </view>
+              <view v-if="!wuwanWebAccountRows.length" class="empty-state">
+                暂无账号，请在下方添加
+              </view>
+            </view>
+            <view class="form-stack pool-form">
+              <uv-input
+                v-model="wuwanWebAccountInput"
+                placeholder="请输入吾玩战绩账号"
+                border="bottom"
+                clearable
+              ></uv-input>
+              <uv-input
+                v-model="wuwanWebPasswordInput"
+                type="password"
+                placeholder="请输入密码"
+                border="bottom"
+                clearable
+                @input="recordKeyInput"
+              ></uv-input>
+            </view>
+            <view class="action-row">
+              <uv-button
+                size="small"
+                type="primary"
+                text="保存"
+                @click="saveWuwanWebAccount"
+              ></uv-button>
+              <uv-button
+                size="small"
+                type="success"
+                text="测试登录"
+                :loading="wuwanWebTesting"
+                @click="testWuwanWebLogin"
+              ></uv-button>
+            </view>
+          </view>
+        </view>
       </view>
     </view>
 
@@ -536,23 +620,43 @@ import {
   getCzjCurrentAccount,
   setCzjCurrentAccount,
 } from "@/api/czj";
-// #ifdef H5
 import {
   getWuwanWebAccountPool,
   getWuwanWebCurrentAccount,
+  hasWuwanWebAuthToken,
   setWuwanWebCurrentAccount,
   addWuwanWebAccount,
   removeWuwanWebAccount,
   wuwanWebLogin,
 } from "@/api/wuwanWeb";
-// #endif
+import {
+  markInteractionStart,
+  recordKeyInput,
+  recordTouchPoint,
+} from "@/utils/wuwanInteraction";
+
+// APP 端拿不到页面 WebView 的 document 事件，把真实触摸转报给验证码风控
+function trackWuwanTouch(kind, event) {
+  try {
+    const list = event?.touches?.length ? event.touches : event?.changedTouches;
+    const point = list?.[0];
+    if (!point) return;
+    const x = point.clientX ?? point.pageX ?? point.x ?? 0;
+    const y = point.clientY ?? point.pageY ?? point.y ?? 0;
+    recordTouchPoint(x, y, kind);
+  } catch (error) {
+    /* ignore */
+  }
+}
+
+onLoad(() => {
+  markInteractionStart();
+});
 
 onMounted(() => {
   init();
   buildCzjRows(getCzjCurrentAccount(), false);
-  // #ifdef H5
   buildWuwanWebRows();
-  // #endif
 });
 
 function init() {
@@ -865,18 +969,19 @@ function initBaseUrl() {
   baseUrl.value = urlName;
 }
 
-// #ifdef H5
-// 吾玩战绩网页账号池
+// 吾玩战绩账号池（H5 / APP 走账号密码登录，小程序走微信授权）
 const wuwanWebAccountInput = ref("");
 const wuwanWebPasswordInput = ref("");
 const wuwanWebTesting = ref(false);
 const wuwanWebAccountRows = ref([]);
+const wuwanWebPoolVisible = ref(false);
 function buildWuwanWebRows() {
   const current = getWuwanWebCurrentAccount();
+  const loggedIn = hasWuwanWebAuthToken();
   wuwanWebAccountRows.value = getWuwanWebAccountPool().map(name => ({
     name,
     current: name === current,
-    status: name === current ? "当前" : "待切换",
+    status: name === current && loggedIn ? "已登录" : name === current ? "当前" : "待切换",
   }));
 }
 function saveWuwanWebAccount() {
@@ -908,6 +1013,15 @@ function onWuwanWebAccountClick(acc) {
   uni.showToast({ title: `已切换到 ${acc.name}`, icon: "success" });
 }
 async function testWuwanWebLogin() {
+  // #ifdef MP-WEIXIN
+  uni.showModal({
+    title: "小程序端请使用微信授权",
+    content:
+      "小程序的吾玩战绩走 mini.lolcha.cn 官方小程序接口，请在下方进行微信授权或手动填写令牌；账号密码登录用于 H5 和安卓 APK。",
+    showCancel: false,
+  });
+  return;
+  // #endif
   wuwanWebTesting.value = true;
   try {
     const result = await wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
@@ -926,14 +1040,22 @@ async function testWuwanWebLogin() {
     }
   } catch (error) {
     const message = error?.message || "登录失败";
+    if (error?.code === "WUWAN_ORIGIN_DENIED") {
+      uni.showModal({
+        title: "接口来源被拒绝",
+        content: message,
+        showCancel: false,
+      });
+      return;
+    }
     // 网络/网关类错误信息较长，Toast 会截断，改用弹窗完整展示
     if (message.length > 18) uni.showModal({ title: "登录失败", content: message, showCancel: false });
     else uni.showToast({ title: message, icon: "none" });
   } finally {
     wuwanWebTesting.value = false;
+    buildWuwanWebRows();
   }
 }
-// #endif
 
 // 吾玩战绩（地址6）：微信小程序端授权，自动 wx.login 失败时可手动粘贴 token
 const wuwanTokenInput = ref("");

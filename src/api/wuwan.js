@@ -4,6 +4,10 @@ import {
   createMiniEnvelope,
   parseMiniEnvelope,
 } from "@/utils/miniCrypto";
+import {
+  buildWuwanMatchStatistics,
+  normalizeWuwanMatch,
+} from "@/utils/wuwanMatch";
 
 /**
  * 吾玩战绩微信小程序（mini.lolcha.cn）接口适配
@@ -117,7 +121,12 @@ async function wuwanRawRequest(
   { auth = true, encrypted = true } = {}
 ) {
   const token = getWuwanToken();
-  const header = { "content-type": "application/json" };
+  // 小程序直连原网址，补上官方来源头（部分小程序基础库会忽略 Referer，不影响业务）
+  const header = {
+    "content-type": "application/json",
+    origin: "https://mini.lolcha.cn",
+    referer: "https://mini.lolcha.cn/",
+  };
   let body = data;
   let keyInfo = null;
 
@@ -234,34 +243,6 @@ function normalizeAssetCount(value) {
   return match ? Number(match[0]) : 0;
 }
 
-function averageOf(list) {
-  return list.length
-    ? list.reduce((acc, value) => acc + value, 0) / list.length
-    : undefined;
-}
-
-function buildStatistics(matchHistory, puuid) {
-  const damageShares = [];
-  const takenShares = [];
-  matchHistory.forEach(match => {
-    const me = (match.participants ?? []).find(p => p?.puuid === puuid);
-    const damageShare = Number(me?.challenges?.teamDamagePercentage);
-    const takenShare = Number(
-      me?.challenges?.damageTakenOnTeamPercentage
-    );
-    if (Number.isFinite(damageShare)) damageShares.push(damageShare);
-    if (Number.isFinite(takenShare)) takenShares.push(takenShare);
-  });
-  if (!matchHistory.length) return undefined;
-  return {
-    summary: {
-      count: matchHistory.length,
-      averageDamageDealtToChampionShareOfTeam: averageOf(damageShares),
-      averageDamageTakenShareOfTeam: averageOf(takenShares),
-    },
-  };
-}
-
 // 官方小程序每页固定 10 场，这里按项目分页大小（默认 20）合并两页
 async function wuwanMatchPageRaw({ puuid, serverId, page = 0, queueId = 0 }) {
   const region = serverId || "HN1";
@@ -281,7 +262,9 @@ async function wuwanMatchPageRaw({ puuid, serverId, page = 0, queueId = 0 }) {
     }
   );
   const data = unwrap(payload, "data");
-  return data?.matches ?? payload?.matches ?? [];
+  return (data?.matches ?? payload?.matches ?? [])
+    .map(match => normalizeWuwanMatch(match, region))
+    .filter(Boolean);
 }
 
 // 单页战绩（0-based page），供历史页滚动加载复用
@@ -367,14 +350,15 @@ export async function wuwanFetchPlayerFull({
     .map(page => unwrap(page, "data")?.matches ?? page?.matches ?? [])
     .flat()
     .forEach(match => {
-      const gameId = match?.gameId || match?.matchId;
-      if (!gameId || seen.has(gameId)) return;
-      seen.add(gameId);
-      matchHistory.push(match);
+      const normalized = normalizeWuwanMatch(match, serverId);
+      if (!normalized || seen.has(normalized.gameId)) return;
+      seen.add(normalized.gameId);
+      matchHistory.push(normalized);
     });
   matchHistory.sort(
     (a, b) => (b.gameStartTimestamp || 0) - (a.gameStartTimestamp || 0)
   );
+  matchHistory.splice(Math.max(1, Number(count) || 20));
 
   const ranks = unwrap(ranksPayload, "data")?.ranks ?? ranksPayload?.ranks ?? [];
   const assetsData = unwrap(assetsPayload, "data");
@@ -401,7 +385,7 @@ export async function wuwanFetchPlayerFull({
       regionName: profileData?.regionName || regionKey,
     },
     matchHistory,
-    statistics: buildStatistics(matchHistory, puuid),
+    statistics: buildWuwanMatchStatistics(matchHistory, puuid),
     ranks,
     masteries,
     assets: assetsData
