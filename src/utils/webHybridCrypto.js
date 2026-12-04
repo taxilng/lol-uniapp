@@ -9,10 +9,10 @@
  *   5. 信封放 x-web-hybrid-envelope（base64 JSON）；响应同理解密
  *   6. x-sign = md5(timestamp秒 + "5v5Lol2026AESKEY")
  *
- * 用于 H5 / APP：H5 走原生 WebCrypto；安卓 APK 的页面跑在非安全上下文
+ * 用于 H5 / APP / 小程序：H5 走原生 WebCrypto；安卓 APK 的页面跑在非安全上下文
  * （file:// 本地 WebView）里，`crypto.subtle` 为 undefined，自动降级到
  * pureJsCrypto（纯 JS 的 P-256 ECDH / HKDF-SHA256 / AES-256-GCM / inflate）。
- * 小程序 JSCore 无 WebCrypto，业务上不接入本模块。
+ * 小程序 JSCore 同样没有 WebCrypto，走同一条纯 JS 降级路径。
  */
 
 import {
@@ -376,16 +376,35 @@ function webglInfo() {
  * 采集浏览器环境指纹。服务端据此判定验证码形态：
  * 指纹齐全走 nocaptcha（无感），缺失或异常会升级为滑块。
  */
+/** 运行环境信息（仅小程序 / APP 有值；H5 里没有 uni 也无所谓） */
+function runtimeInfo() {
+  try {
+    if (typeof uni !== "undefined" && uni.getSystemInfoSync) {
+      return uni.getSystemInfoSync() || {};
+    }
+  } catch (error) {
+    /* ignore */
+  }
+  return {};
+}
+
 export function collectFingerprint() {
   const nav = typeof navigator !== "undefined" ? navigator : {};
   const scr = typeof screen !== "undefined" ? screen : {};
   const gl = webglInfo();
   const languages = Array.isArray(nav.languages) ? nav.languages : [];
+  // 小程序 / APP 的 app-service 里没有 navigator、screen，用运行环境信息补一份，
+  // 否则指纹全空会被风控直接判成高风险。
+  const sys = runtimeInfo();
+  const screenText =
+    scr.width || scr.height
+      ? `${scr.width || 0}x${scr.height || 0}`
+      : `${sys.screenWidth || 0}x${sys.screenHeight || 0}`;
   return {
     userAgent: nav.userAgent || "",
-    platform: nav.platform || "",
-    language: nav.language || "",
-    languages: languages.join(","),
+    platform: nav.platform || sys.platform || "",
+    language: nav.language || String(sys.language || "").replace("_", "-"),
+    languages: languages.join(",") || String(sys.language || ""),
     timezone: (() => {
       try {
         return Intl.DateTimeFormat().resolvedOptions().timeZone || "";
@@ -393,7 +412,7 @@ export function collectFingerprint() {
         return "";
       }
     })(),
-    screen: `${scr.width || 0}x${scr.height || 0}`,
+    screen: screenText,
     colorDepth: scr.colorDepth || 0,
     hardwareConcurrency: nav.hardwareConcurrency || 0,
     deviceMemory: nav.deviceMemory || 0,
@@ -410,7 +429,12 @@ export function computeFingerprint() {
   try {
     const nav = typeof navigator !== "undefined" ? navigator : {};
     const languages = Array.isArray(nav.languages) ? nav.languages.join(",") : "";
-    const text = `${nav.userAgent || ""}|${nav.language || ""}|${languages}`;
+    // 小程序没有 navigator，退化成设备信息，避免所有用户共用同一枚指纹
+    const sys = runtimeInfo();
+    const device = sys.model || sys.deviceBrand
+      ? `${sys.model || ""}/${sys.system || ""}/${sys.platform || ""}`
+      : "";
+    const text = `${nav.userAgent || ""}|${nav.language || ""}|${languages}|${device}`;
     return Array.from(md5(utf8Encode(text)))
       .map((b) => b.toString(16).padStart(2, "0"))
       .join("");

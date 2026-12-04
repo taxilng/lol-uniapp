@@ -440,7 +440,8 @@ export const czjBase = `https://chazhanji.cn`;
 
 // 吾玩战绩微信小程序（wxd1115988ae5b4db1）接口地址
 // 查询路径为 /api/summoner/*、/api/tft/summoner/* 等（POST），与网页端 cha.lolcha.cn/open-api/v1 不是同一套
-export const wuwanBase = `https://mini.lolcha.cn`;
+// 吾玩战绩（地址6）统一走网页端接口，不再使用 mini.lolcha.cn 的小程序接口
+export const wuwanBase = `https://cha.lolcha.cn`;
 
 // 地址1~5：微信小程序、H5、安卓 APK 通用
 const commonBaseUrlList = [
@@ -466,7 +467,7 @@ const commonBaseUrlList = [
   },
 ];
 
-// 地址6（吾玩战绩）：H5 走 /wuwan-api 代理到 cha.lolcha.cn；APP 直连 cha.lolcha.cn；小程序直连 mini.lolcha.cn
+// 地址6（吾玩战绩）：H5 走 /wuwan-api 代理到 cha.lolcha.cn；APP / 小程序直连 cha.lolcha.cn
 // #ifdef MP-WEIXIN
 export const baseUrlList = [
   ...commonBaseUrlList,

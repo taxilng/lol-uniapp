@@ -1,8 +1,11 @@
 /**
- * 吾玩战绩网页端（cha.lolcha.cn）接口适配 —— H5 / APP
+ * 吾玩战绩网页端（cha.lolcha.cn）接口适配 —— H5 / APP / 小程序
  *
  * 底层走官方 Web 混合加密协议（hybrid-v2）。浏览器直连时无法伪造
  * Origin/Referer，开发环境改走 Vite 同源代理；服务端仍会按代理出口 IP 评分。
+ *
+ * 小程序没有 WebCrypto，自动降级到 pureJsCrypto 的纯 JS 实现；
+ * 且微信禁止自定义 Referer/Origin，这两个头在小程序端会被剔除。
  *
  * 账号池参考 czj：账号密码在设置页手动添加，持久化到本地。
  */
@@ -33,14 +36,60 @@ import {
 /**
  * H5 走同源 /wuwan-api 反向代理（开发为 Vite 代理，生产为站点运行时代理），
  * 由代理补上官方 Origin/Referer，避免浏览器跨域拦截。
+ *
+ * 微信小程序同样必须走反向代理：wx.request 不允许自定义 Origin/Referer
+ * （微信会直接丢弃），直连 cha.lolcha.cn 必定被服务端判成
+ * 「请通过正常渠道访问 / 非法客户端」，所以小程序只能请求代理域名。
+ * 默认值可用 .env.wx 的 VITE_WUWAN_BASE 覆盖，也可在设置页临时改（存本地）。
+ *
  * APP 端没有浏览器跨域限制，直连官网原网址，请求头自带官方 Origin/Referer。
  */
 // #ifdef H5
-const WUWAN_BASE = "/wuwan-api";
+const WUWAN_BASE_DEFAULT = "/wuwan-api";
+// #endif
+// #ifdef MP-WEIXIN
+const WUWAN_BASE_DEFAULT = String(
+  (import.meta.env && import.meta.env.VITE_WUWAN_BASE) ||
+    "https://37lgeq9cbqw7zfjc0n4.traesite.cn/wuwan-api"
+).replace(/\/+$/, "");
 // #endif
 // #ifndef H5
-const WUWAN_BASE = "https://cha.lolcha.cn";
+// #ifndef MP-WEIXIN
+const WUWAN_BASE_DEFAULT = "https://cha.lolcha.cn";
 // #endif
+// #endif
+
+const WUWAN_BASE_KEY = "wuwanWebBaseUrl";
+
+/**
+ * 当前使用的吾玩接口基址。
+ * H5 固定同源代理；APP / 小程序可被本地存储覆盖（设置页可改，用于换代理域名）。
+ */
+export function getWuwanWebBaseUrl() {
+  try {
+    const saved = String(uni.getStorageSync(WUWAN_BASE_KEY) || "").trim();
+    if (saved) return saved.replace(/\/+$/, "");
+  } catch (error) {
+    /* ignore */
+  }
+  return WUWAN_BASE_DEFAULT;
+}
+
+export function setWuwanWebBaseUrl(url) {
+  const value = String(url || "").trim().replace(/\/+$/, "");
+  try {
+    if (!value || value === WUWAN_BASE_DEFAULT) uni.removeStorageSync(WUWAN_BASE_KEY);
+    else uni.setStorageSync(WUWAN_BASE_KEY, value);
+  } catch (error) {
+    /* ignore */
+  }
+  resetSession();
+  return getWuwanWebBaseUrl();
+}
+
+function wuwanBase() {
+  return getWuwanWebBaseUrl();
+}
 const POOL_KEY = "wuwanWebAccountPool";
 const INDEX_KEY = "wuwanWebAccountIndex";
 const LOGIN_PATH = "/api/login";
@@ -202,6 +251,20 @@ function getFingerprint() {
   return deviceFingerprint;
 }
 
+/**
+ * 小程序端不允许自定义 Referer / Origin（微信会丢弃或直接报请求头非法），
+ * 这两项在小程序构建时剔除；H5（走代理）和 APP 保持原样。
+ */
+function officialHeaders(headers) {
+  // #ifdef MP-WEIXIN
+  const { origin, referer, ...rest } = headers;
+  return rest;
+  // #endif
+  // #ifndef MP-WEIXIN
+  return headers;
+  // #endif
+}
+
 const HANDSHAKE_TIMEOUT = 15000;
 
 function parseJsonBody(raw) {
@@ -216,10 +279,54 @@ function parseJsonBody(raw) {
   }
 }
 
-function createOriginDeniedError() {
-  const error = new Error(
-    "吾玩战绩拒绝了当前请求来源（请通过正常渠道访问）。H5 请通过 /wuwan-api 同源代理访问；APP 需保证请求头带有官方 Origin/Referer。"
-  );
+/** 服务端来源校验失败时的两种文案（明文 403 / 解密后的业务体） */
+function isOriginDeniedPayload(payload) {
+  if (!payload) return false;
+  const text = `${payload.error || ""}${payload.message || ""}${payload.code || ""}`;
+  return /正常渠道|非法客户端/.test(text);
+}
+
+/**
+ * 网络层失败（uni.request 直接 reject）的统一提示。
+ *
+ * 真机上最常见的原因是「域名不在 request 合法域名」：
+ * 开发者工具里勾了「不校验合法域名」所以模拟器能通，体验版/正式版真机一律拦截，
+ * errMsg 形如 `request:fail url not in domain list`。
+ * 以前这里写死 cha.lolcha.cn，导致真机报错指向错误的地址，所以改成按实际地址提示。
+ */
+function createNetworkError(error, url) {
+  const raw = error?.errMsg || error?.message || String(error);
+  const base = wuwanBase();
+  let hint;
+  if (/domain list|not in domain|合法域名/i.test(raw)) {
+    hint =
+      `该域名不在小程序「request 合法域名」里，真机（体验版/正式版）会被微信直接拦截。` +
+      "请到 微信公众平台 → 开发管理 → 服务器域名 → request 合法域名 添加该域名" +
+      "（开发者工具里的「不校验合法域名」只对模拟器生效，真机不看这个开关）。";
+  } else if (/timeout/i.test(raw)) {
+    hint = "请求超时，网络较慢或代理无响应，可切换网络后重试。";
+  } else if (/ssl|certificate|handshake|ERR_/i.test(raw)) {
+    hint = "TLS/证书握手失败，该域名在手机网络下不可用或证书异常，请检查代理域名。";
+  } else {
+    hint = "网络被拦截或网关无响应。若手机流量能打开官网，说明当前网络的 IP 被官网风控临时屏蔽，可切换热点或稍后重试。";
+  }
+  const networkError = new Error(`无法连接吾玩战绩接口（${base}）：${hint}`);
+  networkError.code = "WUWAN_NETWORK";
+  networkError.requestUrl = url;
+  networkError.detail = raw;
+  return networkError;
+}
+
+function createOriginDeniedError(detail = "") {
+  let hint =
+    "吾玩战绩拒绝了当前请求来源（请通过正常渠道访问）。H5 请通过 /wuwan-api 同源代理访问；APP 需保证请求头带有官方 Origin/Referer。";
+  // #ifdef MP-WEIXIN
+  hint =
+    "吾玩战绩拒绝了当前请求来源：微信小程序无法自定义 Origin/Referer，必须走 /wuwan-api 反向代理。" +
+    `当前代理地址：${wuwanBase()}。请确认该域名已部署 /wuwan-api 转发（由代理补上官方 Origin/Referer），` +
+    "并在微信公众平台「开发管理 → 服务器域名 → request 合法域名」里加入该域名。";
+  // #endif
+  const error = new Error(detail ? `${hint}（服务端返回：${detail}）` : hint);
   error.code = "WUWAN_ORIGIN_DENIED";
   error.httpStatus = 403;
   return error;
@@ -236,22 +343,18 @@ function createOriginDeniedError() {
  *     octet-stream、空对象都会报这条），所以不要再做换 Content-Type 的重试。
  */
 async function sendHandshake(payload) {
-  const url = `${WUWAN_BASE}/api/crypto/handshake`;
+  const url = `${wuwanBase()}/api/crypto/handshake`;
   let res;
   try {
     res = await uni.request({
       url,
       method: "POST",
       data: payload,
-      header: { "content-type": "application/json" },
+      header: officialHeaders({ "content-type": "application/json" }),
       timeout: HANDSHAKE_TIMEOUT,
     });
   } catch (error) {
-    const networkError = new Error(
-      "无法连接吾玩战绩（cha.lolcha.cn）：网络被拦截或网关无响应。若手机流量能打开官网，说明当前网络的 IP 被官网风控临时屏蔽，可切换热点或稍后重试"
-    );
-    networkError.detail = error?.errMsg || error?.message || String(error);
-    throw networkError;
+    throw createNetworkError(error, url);
   }
 
   const status = Number(res?.statusCode) || 0;
@@ -299,13 +402,13 @@ async function rawRequest(method, path, body = null, { auth = false, headers: ex
   const session = await getSession();
   const envelope = await buildEnvelope(session, { method, path, data: body });
   const ts = Math.floor(Date.now() / 1000);
-  const headers = {
+  const headers = officialHeaders({
     ...responseHeaders(ts, getFingerprint()),
     ...(extra || {}),
     ...(auth && readToken() ? { authorization: `Bearer ${readToken()}` } : {}),
     "x-web-hybrid-envelope": envelope.envelope,
     "content-type": "application/json",
-  };
+  });
   // POST 请求需把信封 JSON 同时作为 HTTP body（GET 只放 header）
   let requestBody = null;
   if (method === "POST") {
@@ -315,16 +418,22 @@ async function rawRequest(method, path, body = null, { auth = false, headers: ex
       requestBody = null;
     }
   }
-  const res = await uni.request({
-    url: `${WUWAN_BASE}${path}`,
-    method,
-    data: requestBody,
-    header: headers,
-    timeout: 20000,
-  });
+  const requestUrl = `${wuwanBase()}${path}`;
+  let res;
+  try {
+    res = await uni.request({
+      url: requestUrl,
+      method,
+      data: requestBody,
+      header: headers,
+      timeout: 20000,
+    });
+  } catch (error) {
+    throw createNetworkError(error, requestUrl);
+  }
   const httpStatus = Number(res?.statusCode) || 0;
   const plainPayload = parseJsonBody(res?.data);
-  if (httpStatus === 403 && plainPayload?.error === "请通过正常渠道访问") {
+  if (httpStatus === 403 && isOriginDeniedPayload(plainPayload)) {
     throw createOriginDeniedError();
   }
   if (!res?.data) {
@@ -349,6 +458,10 @@ async function rawRequest(method, path, body = null, { auth = false, headers: ex
     throw new Error("吾玩战绩响应解密失败");
   }
   const payload = result?.data ?? result;
+  // 来源被拒会以 403 + 加密业务体返回（error: 请通过正常渠道访问 / 非法客户端）
+  if (httpStatus === 403 && isOriginDeniedPayload(payload)) {
+    throw createOriginDeniedError(payload?.error || payload?.message || "");
+  }
   if (httpStatus >= 500) {
     const detail =
       payload?.message ||

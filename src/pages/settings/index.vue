@@ -481,6 +481,14 @@
               </view>
             </view>
             <view class="form-stack pool-form">
+              <!-- #ifdef MP-WEIXIN -->
+              <uv-input
+                v-model="wuwanWebBaseInput"
+                placeholder="吾玩接口地址（/wuwan-api 代理）"
+                border="bottom"
+                clearable
+              ></uv-input>
+              <!-- #endif -->
               <uv-input
                 v-model="wuwanWebAccountInput"
                 placeholder="请输入吾玩战绩账号"
@@ -510,6 +518,14 @@
                 :loading="wuwanWebTesting"
                 @click="testWuwanWebLogin"
               ></uv-button>
+              <!-- #ifdef MP-WEIXIN -->
+              <uv-button
+                size="small"
+                type="info"
+                text="保存地址"
+                @click="saveWuwanWebBase"
+              ></uv-button>
+              <!-- #endif -->
             </view>
           </view>
         </view>
@@ -628,6 +644,8 @@ import {
   addWuwanWebAccount,
   removeWuwanWebAccount,
   wuwanWebLogin,
+  getWuwanWebBaseUrl,
+  setWuwanWebBaseUrl,
 } from "@/api/wuwanWeb";
 import {
   markInteractionStart,
@@ -657,6 +675,7 @@ onMounted(() => {
   init();
   buildCzjRows(getCzjCurrentAccount(), false);
   buildWuwanWebRows();
+  wuwanWebBaseInput.value = getWuwanWebBaseUrl();
 });
 
 function init() {
@@ -969,12 +988,19 @@ function initBaseUrl() {
   baseUrl.value = urlName;
 }
 
-// 吾玩战绩账号池（H5 / APP 走账号密码登录，小程序走微信授权）
+// 吾玩战绩账号池（H5 / APP / 小程序 统一走账号密码登录）
 const wuwanWebAccountInput = ref("");
 const wuwanWebPasswordInput = ref("");
 const wuwanWebTesting = ref(false);
 const wuwanWebAccountRows = ref([]);
 const wuwanWebPoolVisible = ref(false);
+const wuwanWebBaseInput = ref("");
+function saveWuwanWebBase() {
+  setWuwanWebBaseUrl(wuwanWebBaseInput.value);
+  wuwanWebBaseInput.value = getWuwanWebBaseUrl();
+  buildWuwanWebRows();
+  uni.showToast({ title: "地址已保存", icon: "success" });
+}
 function buildWuwanWebRows() {
   const current = getWuwanWebCurrentAccount();
   const loggedIn = hasWuwanWebAuthToken();
@@ -983,6 +1009,13 @@ function buildWuwanWebRows() {
     current: name === current,
     status: name === current && loggedIn ? "已登录" : name === current ? "当前" : "待切换",
   }));
+}
+
+// 同步/导入配置后刷新吾玩设置区，并清理旧会话，避免显示上一个账号的登录态
+function refreshWuwanWebSettings({ resetSession = false } = {}) {
+  if (resetSession) setWuwanWebBaseUrl(getWuwanWebBaseUrl());
+  wuwanWebBaseInput.value = getWuwanWebBaseUrl();
+  buildWuwanWebRows();
 }
 function saveWuwanWebAccount() {
   try {
@@ -1013,15 +1046,6 @@ function onWuwanWebAccountClick(acc) {
   uni.showToast({ title: `已切换到 ${acc.name}`, icon: "success" });
 }
 async function testWuwanWebLogin() {
-  // #ifdef MP-WEIXIN
-  uni.showModal({
-    title: "小程序端请使用微信授权",
-    content:
-      "小程序的吾玩战绩走 mini.lolcha.cn 官方小程序接口，请在下方进行微信授权或手动填写令牌；账号密码登录用于 H5 和安卓 APK。",
-    showCancel: false,
-  });
-  return;
-  // #endif
   wuwanWebTesting.value = true;
   try {
     const result = await wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
@@ -1040,16 +1064,18 @@ async function testWuwanWebLogin() {
     }
   } catch (error) {
     const message = error?.message || "登录失败";
+    // 真机上看不到 console，把网络层原始 errMsg（如 url not in domain list）一起弹出来
+    const detail = error?.detail ? `\n\n技术细节：${error.detail}` : "";
     if (error?.code === "WUWAN_ORIGIN_DENIED") {
       uni.showModal({
         title: "接口来源被拒绝",
-        content: message,
+        content: `${message}${detail}`,
         showCancel: false,
       });
       return;
     }
     // 网络/网关类错误信息较长，Toast 会截断，改用弹窗完整展示
-    if (message.length > 18) uni.showModal({ title: "登录失败", content: message, showCancel: false });
+    if (message.length > 18) uni.showModal({ title: "登录失败", content: `${message}${detail}`, showCancel: false });
     else uni.showToast({ title: message, icon: "none" });
   } finally {
     wuwanWebTesting.value = false;
@@ -1057,47 +1083,6 @@ async function testWuwanWebLogin() {
   }
 }
 
-// 吾玩战绩（地址6）：微信小程序端授权，自动 wx.login 失败时可手动粘贴 token
-const wuwanTokenInput = ref("");
-const wuwanLogging = ref(false);
-function initWuwanToken() {
-  wuwanTokenInput.value = getWuwanToken();
-}
-function saveWuwanToken() {
-  setWuwanToken(wuwanTokenInput.value);
-  uni.showToast({ title: "令牌已保存", icon: "success" });
-}
-async function doWuwanLogin() {
-  wuwanLogging.value = true;
-  try {
-    await wuwanLogin();
-    wuwanTokenInput.value = getWuwanToken();
-    uni.showToast({ title: "授权成功", icon: "success" });
-  } catch (error) {
-    console.log("吾玩战绩登录失败", error);
-    if (error?.code === "WUWAN_CHANNEL_DENIED") {
-      uni.showModal({
-        title: "自动登录不可用",
-        content:
-          "吾玩战绩服务端只接受官方小程序的 appid，本项目的小程序未加白名单。可在上方手动粘贴从官方小程序获取的 token，或联系吾玩战绩服务端将本小程序 appid 加入白名单。",
-        showCancel: false,
-        confirmText: "知道了",
-      });
-    } else {
-      uni.showToast({
-        title: error?.message || "授权失败，请手动填写令牌",
-        icon: "none",
-      });
-    }
-  } finally {
-    wuwanLogging.value = false;
-  }
-}
-function clearWuwanToken() {
-  clearWuwanSession();
-  wuwanTokenInput.value = "";
-  uni.showToast({ title: "已清除", icon: "success" });
-}
 
 // vConsole 调试开关（通过 CDN 动态加载）
 const VCONSOLE_CDN = "https://unpkg.com/vconsole@3.15.1/dist/vconsole.min.js";
@@ -1235,6 +1220,9 @@ function getStorageStr() {
     batchVisibleUserList: uni.getStorageSync("batchVisibleUserList"),
     mergeList: uni.getStorageSync("mergeList"),
     czjAccountPool: uni.getStorageSync("czjAccountPool"),
+    wuwanWebBaseUrl: uni.getStorageSync("wuwanWebBaseUrl"),
+    wuwanWebAccountPool: uni.getStorageSync("wuwanWebAccountPool"),
+    wuwanWebAccountIndex: uni.getStorageSync("wuwanWebAccountIndex"),
   };
   storageStr.value = JSON.stringify(storageObj);
 }
@@ -1247,6 +1235,7 @@ function importStorage() {
     });
     EventBus.emit("updateOption");
     init();
+    refreshWuwanWebSettings({ resetSession: true });
     uni.showToast({
       title: "导入成功",
       icon: "success",
@@ -1620,6 +1609,7 @@ function synchronous() {
             EventBus.emit("updateOption");
             init();
             buildCzjRows(getCzjCurrentAccount(), false);
+            refreshWuwanWebSettings({ resetSession: true });
             uni.showToast({
               title: "同步成功",
               icon: "success",

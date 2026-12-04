@@ -458,52 +458,74 @@ export function aesGcmOpen(keyBytes, ivBytes, sealed, aadBytes) {
 /* P-256 ECDH（BigInt + Jacobian 坐标）                               */
 /* ------------------------------------------------------------------ */
 
-const P256_P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn;
-const P256_A = 0xffffffff00000001000000000000000000000000fffffffffffffffffffffffcn;
-const P256_B = 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604bn;
-const P256_GX = 0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296n;
-const P256_GY = 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5n;
-const P256_N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+/*
+ * 曲线常量延迟初始化：
+ *  1. BigInt 字面量（1n / 0xffn）会让 mp-weixin 的 es2015 构建直接失败，
+ *     所以统一用 BigInt("0x..") 调用形式；
+ *  2. 初始化放过到首次使用，缺少 BigInt 的老设备才会走到友好报错，
+ *     而不是模块加载时就抛错。
+ */
+let P = null;
+let P256_A = null;
+let P256_B = null;
+let P256_GX = null;
+let P256_GY = null;
+let P256_N = null;
+let G_POINT = null;
 
-const P = P256_P;
+function ensureCurve() {
+  if (P) return;
+  if (typeof BigInt !== "function") {
+    throw new Error(
+      "当前设备不支持 BigInt（P-256 ECDH 需要），请升级 Android System WebView 或系统版本后重试"
+    );
+  }
+  P = BigInt("0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff");
+  P256_A = BigInt("0xffffffff00000001000000000000000000000000fffffffffffffffffffffffc");
+  P256_B = BigInt("0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b");
+  P256_GX = BigInt("0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296");
+  P256_GY = BigInt("0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5");
+  P256_N = BigInt("0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551");
+  G_POINT = { X: P256_GX, Y: P256_GY, Z: BigInt(1) };
+}
 
 function mod(value) {
   const r = value % P;
-  return r < 0n ? r + P : r;
+  return r < BigInt(0) ? r + P : r;
 }
 
 function modPow(base, exponent, modulus) {
-  let result = 1n;
+  let result = BigInt(1);
   let b = base % modulus;
   let e = exponent;
-  while (e > 0n) {
-    if (e & 1n) result = (result * b) % modulus;
+  while (e > BigInt(0)) {
+    if (e & BigInt(1)) result = (result * b) % modulus;
     b = (b * b) % modulus;
-    e >>= 1n;
+    e >>= BigInt(1);
   }
   return result;
 }
 
 function modInv(value) {
-  return modPow(mod(value), P - 2n, P);
+  return modPow(mod(value), P - BigInt(2), P);
 }
 
 function pointDouble(pt) {
   const { X, Y, Z } = pt;
-  if (Z === 0n || Y === 0n) return { X: 0n, Y: 1n, Z: 0n };
+  if (Z === BigInt(0) || Y === BigInt(0)) return { X: BigInt(0), Y: BigInt(1), Z: BigInt(0) };
   const delta = mod(Z * Z);
   const gamma = mod(Y * Y);
   const beta = mod(X * gamma);
-  const alpha = mod(3n * mod(X - delta) * mod(X + delta));
-  const X3 = mod(alpha * alpha - 8n * beta);
+  const alpha = mod(BigInt(3) * mod(X - delta) * mod(X + delta));
+  const X3 = mod(alpha * alpha - BigInt(8) * beta);
   const Z3 = mod(mod(Y + Z) * mod(Y + Z) - gamma - delta);
-  const Y3 = mod(alpha * mod(4n * beta - X3) - 8n * gamma * gamma);
+  const Y3 = mod(alpha * mod(BigInt(4) * beta - X3) - BigInt(8) * gamma * gamma);
   return { X: X3, Y: Y3, Z: Z3 };
 }
 
 function pointAdd(p1, p2) {
-  if (p1.Z === 0n) return p2;
-  if (p2.Z === 0n) return p1;
+  if (p1.Z === BigInt(0)) return p2;
+  if (p2.Z === BigInt(0)) return p1;
   const z1z1 = mod(p1.Z * p1.Z);
   const z2z2 = mod(p2.Z * p2.Z);
   const u1 = mod(p1.X * z2z2);
@@ -511,34 +533,34 @@ function pointAdd(p1, p2) {
   const s1 = mod(p1.Y * p2.Z * z2z2);
   const s2 = mod(p2.Y * p1.Z * z1z1);
   const h = mod(u2 - u1);
-  if (h === 0n) {
-    if (mod(s2 - s1) === 0n) return pointDouble(p1);
-    return { X: 0n, Y: 1n, Z: 0n };
+  if (h === BigInt(0)) {
+    if (mod(s2 - s1) === BigInt(0)) return pointDouble(p1);
+    return { X: BigInt(0), Y: BigInt(1), Z: BigInt(0) };
   }
-  const i = mod(4n * h * h);
+  const i = mod(BigInt(4) * h * h);
   const j = mod(h * i);
-  const r = mod(2n * mod(s2 - s1));
+  const r = mod(BigInt(2) * mod(s2 - s1));
   const v = mod(u1 * i);
-  const x3 = mod(r * r - j - 2n * v);
-  const y3 = mod(r * mod(v - x3) - 2n * s1 * j);
+  const x3 = mod(r * r - j - BigInt(2) * v);
+  const y3 = mod(r * mod(v - x3) - BigInt(2) * s1 * j);
   const z3 = mod(mod(mod(p1.Z + p2.Z) * mod(p1.Z + p2.Z) - z1z1 - z2z2) * h);
   return { X: x3, Y: y3, Z: z3 };
 }
 
 function scalarMult(k, point) {
-  let result = { X: 0n, Y: 1n, Z: 0n };
+  let result = { X: BigInt(0), Y: BigInt(1), Z: BigInt(0) };
   let addend = point;
   let scalar = k;
-  while (scalar > 0n) {
-    if (scalar & 1n) result = pointAdd(result, addend);
+  while (scalar > BigInt(0)) {
+    if (scalar & BigInt(1)) result = pointAdd(result, addend);
     addend = pointDouble(addend);
-    scalar >>= 1n;
+    scalar >>= BigInt(1);
   }
   return result;
 }
 
 function toAffine(pt) {
-  if (pt.Z === 0n) throw new Error("ECDH 计算得到无穷远点");
+  if (pt.Z === BigInt(0)) throw new Error("ECDH 计算得到无穷远点");
   const zInv = modInv(pt.Z);
   const zInv2 = mod(zInv * zInv);
   return { x: mod(pt.X * zInv2), y: mod(pt.Y * zInv2 * zInv) };
@@ -552,17 +574,15 @@ function bigintToBytes32(value) {
 }
 
 function bytesToBigint(bytes) {
-  let value = 0n;
-  for (let i = 0; i < bytes.length; i += 1) value = (value << 8n) | BigInt(bytes[i]);
+  let value = BigInt(0);
+  for (let i = 0; i < bytes.length; i += 1) value = (value << BigInt(8)) | BigInt(bytes[i]);
   return value;
 }
 
-const G_POINT = { X: P256_GX, Y: P256_GY, Z: 1n };
-
 /** 生成 P-256 密钥对：返回 65 字节未压缩公钥 + 32 字节私钥 */
 export function ecdhP256Generate() {
-  if (typeof BigInt === "undefined") throw new Error("当前设备 WebView 版本过低（缺少 BigInt），请升级 Android System WebView 后重试");
-  const d = (bytesToBigint(randomBytes(32)) % (P256_N - 1n)) + 1n;
+  ensureCurve();
+  const d = (bytesToBigint(randomBytes(32)) % (P256_N - BigInt(1))) + BigInt(1);
   const pub = toAffine(scalarMult(d, G_POINT));
   const raw = new Uint8Array(65);
   raw[0] = 4;
@@ -572,26 +592,27 @@ export function ecdhP256Generate() {
 }
 
 function parseServerPoint(raw) {
+  ensureCurve();
   const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
   if (bytes.length === 65 && bytes[0] === 4) {
     return {
       X: mod(bytesToBigint(bytes.subarray(1, 33))),
       Y: mod(bytesToBigint(bytes.subarray(33, 65))),
-      Z: 1n,
+      Z: BigInt(1),
     };
   }
   if (bytes.length === 33 && (bytes[0] === 2 || bytes[0] === 3)) {
     const x = mod(bytesToBigint(bytes.subarray(1)));
     const rhs = mod(x * x * x + P256_A * x + P256_B);
-    let y = modPow(rhs, (P + 1n) / 4n, P);
-    if ((y & 1n) !== BigInt(bytes[0] & 1)) y = mod(-y);
-    return { X: x, Y: y, Z: 1n };
+    let y = modPow(rhs, (P + BigInt(1)) / BigInt(4), P);
+    if ((y & BigInt(1)) !== BigInt(bytes[0] & 1)) y = mod(-y);
+    return { X: x, Y: y, Z: BigInt(1) };
   }
   if (bytes.length === 64) {
     return {
       X: mod(bytesToBigint(bytes.subarray(0, 32))),
       Y: mod(bytesToBigint(bytes.subarray(32, 64))),
-      Z: 1n,
+      Z: BigInt(1),
     };
   }
   throw new Error("服务端公钥格式无法识别");

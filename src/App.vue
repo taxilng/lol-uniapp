@@ -1,12 +1,13 @@
 <script>
-// #ifdef APP-PLUS
+// #ifdef APP-PLUS || MP-WEIXIN
 import { markInteractionStart } from "@/utils/wuwanInteraction";
 // #endif
 
 export default {
   onLaunch: function () {
-    // #ifdef APP-PLUS
-    // 吾玩验证码风控需要「页面停留时长」，APP 端从启动时开始计时
+    // #ifdef APP-PLUS || MP-WEIXIN
+    // 吾玩验证码风控需要「页面停留时长」，APP / 小程序没有 document 事件，
+    // 由页面转报真实触摸，这里先开始计时
     markInteractionStart();
     // #endif
   },

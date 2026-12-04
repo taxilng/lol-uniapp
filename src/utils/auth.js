@@ -1059,7 +1059,7 @@ export function getBaseUrl() {
   const idx = uni.getStorageSync("baseUrl");
   const baseUrl = baseUrlList?.[idx]?.value ?? lzyumiA;
   // 地址3/地址4 分别是搜联盟、峡谷查个分地址，不提供 lzyumi 接口，回退用地址1
-  // 地址6（吾玩战绩小程序 mini.lolcha.cn）走 /api/summoner/*，同样不提供 lzyumi 接口，回退用地址1
+  // 地址6（吾玩战绩 cha.lolcha.cn）走 /api/summoner/*，同样不提供 lzyumi 接口，回退用地址1
   return baseUrl === lesoBase || baseUrl === czjBase || baseUrl === wuwanBase
     ? lzyumiA
     : baseUrl;
