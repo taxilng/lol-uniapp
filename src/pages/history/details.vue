@@ -198,6 +198,13 @@
                   }}k
                 </text>
               </text>
+              <text
+                class="ml-1"
+                v-if="player.timeCCingOthers !== undefined && player.timeCCingOthers !== null"
+              >
+                <text class="text-sm">控</text>
+                <text>{{ player.timeCCingOthers }}</text>
+              </text>
               <i
                 v-for="item in player.biaoxianInfo"
                 :key="item"
@@ -289,6 +296,13 @@
                   <text :class="{ 'text-cyan-500': player.defenseMax }">
                     {{ (player.bearingInjuries / 1000).toFixed(1) }}k
                   </text>
+                </text>
+                <text
+                  class="ml-1"
+                  v-if="player.timeCCingOthers !== undefined && player.timeCCingOthers !== null"
+                >
+                  <text class="text-sm">控</text>
+                  <text>{{ player.timeCCingOthers }}</text>
                 </text>
               </view>
 

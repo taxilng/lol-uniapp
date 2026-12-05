@@ -743,6 +743,8 @@ export async function wuwanWebFetchPlayerFull({
   const matchHistory = collectWuwanMatches(matchPages, serverId, count);
   const rankList = ranks?.data?.ranks || ranks?.ranks || [];
   const assetData = assets?.data || assets;
+  // 吾玩详情返回结构是 { assets: { heroes, skins, chromas, ... }, masteries }
+  const assetCounts = assetData?.assets || assetData || {};
 
   return {
     puuid,
@@ -754,6 +756,10 @@ export async function wuwanWebFetchPlayerFull({
       gameName: s.gameName || gameName,
       tagLine: s.tagLine || tagLine,
       regionName: s.regionName || serverId,
+      // 战绩公开状态：页面读取 baseInfo.privacy === "PUBLIC"
+      privacy: s.privacy ?? pData?.privacy ?? summoner?.privacy ?? null,
+      // 在线时间：页面读取 baseInfo.lastGameDate，详情接口在 summoner.lastGameDate
+      lastGameDate: s.lastGameDate ?? summoner?.lastOnline ?? null,
     },
     matchHistory,
     statistics: buildWuwanMatchStatistics(matchHistory, puuid),
@@ -761,10 +767,11 @@ export async function wuwanWebFetchPlayerFull({
     masteries: assetData?.masteries || [],
     assets: assetData
       ? {
-          heroes: Number(assetData.champions ?? assetData.heroCount ?? 0) || 0,
-          skins: Number(assetData.skins ?? assetData.skinCount ?? 0) || 0,
-          championList: assetData.champions || [],
-          skinList: assetData.skins || [],
+          heroes: Number(assetCounts.heroes ?? assetCounts.champions ?? assetCounts.heroCount ?? 0) || 0,
+          skins: Number(assetCounts.skins ?? assetCounts.skinCount ?? 0) || 0,
+          chromas: Number(assetCounts.chromas ?? assetCounts.chromaCount ?? 0) || 0,
+          championList: assetCounts.champions || [],
+          skinList: assetCounts.skins || [],
         }
       : undefined,
   };

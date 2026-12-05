@@ -1,0 +1,26 @@
+{
+  "summoner": {
+    "id": 16692097100,
+    "puuid": "f3dc9ebd-0d4a-5ec8-bf27-eae8300fe4f0",
+    "accountId": 16692097100,
+    "name": "zenitsu",
+    "internalName": "",
+    "profileIconId": 7338,
+    "level": 947,
+    "expPoints": 172,
+    "levelAndXpVersion": 16093,
+    "revisionId": 0,
+    "revisionDate": 1796449366360,
+    "lastGameDate": 1796449366360,
+    "nameChangeFlag": false,
+    "unnamed": true,
+    "privacy": "PUBLIC",
+    "expToNextLevel": 3552,
+    "region_key": "NJ100",
+    "region_name": "祖安",
+    "gameName": "zenitsu",
+    "tagLine": "67830"
+  },
+  "regionKey": "NJ100",
+  "regionName": "联盟一区"
+}

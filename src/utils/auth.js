@@ -567,6 +567,7 @@ export function handlerso1Data(source) {
             "deaths",
             "assists",
             "pentaKills",
+            "timeCCingOthers",
             "playerAugment1",
             "playerAugment2",
             "playerAugment3",
@@ -718,6 +719,7 @@ const PARTICIPANT_CACHE_FIELDS = [
   "deaths",
   "assists",
   "pentaKills",
+  "timeCCingOthers",
   "perks1",
   "perks2",
   // 海克斯强化（details.vue 详情页按 playerAugment1-6 渲染图标）
