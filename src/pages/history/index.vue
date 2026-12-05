@@ -309,6 +309,7 @@ import {
 } from "@/api/leso";
 import { czjFetchPlayerFull, czjMatchPage } from "@/api/czj";
 import { wuwanFetchPlayerFull, wuwanMatchPage } from "@/api/wuwanAdapter";
+import { haitunFetchPlayerFull, haitunMatchPage } from "@/api/haitunAdapter";
 import { getAugment } from "@/pages/history/utils/augment";
 import { areaMap, levelConfig } from "@/utils/area.js";
 import { dataProcessing, handlerso1Data } from "@/utils/auth.js";
@@ -528,6 +529,7 @@ async function update3(init) {
     // 地址3/4/6：nameInfoNew（名字#tag）→ resolve → 分页拉战绩
     const isCzj = baseName === "地址4";
     const isWuwan = baseName === "地址6";
+    const isHaitun = baseName === "地址7";
     const [gameName, tagLine] = (recordData.value.nameInfoNew ?? "").split("#");
     if (init) {
       const full = isCzj
@@ -539,7 +541,24 @@ async function update3(init) {
             areaId: recordData.value.areaId,
             count: 20,
           })
+        : isHaitun
+        ? await haitunFetchPlayerFull({
+            gameName,
+            tagLine,
+            areaId: recordData.value.areaId,
+            count: 20,
+          })
         : await lesoFetchPlayerFull({ gameName, tagLine, count: 20 });
+      const detailCtx = isHaitun
+        ? {
+            puuid: full.puuid,
+            serverId: full.serverId,
+            lolId: full.lolId,
+            areaId: recordData.value.areaId,
+            gameName,
+            tagLine,
+          }
+        : null;
       recordData.value = {
         ...handlerso1Data({
           baseInfo: full.base,
@@ -549,6 +568,7 @@ async function update3(init) {
         }),
         puuid: full.puuid,
         serverId: full.serverId,
+        ...(detailCtx || {}),
       };
       // 接口3/4 的在线查询与接口1/2/5 共用 lolOnline 缓存，按 nameInfoNew 替换/追加
       saveLolOnlineCache(recordData.value);
@@ -568,6 +588,17 @@ async function update3(init) {
             puuid: recordData.value.puuid,
             // 小程序接口页码从 0 开始
             page: page - 1,
+            size: 20,
+          })
+        : isHaitun
+        ? await haitunMatchPage({
+            puuid: recordData.value.puuid,
+            serverId: recordData.value.serverId,
+            lolId: recordData.value.lolId,
+            areaId: recordData.value.areaId,
+            gameName,
+            tagLine,
+            page,
             size: 20,
           })
         : (

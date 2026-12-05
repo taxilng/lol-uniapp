@@ -231,6 +231,7 @@ import {
 import { lesoFetchPlayerFull } from "@/api/leso";
 import { czjFetchPlayerFull } from "@/api/czj";
 import { wuwanFetchPlayerFull } from "@/api/wuwanAdapter";
+import { haitunFetchPlayerFull } from "@/api/haitunAdapter";
 import multipleSelect from "@/components/multiple-select";
 import screenshot from "@/utils/screenshot";
 
@@ -350,7 +351,7 @@ function submit() {
       // console.log("输出form", userInfo.value);
       const batchBaseUrl = getBatchBaseUrlName();
       // console.log("当前地址", batchBaseUrl);
-      if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4" || batchBaseUrl === "地址6") {
+      if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4" || batchBaseUrl === "地址6" || batchBaseUrl === "地址7") {
         getNewHistorys();
       } else {
         getHistorys();
@@ -373,7 +374,7 @@ function onLineSubmit() {
       // console.log("输出form", userInfo.value);
       const batchBaseUrl = getBatchBaseUrlName();
       // console.log("当前地址", batchBaseUrl);
-      if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4" || batchBaseUrl === "地址6") {
+      if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4" || batchBaseUrl === "地址6" || batchBaseUrl === "地址7") {
         getNewOnline();
       } else {
         getHistorys("online");
@@ -445,6 +446,12 @@ async function getNewOnline(requestScope = "all") {
             })
           : baseName === "地址6"
           ? await wuwanFetchPlayerFull({
+              gameName: v.label,
+              tagLine: v.tagLine,
+              areaId: v.areaId,
+            })
+          : baseName === "地址7"
+          ? await haitunFetchPlayerFull({
               gameName: v.label,
               tagLine: v.tagLine,
               areaId: v.areaId,
@@ -580,6 +587,14 @@ async function getNewHistorys(requestScope = "all") {
               count: userInfo.value.num,
               queueId: userInfo.value.queueId || 0,
             })
+          : baseName === "地址7"
+          ? await haitunFetchPlayerFull({
+              gameName: v.label,
+              tagLine: v.tagLine,
+              areaId: v.areaId,
+              count: userInfo.value.num,
+              queueId: userInfo.value.queueId || 0,
+            })
           : await lesoFetchPlayerFull({
               gameName: v.label,
               tagLine: v.tagLine,
@@ -689,7 +704,7 @@ watch(
   () => userInfo.value?.batchBaseUrl,
   val => {
     const supportHextechAram =
-      val === "地址3" || val === "地址4" || val === "地址6";
+      val === "地址3" || val === "地址4" || val === "地址6" || val === "地址7";
     CompetitionTypeOption.value = baseCompetitionOptions.filter(
       v => supportHextechAram || v.value !== "6"
     );
@@ -1081,7 +1096,7 @@ async function getHistorys(searchType = "history", searchRange = "all") {
 function getAllFailHistorys() {
   const batchBaseUrl = getBatchBaseUrlName();
   console.log("当前地址", batchBaseUrl);
-  if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4" || batchBaseUrl === "地址6") {
+  if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4" || batchBaseUrl === "地址6" || batchBaseUrl === "地址7") {
     getNewHistorys("fail");
   } else {
     getHistorys("history", "fail");
@@ -1090,7 +1105,7 @@ function getAllFailHistorys() {
 
 function getAllFailOnline() {
   const batchBaseUrl = getBatchBaseUrlName();
-  if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4" || batchBaseUrl === "地址6") {
+  if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4" || batchBaseUrl === "地址6" || batchBaseUrl === "地址7") {
     getNewOnline("fail");
   } else {
     getHistorys("online", "fail");

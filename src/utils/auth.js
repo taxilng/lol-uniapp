@@ -7,6 +7,7 @@ import {
   lesoBase,
   czjBase,
   wuwanBase,
+  haitunBase,
   platform2areaId,
 } from "@/utils/area.js";
 
@@ -559,6 +560,9 @@ export function handlerso1Data(source) {
         return {
           ...pick(x, [
             "win",
+            // 地址7详情页按 puuid 逐玩家查概要补全海克斯（areaId 用于跨区玩家查询）
+            "puuid",
+            "areaId",
             "championId",
             "spell1Id",
             "spell2Id",
@@ -1074,7 +1078,8 @@ export function getBaseUrl() {
   const baseUrl = baseUrlList?.[idx]?.value ?? lzyumiA;
   // 地址3/地址4 分别是搜联盟、峡谷查个分地址，不提供 lzyumi 接口，回退用地址1
   // 地址6（吾玩战绩 cha.lolcha.cn）走 /api/summoner/*，同样不提供 lzyumi 接口，回退用地址1
-  return baseUrl === lesoBase || baseUrl === czjBase || baseUrl === wuwanBase
+  // 地址7（我的战绩小助手 lol.haitun.run）走 /rest/* + 签名，同样不提供 lzyumi 接口，回退用地址1
+  return baseUrl === lesoBase || baseUrl === czjBase || baseUrl === wuwanBase || baseUrl === haitunBase
     ? lzyumiA
     : baseUrl;
 }

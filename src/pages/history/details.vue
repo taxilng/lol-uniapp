@@ -412,6 +412,11 @@ import { lesoFetchPlayerFull } from "@/api/leso";
 import { czjFetchPlayerFull } from "@/api/czj";
 import { wuwanFetchPlayerFull } from "@/api/wuwanAdapter";
 import {
+  haitunFetchPlayerFull,
+  haitunEnrichMatchAugments,
+  isHaitunAugmentMode,
+} from "@/api/haitunAdapter";
+import {
   getSign,
   dataProcessing,
   parseTime,
@@ -544,6 +549,13 @@ async function goSO1HistoryList(player) {
           })
         : baseName === "地址6"
         ? await wuwanFetchPlayerFull({
+            gameName: player.riotIdGameName,
+            tagLine: player.riotIdTagline,
+            areaId: player.areaId,
+            count: 20,
+          })
+        : baseName === "地址7"
+        ? await haitunFetchPlayerFull({
             gameName: player.riotIdGameName,
             tagLine: player.riotIdTagline,
             areaId: player.areaId,
@@ -858,6 +870,18 @@ onMounted(() => {
     }
   } else {
     userHistoryDetails1.value = { ...userHistoryDetails };
+  }
+
+  // 地址7海克斯模式（海克斯大乱斗/斗魂竞技场）：gameInfo 不带海克斯，
+  // 进详情后按 puuid 逐玩家查概要补全 10 人海克斯（内部有缓存与并发控制）
+  if (
+    getBatchBaseUrlName() === "地址7" &&
+    isHaitunAugmentMode(userHistoryDetails1.value.queueId)
+  ) {
+    haitunEnrichMatchAugments(userHistoryDetails1.value).then(() => {
+      // 触发 participants 重新渲染
+      userHistoryDetails1.value = { ...userHistoryDetails1.value };
+    });
   }
 });
 </script>

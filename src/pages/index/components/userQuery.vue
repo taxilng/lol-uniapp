@@ -146,6 +146,7 @@ import { searchPlayerAll } from "@/axios/api.js";
 import { lesoFetchPlayerFull } from "@/api/leso";
 import { czjFetchPlayerFull } from "@/api/czj";
 import { wuwanFetchPlayerFull } from "@/api/wuwanAdapter";
+import { haitunFetchPlayerFull } from "@/api/haitunAdapter";
 import { EventBus } from "@/utils/event-bus.js";
 import { areaMap, defaultUser } from "@/utils/area.js";
 import {
@@ -458,7 +459,7 @@ async function getHistoryOne() {
   // }
 
   const baseUrl = uni.getStorageSync("baseUrl");
-  if (baseUrl === "2" || baseUrl === "3" || baseUrl === "5") {
+  if (baseUrl === "2" || baseUrl === "3" || baseUrl === "5" || baseUrl === "6") {
     const nicknameArr = userInfo.value.nickname?.split("#");
     if (nicknameArr.length < 2) {
       uni.showToast({
@@ -469,7 +470,7 @@ async function getHistoryOne() {
     }
     loading.value = true;
     try {
-      // 地址3（搜联盟）/地址4（峡谷查个分）/地址6（吾玩战绩小程序）：解析召唤师后分页拉战绩
+      // 地址3（搜联盟）/地址4（峡谷查个分）/地址6（吾玩战绩）/地址7（战绩小助手）：解析召唤师后分页拉战绩
       const full =
         baseUrl === "3"
           ? await czjFetchPlayerFull({
@@ -479,6 +480,13 @@ async function getHistoryOne() {
             })
           : baseUrl === "5"
           ? await wuwanFetchPlayerFull({
+              gameName: nicknameArr[0],
+              tagLine: nicknameArr[1],
+              areaId: userInfo.value.areaId,
+              count: userInfo.value.num,
+            })
+          : baseUrl === "6"
+          ? await haitunFetchPlayerFull({
               gameName: nicknameArr[0],
               tagLine: nicknameArr[1],
               areaId: userInfo.value.areaId,

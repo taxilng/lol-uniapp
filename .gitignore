@@ -29,3 +29,9 @@ local.properties
 
 # 临时调试产物（CDP 脚本 / Chrome 探针 profile）
 .tmp-*
+
+# H5 部署目录：仅 server.js / package.json 入库，构建产物拷贝不入库（发布前从 dist/build/h5 重新拷贝）
+deploy-h5/public/
+
+# 应用发布标记文件
+.wbapp_*

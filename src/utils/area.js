@@ -443,6 +443,12 @@ export const czjBase = `https://chazhanji.cn`;
 // 吾玩战绩（地址6）统一走网页端接口，不再使用 mini.lolcha.cn 的小程序接口
 export const wuwanBase = `https://cha.lolcha.cn`;
 
+// 「我的战绩小助手」微信小程序（wx9906e2cbc3825763）查询接口地址
+// 走 /rest/search、/rest/gameLists、/rest/gameInfo 等（POST）
+// 需 MD5 签名（appkey 888666、secret 4e88520557f25a576452459f0738fe89）与登录 token，
+// 与 lzyumi 的 /lzyumi/* 体系不兼容
+export const haitunBase = `https://lol.haitun.run`;
+
 // 地址1~5：微信小程序、H5、安卓 APK 通用
 const commonBaseUrlList = [
   {
@@ -468,22 +474,26 @@ const commonBaseUrlList = [
 ];
 
 // 地址6（吾玩战绩）：H5 走 /wuwan-api 代理到 cha.lolcha.cn；APP / 小程序直连 cha.lolcha.cn
+// 地址7（我的战绩小助手）：lol.haitun.run，POST + MD5 签名 + token，需专门适配
 // #ifdef MP-WEIXIN
 export const baseUrlList = [
   ...commonBaseUrlList,
   { name: "地址6", value: wuwanBase },
+  { name: "地址7", value: haitunBase },
 ];
 // #endif
 // #ifdef H5
 export const baseUrlList = [
   ...commonBaseUrlList,
   { name: "地址6", value: "https://cha.lolcha.cn" },
+  { name: "地址7", value: haitunBase },
 ];
 // #endif
 // #ifdef APP-PLUS
 export const baseUrlList = [
   ...commonBaseUrlList,
   { name: "地址6", value: "https://cha.lolcha.cn" },
+  { name: "地址7", value: haitunBase },
 ];
 // #endif
 // #ifndef MP-WEIXIN

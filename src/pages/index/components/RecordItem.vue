@@ -56,7 +56,8 @@
                   : item.onlineInfo?.split("(")?.[1]?.slice(5, 16)
               }}
             </template>
-            <template v-else>V{{ item.level }}</template>
+            <!-- level 无数据（地址7接口不返回等级）时整段隐藏，避免只显示孤零零的 V -->
+            <template v-else-if="item.level">V{{ item.level }}</template>
           </text>
         </view>
         <view v-if="mode === 'mini' && activeTab?.name?.includes('黑')">
