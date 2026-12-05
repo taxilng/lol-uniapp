@@ -519,6 +519,8 @@ export function handlerso1Data(source) {
       let damageMaxIndex = 0;
       // 承伤最高index
       let defenseMaxIndex = 0;
+      // 控制得分最高index
+      let controlMaxIndex = 0;
       // 人头最多index
       let killsMaxIndex = 0;
       // 助攻最多index
@@ -540,6 +542,12 @@ export function handlerso1Data(source) {
         x.bearingInjuries = bearingInjuries;
         if (bearingInjuries > v.participants[defenseMaxIndex].bearingInjuries) {
           defenseMaxIndex = i;
+        }
+        if (
+          (Number(x.timeCCingOthers) || 0) >
+          (Number(v.participants[controlMaxIndex].timeCCingOthers) || 0)
+        ) {
+          controlMaxIndex = i;
         }
         if (x.kills > v.participants[killsMaxIndex].kills) {
           killsMaxIndex = i;
@@ -584,6 +592,9 @@ export function handlerso1Data(source) {
       });
       participants[damageMaxIndex].damageMax = true;
       participants[defenseMaxIndex].defenseMax = true;
+      if ((Number(v.participants[controlMaxIndex].timeCCingOthers) || 0) > 0) {
+        participants[controlMaxIndex].controlMax = true;
+      }
       participants[killsMaxIndex].killsMax = true;
       participants[assistsMaxIndex].assistsMax = true;
       const yoursIndex = v.participants.findIndex(
@@ -731,6 +742,7 @@ const PARTICIPANT_CACHE_FIELDS = [
   "playerAugment6",
   "damageMax",
   "defenseMax",
+  "controlMax",
   "killsMax",
   "assistsMax",
   "damageAll",

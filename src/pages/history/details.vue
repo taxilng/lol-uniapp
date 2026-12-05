@@ -267,7 +267,52 @@
                 </view>
               </view>
 
-              <view class="mt-1 text-sm">
+              <view v-if="isWuwanBase" class="mt-1 wuwan-player-info">
+                <view class="wuwan-player-name">
+                  <text
+                    @click="goSO1HistoryList(player)"
+                    class="cursor-pointer"
+                    :class="{
+                      'text-fuchsia-500': player.riotIdGameName?.includes(
+                        userHistoryDetails1.riotIdGameName,
+                      ),
+                    }"
+                  >
+                    {{ formatSO1PlayerName(player) }}
+                  </text>
+                </view>
+                <view class="wuwan-player-stats">
+                  <text class="text-blue-400">
+                    {{ `${player.kills}/${player.deaths}/${player.assists}` }}
+                  </text>
+                  <text class="stat-item">
+                    <text class="stat-label">攻</text>
+                    <text class="stat-value" :class="{ 'text-red-500': player.damageMax }">
+                      {{ (player.damageAll / 1000).toFixed(1) }}k
+                    </text>
+                    <text class="stat-percent">
+                      {{ getSO1DamagePer(player) }}
+                    </text>
+                  </text>
+                  <text class="stat-item">
+                    <text class="stat-label">承</text>
+                    <text class="stat-value" :class="{ 'text-cyan-500': player.defenseMax }">
+                      {{ (player.bearingInjuries / 1000).toFixed(1) }}k
+                    </text>
+                  </text>
+                  <text
+                    class="stat-item"
+                    v-if="player.timeCCingOthers !== undefined && player.timeCCingOthers !== null"
+                  >
+                    <text class="stat-label">控</text>
+                    <text class="stat-value" :class="{ 'text-yellow-400': isSO1ControlMax(player) }">
+                      {{ player.timeCCingOthers }}
+                    </text>
+                  </text>
+                </view>
+              </view>
+
+              <view v-else class="mt-1 text-sm">
                 <text
                   @click="goSO1HistoryList(player)"
                   class="cursor-pointer"
@@ -352,7 +397,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import LolEquip from "@/components/LolEquip.vue";
 import LolAvartar from "@/components/LolAvartar.vue";
@@ -699,6 +744,23 @@ function getGameLevel(eloScore) {
 }
 
 const userHistoryDetails1 = ref({});
+const isWuwanBase = computed(() => getBatchBaseUrlName() === "地址6");
+
+function formatSO1PlayerName(player) {
+  const name = player?.riotIdGameName || "";
+  const tagline = player?.riotIdTagline;
+  if (!tagline || name.includes("#")) return name;
+  return `${name}#${tagline}`;
+}
+
+function isSO1ControlMax(player) {
+  const participants = userHistoryDetails1.value?.participants || [];
+  const max = participants.reduce(
+    (result, item) => Math.max(result, Number(item?.timeCCingOthers) || 0),
+    0,
+  );
+  return max > 0 && Number(player?.timeCCingOthers) === max;
+}
 
 async function getHistoryDetails() {
   console.log("打印下", userHistoryDetails1.value);
@@ -807,6 +869,48 @@ onMounted(() => {
 
 .myborder {
   border-top: 1px solid #ccc;
+}
+
+.wuwan-player-info {
+  width: 100%;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.wuwan-player-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wuwan-player-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  font-size: 13px;
+
+  > text {
+    flex-shrink: 0;
+  }
+
+  .stat-item {
+    margin-left: 8px;
+  }
+
+  .stat-label {
+    margin-right: 2px;
+    font-size: 10px;
+  }
+
+  .stat-value {
+    font-size: 13px;
+  }
+
+  .stat-percent {
+    margin-left: 6px;
+    font-size: 12px;
+  }
 }
 
 .augment-list {
