@@ -422,9 +422,17 @@ function showBatchQueryError(error) {
   });
 }
 
+// 查询耗时格式化：毫秒 → "x秒"（不足10秒保留一位小数，超过10秒取整）
+function formatQueryElapsed(ms) {
+  const seconds = ms / 1000;
+  if (seconds >= 10) return `${Math.round(seconds)}秒`;
+  return `${parseFloat(seconds.toFixed(1))}秒`;
+}
+
 async function getNewOnline(requestScope = "all") {
   if (loading.value) return;
   loading.value = true;
+  const queryStartTime = Date.now();
   let allrequestParams = [];
   if (requestScope === "all") {
     allrequestParams = options1.value.filter(v =>
@@ -533,7 +541,7 @@ async function getNewOnline(requestScope = "all") {
         console.log("自动缓存失败", saveError);
       }
       uni.showToast({
-        title: "查询成功！！",
+        title: `查询成功${formatQueryElapsed(Date.now() - queryStartTime)}`,
         icon: "error",
       });
     } else {
@@ -557,6 +565,7 @@ const failHistoryData = ref([]);
 async function getNewHistorys(requestScope = "all") {
   if (loading.value) return;
   loading.value = true;
+  const queryStartTime = Date.now();
   let allrequestParams = [];
   if (requestScope === "all") {
     allrequestParams = options1.value.filter(v =>
@@ -664,7 +673,7 @@ async function getNewHistorys(requestScope = "all") {
         console.log("自动缓存失败", saveError);
       }
       uni.showToast({
-        title: "查询成功！！",
+        title: `查询成功${formatQueryElapsed(Date.now() - queryStartTime)}`,
         icon: "error",
       });
     } else {
@@ -976,6 +985,7 @@ function calculationSessions() {
  * @param searchRange = 搜索下拉框all 还是 失败的记录fail
  */
 async function getHistorys(searchType = "history", searchRange = "all") {
+  const queryStartTime = Date.now();
   const allCount = searchType === "history" ? userInfo.value.num : 10;
   const filter =
     searchType === "history" ? userInfo.value.competitionType : "1";
@@ -1070,7 +1080,7 @@ async function getHistorys(searchType = "history", searchRange = "all") {
       }
     }
     uni.showToast({
-      title: `成功${successNumber}，失败${failNumber}`,
+      title: `成功${successNumber}，失败${failNumber}，耗时${formatQueryElapsed(Date.now() - queryStartTime)}`,
       icon: "error",
     });
   } catch (error) {

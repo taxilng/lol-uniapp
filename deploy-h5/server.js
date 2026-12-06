@@ -38,9 +38,9 @@ const PROXIES = [
   },
   {
     prefix: "/czj",
-    // chazhanji.cn 会按出口 IP 拦截云沙箱发来的 POST（GET 放行、POST 直接断连），
-    // 因此改走已验证可用的同款站点代理做双跳；目标站会补上官方 Origin/Referer。
-    target: "https://37lgeq9cbqw7zfjc0n4.traesite.cn/czj",
+    // chazhanji.cn 曾短暂对沙箱出口 IP 的 POST 断连，现已恢复；
+    // 自有代理直连，不再依赖第三方站点中转。
+    target: "https://chazhanji.cn",
     stripPrefix: true,
     headers: {
       origin: "https://chazhanji.cn",
