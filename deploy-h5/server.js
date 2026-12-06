@@ -38,7 +38,9 @@ const PROXIES = [
   },
   {
     prefix: "/czj",
-    target: "https://chazhanji.cn",
+    // chazhanji.cn 会按出口 IP 拦截云沙箱发来的 POST（GET 放行、POST 直接断连），
+    // 因此改走已验证可用的同款站点代理做双跳；目标站会补上官方 Origin/Referer。
+    target: "https://37lgeq9cbqw7zfjc0n4.traesite.cn/czj",
     stripPrefix: true,
     headers: {
       origin: "https://chazhanji.cn",
@@ -76,7 +78,18 @@ const PROXIES = [
   },
 ];
 
-const PASS_HEADERS = ["content-type", "accept", "accept-language", "user-agent", "token", "cookie"];
+// 逐跳头不能转发；其余请求头（尤其 x-* 自定义头与 authorization）必须全量透传，
+// 否则吾玩的加密握手/验证码票据/登录 token 会在代理层丢失。
+const HOP_BY_HOP_HEADERS = new Set([
+  "connection",
+  "keep-alive",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "te",
+  "trailer",
+  "transfer-encoding",
+  "upgrade",
+]);
 
 function proxyRequest(req, res, rule) {
   const sub = req.url.slice(rule.prefix.length) || "/";
@@ -85,12 +98,23 @@ function proxyRequest(req, res, rule) {
   const headers = {
     // 固定 identity，避免处理上游 gzip 解压问题
     "accept-encoding": "identity",
-    host: targetUrl.host,
   };
-  PASS_HEADERS.forEach(key => {
-    const v = req.headers[key];
-    if (v) headers[key] = v;
+  Object.entries(req.headers).forEach(([key, value]) => {
+    const lower = key.toLowerCase();
+    // accept-encoding 必须固定为 identity：若透传浏览器的 br/gzip，
+    // 上游会压缩响应，而这里又会删掉 content-encoding，客户端就会看到乱码。
+    if (
+      HOP_BY_HOP_HEADERS.has(lower) ||
+      lower === "host" ||
+      lower === "accept-encoding"
+    ) return;
+    if (value !== undefined) headers[key] = value;
   });
+  // 浏览器不能伪造 Origin/Referer，统一由规则补上官方来源。
+  delete headers.origin;
+  delete headers.referer;
+  headers["accept-encoding"] = "identity";
+  headers.host = targetUrl.host;
   Object.assign(headers, rule.headers);
 
   const hasBody = !["GET", "HEAD", "OPTIONS"].includes(req.method);

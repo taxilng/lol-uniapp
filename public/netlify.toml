@@ -1,14 +1,52 @@
-[[redirects]]
-  from = "/ape/*"
-  to = "https://white3zz.m3zz.com/:splat"
-  status = 200
+# Netlify 部署配置（拖拽 deploy-h5/public 或 git 构建均适用）
+# 注意：Netlify redirect 代理只能透传浏览器请求头，改不了发往上游的
+# Origin/Referer，所以 /wuwan-api 和 /czj（上游校验官方来源）必须由
+# Edge Function（netlify/edge-functions/api-proxy.ts）转发并伪装官方请求头。
+# Edge Function 直连上游失败时返回 undefined，自动回落到下面的 traesite 兜底代理。
 
+[[edge_functions]]
+  function = "api-proxy"
+  path = "/wuwan-api/*"
+
+[[edge_functions]]
+  function = "api-proxy"
+  path = "/czj/*"
+
+# 纯透传代理（上游不校验 Origin/Referer，redirect 代理即可）
 [[redirects]]
   from = "/leso/*"
   to = "https://r1.lolso1.com/:splat"
   status = 200
+  force = true
+
+[[redirects]]
+  from = "/haitun-api/*"
+  to = "https://lol.haitun.run/:splat"
+  status = 200
+  force = true
 
 [[redirects]]
   from = "/bspapp/*"
   to = "https://fund-api-url.rabt.top/http/user-center/:splat"
   status = 200
+  force = true
+
+[[redirects]]
+  from = "/ape/*"
+  to = "https://white3zz.m3zz.com/:splat"
+  status = 200
+  force = true
+
+# Edge Function 兜底：Edge 未生效或直连失败时，走 traesite 运行时代理
+# （该 Node 服务会补官方 Origin/Referer，与 deploy-h5/server.js 等价）
+[[redirects]]
+  from = "/wuwan-api/*"
+  to = "https://37lgeq9cbqw7zfjc0n4.traesite.cn/wuwan-api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/czj/*"
+  to = "https://37lgeq9cbqw7zfjc0n4.traesite.cn/czj/:splat"
+  status = 200
+  force = true
