@@ -212,7 +212,19 @@ function resolveAreaId(areaId, fallback = "1") {
   return fallback;
 }
 
-const SUMMONER_CACHE_KEY = "haitunSummonerCache";
+// 海豚接口会返回它自己私有的大区数字 id（合并大区，如联盟一区=80），areaMap 里没有，
+// 直接透传会导致 serverIdOf 返回 "80"、handlerso1Data 的 platform2areaId["80"]=undefined，
+// 记录的 areaId 丢失 → 列表「所属大区」空白。这里优先归一到 areaMap 能识别的 id：
+// 接口返回的 id 在 areaMap 里就直接用，否则回退到调用方选择的大区（search 本身就靠它查到的人）
+function normalizeAreaId(rawAreaId, fallbackAreaId) {
+  const raw = String(rawAreaId ?? "");
+  if (raw && areaMap?.[raw]) return raw;
+  const fb = String(fallbackAreaId ?? "");
+  return fb || raw;
+}
+
+// v2：旧 key（v1）里缓存的对象只有 5 个身份字段，缺 profileIconId/等级/段位，直接弃用
+const SUMMONER_CACHE_KEY = "haitunSummonerCacheV2";
 function getSummonerCache() {
   try {
     const obj = JSON.parse(uni.getStorageSync(SUMMONER_CACHE_KEY));
@@ -235,11 +247,11 @@ export async function haitunResolveSummoner({ gameName, tagLine, areaId }) {
   const name = tagLine ? `${gameName}#${tagLine}` : gameName;
   const cacheKey = `${name}@${areaId ?? ""}`;
   const cached = getSummonerCache()[cacheKey];
+  const paramAreaId = resolveAreaId(areaId);
   let data;
   if (cached?.puuid && cached?.lolId) {
     data = cached;
   } else {
-    const paramAreaId = resolveAreaId(areaId);
     const res = await haitunPost("/rest/search", {
       name,
       region: "cn",
@@ -248,16 +260,17 @@ export async function haitunResolveSummoner({ gameName, tagLine, areaId }) {
     });
     data = expectData(res, "未找到该召唤师");
     if (data?.puuid && data?.lolId) {
+      // 缓存整个 search 响应：除 puuid/lolId/areaId 外还保留 profileIconId（列表头像）、
+      // summonerLevel（等级）、RANKED_*（段位）、isHide（隐私）、updateTime（在线时间），
+      // 早期版本只存 5 个身份字段导致缓存命中后头像/等级丢失
       setSummonerCache(cacheKey, {
-        puuid: data.puuid,
-        lolId: data.lolId,
-        areaId: data.areaId ?? paramAreaId,
+        ...data,
         gameName: data.gameName || gameName,
         tagLine: data.tagLine || tagLine,
       });
     }
   }
-  const finalAreaId = data.areaId ?? resolveAreaId(areaId);
+  const finalAreaId = normalizeAreaId(data.areaId, paramAreaId);
   return {
     ...data,
     areaId: finalAreaId,

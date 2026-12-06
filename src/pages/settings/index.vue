@@ -596,7 +596,7 @@
     <uv-picker
       ref="pickerRef4"
       :columns="[baseUrlList]"
-      keyName="name"
+      keyName="label"
       @confirm="modeconfirm4"
     ></uv-picker>
     <uv-picker
@@ -976,7 +976,8 @@ function openRolePick4() {
 function modeconfirm4(e) {
   // console.log("接口地址", e);
   uni.setStorageSync("baseUrl", String(e?.indexs?.[0]));
-  baseUrl.value = e?.value?.[0]?.name;
+  // 回显带简称（label），纯展示；存储与判断仍用下标/地址名
+  baseUrl.value = e?.value?.[0]?.label ?? e?.value?.[0]?.name;
   EventBus.emit("updateBaseUrl");
   getStorageStr();
 }
@@ -984,8 +985,8 @@ function modeconfirm4(e) {
 const baseUrl = ref("地址1");
 function initBaseUrl() {
   const idx = uni.getStorageSync("baseUrl");
-  const urlName = baseUrlList?.[idx]?.name ?? "地址1";
-  baseUrl.value = urlName;
+  baseUrl.value =
+    baseUrlList?.[idx]?.label ?? baseUrlList?.[idx]?.name ?? "地址1";
 }
 
 // 吾玩战绩账号池（H5 / APP / 小程序 统一走账号密码登录）

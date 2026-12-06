@@ -395,7 +395,13 @@ export const platformMap = {
   TJ100: "联盟四区",
   TJ101: "联盟五区",
 };
-export const platform2areaId = {
+// strid → 数字大区 id，直接由 areaMap 全量生成（原手工表只有 7 个条目，
+// 祖安/诺克萨斯等大区映射不到，导致 handlerso1Data 组装的记录缺 areaId、列表「所属大区」空白）
+export const platform2areaId = Object.fromEntries(
+  Object.values(areaMap).map(item => [item.strid, item.id])
+);
+// 合并大区（联盟一~五区）也映射到对应的原服务器 id
+Object.assign(platform2areaId, {
   HN1: "1",
   HN10: "14",
   NJ100: "3",
@@ -403,7 +409,7 @@ export const platform2areaId = {
   CQ100: "5",
   TJ100: "2",
   TJ101: "6",
-};
+});
 
 export const defaultUser = [];
 
@@ -450,25 +456,31 @@ export const wuwanBase = `https://cha.lolcha.cn`;
 export const haitunBase = `https://lol.haitun.run`;
 
 // 地址1~5：微信小程序、H5、安卓 APK 通用
+// label：设置页下拉展示用（地址N + 域名简称/中文简称）；name 保持"地址N"不变（页面判断依赖它）
 const commonBaseUrlList = [
   {
     name: "地址1",
+    label: "地址1 · lzyumi",
     value: lzyumiA,
   },
   {
     name: "地址2",
+    label: "地址2 · lzelo",
     value: "https://6.lzelo.top",
   },
   {
     name: "地址3",
+    label: "地址3 · 搜联盟",
     value: lesoBase,
   },
   {
     name: "地址4",
+    label: "地址4 · 峡谷查分",
     value: czjBase,
   },
   {
     name: "地址5",
+    label: "地址5 · 2025",
     value: "https://a.2025lol.top",
   },
 ];
@@ -478,22 +490,22 @@ const commonBaseUrlList = [
 // #ifdef MP-WEIXIN
 export const baseUrlList = [
   ...commonBaseUrlList,
-  { name: "地址6", value: wuwanBase },
-  { name: "地址7", value: haitunBase },
+  { name: "地址6", label: "地址6 · 吾玩战绩", value: wuwanBase },
+  { name: "地址7", label: "地址7 · 战绩小助手", value: haitunBase },
 ];
 // #endif
 // #ifdef H5
 export const baseUrlList = [
   ...commonBaseUrlList,
-  { name: "地址6", value: "https://cha.lolcha.cn" },
-  { name: "地址7", value: haitunBase },
+  { name: "地址6", label: "地址6 · 吾玩战绩", value: "https://cha.lolcha.cn" },
+  { name: "地址7", label: "地址7 · 战绩小助手", value: haitunBase },
 ];
 // #endif
 // #ifdef APP-PLUS
 export const baseUrlList = [
   ...commonBaseUrlList,
-  { name: "地址6", value: "https://cha.lolcha.cn" },
-  { name: "地址7", value: haitunBase },
+  { name: "地址6", label: "地址6 · 吾玩战绩", value: "https://cha.lolcha.cn" },
+  { name: "地址7", label: "地址7 · 战绩小助手", value: haitunBase },
 ];
 // #endif
 // #ifndef MP-WEIXIN
