@@ -267,7 +267,7 @@
                 </view>
               </view>
 
-              <view v-if="isWuwanBase" class="mt-1 wuwan-player-info">
+              <view v-if="isNewChainBase" class="mt-1 wuwan-player-info">
                 <view class="wuwan-player-name">
                   <text
                     @click="goSO1HistoryList(player)"
@@ -310,45 +310,6 @@
                     </text>
                   </text>
                 </view>
-              </view>
-
-              <view v-else class="mt-1 text-sm">
-                <text
-                  @click="goSO1HistoryList(player)"
-                  class="cursor-pointer"
-                  :class="{
-                    'text-fuchsia-500': player.riotIdGameName?.includes(
-                      userHistoryDetails1.riotIdGameName,
-                    ),
-                  }"
-                >
-                  {{ player.riotIdGameName }}
-                </text>
-                <text class="ml-1 text-blue-400">
-                  {{ `${player.kills}/${player.deaths}/${player.assists}` }}
-                </text>
-                <text class="ml-1">
-                  <text class="text-sm">攻</text>
-                  <text :class="{ 'text-red-500': player.damageMax }">
-                    {{ (player.damageAll / 1000).toFixed(1) }}k
-                  </text>
-                  <text class="text-red-400 ml-1">
-                    {{ getSO1DamagePer(player) }}
-                  </text>
-                </text>
-                <text class="ml-1">
-                  <text class="text-sm">承</text>
-                  <text :class="{ 'text-cyan-500': player.defenseMax }">
-                    {{ (player.bearingInjuries / 1000).toFixed(1) }}k
-                  </text>
-                </text>
-                <text
-                  class="ml-1"
-                  v-if="player.timeCCingOthers !== undefined && player.timeCCingOthers !== null"
-                >
-                  <text class="text-sm">控</text>
-                  <text>{{ player.timeCCingOthers }}</text>
-                </text>
               </view>
 
               <view
@@ -538,10 +499,10 @@ async function goSO1HistoryList(player) {
   }
   try {
     loading.value = true;
-    // 地址3/4/6：解析召唤师后拉战绩，无实时对局接口
+    // 地址4/5/6/7：解析召唤师后拉战绩，无实时对局接口
     const baseName = getBatchBaseUrlName();
     const full =
-      baseName === "地址4"
+      baseName === "地址5"
         ? await czjFetchPlayerFull({
             gameName: player.riotIdGameName,
             tagLine: player.riotIdTagline,
@@ -704,7 +665,7 @@ function getDamagePer(curDamage, item) {
   return `${((curDamage / totalDamageDealt) * 100).toFixed(0)}%`;
 }
 
-// 地址3 该玩家的伤害占比（只按所在队伍 5 人 damageAll 求和）
+// 地址4（搜联盟）该玩家的伤害占比（只按所在队伍 5 人 damageAll 求和）
 function getSO1DamagePer(player) {
   const participants = userHistoryDetails1.value?.participants || [];
   const idx = participants.indexOf(player);
@@ -756,7 +717,11 @@ function getGameLevel(eloScore) {
 }
 
 const userHistoryDetails1 = ref({});
-const isWuwanBase = computed(() => getBatchBaseUrlName() === "地址6");
+// 新链路（地址4搜联盟/地址5峡谷查分/地址6吾玩/地址7战绩小助手）详情页统一用
+// 两行布局：第一行昵称+#尾标，第二行 KDA + 攻/承/控
+const isNewChainBase = computed(() =>
+  ["地址4", "地址5", "地址6", "地址7"].includes(getBatchBaseUrlName()),
+);
 
 function formatSO1PlayerName(player) {
   const name = player?.riotIdGameName || "";

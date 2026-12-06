@@ -351,7 +351,7 @@ function submit() {
       // console.log("输出form", userInfo.value);
       const batchBaseUrl = getBatchBaseUrlName();
       // console.log("当前地址", batchBaseUrl);
-      if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4" || batchBaseUrl === "地址6" || batchBaseUrl === "地址7") {
+      if (batchBaseUrl === "地址4" || batchBaseUrl === "地址5" || batchBaseUrl === "地址6" || batchBaseUrl === "地址7") {
         getNewHistorys();
       } else {
         getHistorys();
@@ -374,7 +374,7 @@ function onLineSubmit() {
       // console.log("输出form", userInfo.value);
       const batchBaseUrl = getBatchBaseUrlName();
       // console.log("当前地址", batchBaseUrl);
-      if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4" || batchBaseUrl === "地址6" || batchBaseUrl === "地址7") {
+      if (batchBaseUrl === "地址4" || batchBaseUrl === "地址5" || batchBaseUrl === "地址6" || batchBaseUrl === "地址7") {
         getNewOnline();
       } else {
         getHistorys("online");
@@ -390,7 +390,7 @@ function onLineSubmit() {
 }
 
 const failOnlineData = ref([]);
-// 同一玩家判定：只能按 nameInfoNew（游戏名#tag，改版后全局唯一，兼容地址1~4）去重
+// 同一玩家判定：只能按 nameInfoNew（游戏名#tag，改版后全局唯一，兼容各地址）去重
 // 不能用 openId：同一账号登录不同大区时 openId 相同，会把不同大区的玩家错误合并
 function isSamePlayer(a, b) {
   return !!a?.nameInfoNew && a.nameInfoNew === b?.nameInfoNew;
@@ -436,10 +436,10 @@ async function getNewOnline(requestScope = "all") {
   console.log("allrequestParams", allrequestParams);
   const allrequest = allrequestParams.map(async (v, idx) => {
     try {
-      // 地址3/4/6 链路：无实时对局接口，currentGame 为空
+      // 地址4/5/6/7 链路：无实时对局接口，currentGame 为空
       const baseName = getBatchBaseUrlName();
       const full =
-        baseName === "地址4"
+        baseName === "地址5"
           ? await czjFetchPlayerFull({
               gameName: v.label,
               tagLine: v.tagLine,
@@ -568,10 +568,10 @@ async function getNewHistorys(requestScope = "all") {
   console.log("allrequestParams", allrequestParams);
   const allrequest = allrequestParams.map(async v => {
     try {
-      // 地址3/4/6 链路：解析召唤师后分页拉战绩
+      // 地址4/5/6/7 链路：解析召唤师后分页拉战绩
       const baseName = getBatchBaseUrlName();
       const full =
-        baseName === "地址4"
+        baseName === "地址5"
           ? await czjFetchPlayerFull({
               gameName: v.label,
               tagLine: v.tagLine,
@@ -688,7 +688,7 @@ const tableData1 = ref([]);
 const tableDataOnline = ref([]);
 const failRequest = ref([]);
 
-// 基础选项：地址3/4（搜联盟/峡谷查个分）支持海克斯大乱斗，地址1/2/5 不支持需隐藏
+// 基础选项：地址4/5（搜联盟/峡谷查个分）+ 地址6/7 支持海克斯大乱斗，地址1/2/3（lzyumi 系）不支持需隐藏
 const baseCompetitionOptions = [
   { value: "1", label: "全部比赛", queueId: 0 },
   { value: "2", label: "单双排", queueId: 420 },
@@ -704,7 +704,7 @@ watch(
   () => userInfo.value?.batchBaseUrl,
   val => {
     const supportHextechAram =
-      val === "地址3" || val === "地址4" || val === "地址6" || val === "地址7";
+      val === "地址4" || val === "地址5" || val === "地址6" || val === "地址7";
     CompetitionTypeOption.value = baseCompetitionOptions.filter(
       v => supportHextechAram || v.value !== "6"
     );
@@ -1096,7 +1096,7 @@ async function getHistorys(searchType = "history", searchRange = "all") {
 function getAllFailHistorys() {
   const batchBaseUrl = getBatchBaseUrlName();
   console.log("当前地址", batchBaseUrl);
-  if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4" || batchBaseUrl === "地址6" || batchBaseUrl === "地址7") {
+  if (batchBaseUrl === "地址4" || batchBaseUrl === "地址5" || batchBaseUrl === "地址6" || batchBaseUrl === "地址7") {
     getNewHistorys("fail");
   } else {
     getHistorys("history", "fail");
@@ -1105,7 +1105,7 @@ function getAllFailHistorys() {
 
 function getAllFailOnline() {
   const batchBaseUrl = getBatchBaseUrlName();
-  if (batchBaseUrl === "地址3" || batchBaseUrl === "地址4" || batchBaseUrl === "地址6" || batchBaseUrl === "地址7") {
+  if (batchBaseUrl === "地址4" || batchBaseUrl === "地址5" || batchBaseUrl === "地址6" || batchBaseUrl === "地址7") {
     getNewOnline("fail");
   } else {
     getHistorys("online", "fail");

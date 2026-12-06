@@ -364,7 +364,7 @@ export function handlerso1Data(source) {
     assets: source?.assets,
   };
 
-  // 搜联盟 statistics.summary 派生指标（仅地址3链路提供）
+  // 搜联盟 statistics.summary 派生指标（仅地址4链路提供）
   const summary = source?.statistics?.summary;
   if (summary) {
     baseInfo.avgDamageShareOfTeam =
@@ -753,7 +753,7 @@ const PARTICIPANT_CACHE_FIELDS = [
   "bearingInjuries",
 ];
 
-// 旧链路（地址1/2/5）单局条目：历史页渲染 + 详情页按 gameId/openId/areaId 重新拉详情
+// 旧链路（地址1/2/3，lzyumi 系）单局条目：历史页渲染 + 详情页按 gameId/openId/areaId 重新拉详情
 const GAME_CACHE_FIELDS = [
   "gameId",
   "openId",
@@ -830,7 +830,7 @@ const RECORD_CACHE_FIELDS = [
   // 跳历史页/详情页的链路数据
   "currentGame",
   "curryMap",
-  // 地址3/4（搜联盟/峡谷查个分）链路的对局列表只在 record.list 里，历史页/详情页都靠它
+  // 地址4/5（搜联盟/峡谷查个分）链路的对局列表只在 record.list 里，历史页/详情页都靠它
   "list",
   // 旧链路历史列表：effectiveCompetition 是 data 去掉无效局的子集，渲染只用它，data 不再入缓存
   "battleInfo",
@@ -1076,7 +1076,7 @@ export function handlerMergeOld(source) {
 export function getBaseUrl() {
   const idx = uni.getStorageSync("baseUrl");
   const baseUrl = baseUrlList?.[idx]?.value ?? lzyumiA;
-  // 地址3/地址4 分别是搜联盟、峡谷查个分地址，不提供 lzyumi 接口，回退用地址1
+  // 地址4/地址5 分别是搜联盟、峡谷查个分地址，不提供 lzyumi 接口，回退用地址1
   // 地址6（吾玩战绩 cha.lolcha.cn）走 /api/summoner/*，同样不提供 lzyumi 接口，回退用地址1
   // 地址7（我的战绩小助手 lol.haitun.run）走 /rest/* + 签名，同样不提供 lzyumi 接口，回退用地址1
   return baseUrl === lesoBase || baseUrl === czjBase || baseUrl === wuwanBase || baseUrl === haitunBase
@@ -1088,6 +1088,24 @@ export function getBaseUrl() {
 export function getBatchBaseUrlName() {
   const idx = uni.getStorageSync("baseUrl");
   return baseUrlList?.[idx]?.name ?? "地址1";
+}
+
+// 一次性迁移：2026-12-06 接口地址重排（原地址5→地址3、原地址3→地址4、原地址4→地址5），
+// 存储的 baseUrl 是下标字符串，重排后不迁移会指向错误地址。旧下标 → 新下标：
+// 0→0（地址1）、1→1（地址2）、2→3（搜联盟）、3→4（峡谷查个分）、4→2（2025）
+export function migrateBaseUrlIndex() {
+  const MIGRATED_KEY = "baseUrlMigratedV2";
+  if (uni.getStorageSync(MIGRATED_KEY)) return;
+  const raw = uni.getStorageSync("baseUrl");
+  // 没存过（默认地址1）或已是新编号的直接打标记
+  if (raw !== "" && raw !== undefined && raw !== null) {
+    const map = { 0: "0", 1: "1", 2: "3", 3: "4", 4: "2" };
+    const next = map[Number(raw)];
+    if (next !== undefined) {
+      uni.setStorageSync("baseUrl", next);
+    }
+  }
+  uni.setStorageSync(MIGRATED_KEY, "1");
 }
 
 // 日期格式化

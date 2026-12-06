@@ -459,7 +459,8 @@ async function getHistoryOne() {
   // }
 
   const baseUrl = uni.getStorageSync("baseUrl");
-  if (baseUrl === "2" || baseUrl === "3" || baseUrl === "5" || baseUrl === "6") {
+  // 下标 3/4/5/6 = 地址4（搜联盟）/地址5（峡谷查个分）/地址6（吾玩战绩）/地址7（战绩小助手）
+  if (baseUrl === "3" || baseUrl === "4" || baseUrl === "5" || baseUrl === "6") {
     const nicknameArr = userInfo.value.nickname?.split("#");
     if (nicknameArr.length < 2) {
       uni.showToast({
@@ -470,9 +471,9 @@ async function getHistoryOne() {
     }
     loading.value = true;
     try {
-      // 地址3（搜联盟）/地址4（峡谷查个分）/地址6（吾玩战绩）/地址7（战绩小助手）：解析召唤师后分页拉战绩
+      // 地址4（搜联盟）/地址5（峡谷查个分）/地址6（吾玩战绩）/地址7（战绩小助手）：解析召唤师后分页拉战绩
       const full =
-        baseUrl === "3"
+        baseUrl === "4"
           ? await czjFetchPlayerFull({
               gameName: nicknameArr[0],
               tagLine: nicknameArr[1],

@@ -411,7 +411,7 @@ const handleScrollToBottom3 = throttle(
 
 function isLesoOrCzjBase() {
   const baseName = getBatchBaseUrlName();
-  return baseName === "地址3" || baseName === "地址4" || baseName === "地址6";
+  return baseName === "地址4" || baseName === "地址5" || baseName === "地址6" || baseName === "地址7";
 }
 
 function refreshRecords() {
@@ -428,7 +428,7 @@ const allCount = ref(10);
 const handleScrollToBottom1 = throttle(
   () => {
     console.log("滚动到底部");
-    // 地址1、地址2 走 updateRecord；地址3、地址4 走 update3
+    // 地址1、地址2、地址3（lzyumi 系）走 updateRecord；地址4、地址5、地址6、地址7 走 update3
     if (isLesoOrCzjBase()) {
       beginIdx.value += 20;
       update3();
@@ -516,18 +516,18 @@ function hideBrokenIcon(e) {
 // 接口3 列表更新
 async function update3(init) {
   const baseName = getBatchBaseUrlName();
-  if (baseName !== "地址3" && baseName !== "地址4" && baseName !== "地址6") {
+  if (baseName !== "地址4" && baseName !== "地址5" && baseName !== "地址6" && baseName !== "地址7") {
     return;
   }
-  // 首次刷新可以没有 puuid，由地址3/4根据玩家名和标签解析；
+  // 首次刷新可以没有 puuid，由地址4/5根据玩家名和标签解析；
   // 后续分页必须已有 puuid，才能继续查询同一玩家。
   if (!init && !recordData.value?.puuid) {
     return;
   }
   try {
     loading.value = true;
-    // 地址3/4/6：nameInfoNew（名字#tag）→ resolve → 分页拉战绩
-    const isCzj = baseName === "地址4";
+    // 地址4/5/6/7：nameInfoNew（名字#tag）→ resolve → 分页拉战绩
+    const isCzj = baseName === "地址5";
     const isWuwan = baseName === "地址6";
     const isHaitun = baseName === "地址7";
     const [gameName, tagLine] = (recordData.value.nameInfoNew ?? "").split("#");

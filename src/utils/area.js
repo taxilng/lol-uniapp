@@ -457,6 +457,7 @@ export const haitunBase = `https://lol.haitun.run`;
 
 // 地址1~5：微信小程序、H5、安卓 APK 通用
 // label：设置页下拉展示用（地址N + 域名简称/中文简称）；name 保持"地址N"不变（页面判断依赖它）
+// 地址1/2/3 是同一套 lzyumi 系接口（/lzyumi/lol/info，只换域名）；地址4（搜联盟）/地址5（峡谷查个分）有专属适配器
 const commonBaseUrlList = [
   {
     name: "地址1",
@@ -470,18 +471,18 @@ const commonBaseUrlList = [
   },
   {
     name: "地址3",
-    label: "地址3 · 搜联盟",
-    value: lesoBase,
+    label: "地址3 · 2025",
+    value: "https://a.2025lol.top",
   },
   {
     name: "地址4",
-    label: "地址4 · 峡谷查分",
-    value: czjBase,
+    label: "地址4 · 搜联盟",
+    value: lesoBase,
   },
   {
     name: "地址5",
-    label: "地址5 · 2025",
-    value: "https://a.2025lol.top",
+    label: "地址5 · 峡谷查分",
+    value: czjBase,
   },
 ];
 
