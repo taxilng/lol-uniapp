@@ -577,7 +577,10 @@ export async function haitunFetchPlayerFull({
     // 战绩公开状态：页面读取 baseInfo.privacy === "PUBLIC"
     privacy: summoner.isHide ? "PRIVATE" : "PUBLIC",
     // 在线时间：页面读取 baseInfo.lastGameDate
-    lastGameDate: summoner.updateTime || matchHistory[0]?.gameStartTimestamp || null,
+    // 注意：search 接口的 updateTime 是「查询时刻」（每次请求都变，实测等于当前时间），
+    // 不是玩家在线时间。真正的最后对局时间来自 gameLists 的 gameCreation（毫秒戳），
+    // 已归一化为 matchHistory[0].gameStartTimestamp，parseTime 能正确解析 13 位毫秒戳。
+    lastGameDate: matchHistory[0]?.gameStartTimestamp || null,
   };
 
   // 段位（search 直接返回两套段位）
