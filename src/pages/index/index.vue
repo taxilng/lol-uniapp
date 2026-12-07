@@ -113,6 +113,9 @@
             @click="getAllFailOnline"
           ></uv-button>
         </view>
+        <view class="mr-4" v-if="queryProgressText">
+          <text style="font-size: 24rpx; color: #6b7280;">{{ queryProgressText }}</text>
+        </view>
         <view>
           <uv-button
             :loading="loading"
@@ -429,6 +432,92 @@ function formatQueryElapsed(ms) {
   return `${parseFloat(seconds.toFixed(1))}秒`;
 }
 
+// 批量查询进度文案：已返回的召唤师数 / 总数
+const queryProgressText = ref("");
+function updateQueryProgress(done, total) {
+  queryProgressText.value = done < total ? `查询中 ${done}/${total}…` : "";
+}
+
+// 并发请求按“谁先返回谁先处理”回调，避免个别慢请求把已完成的数据一起卡住
+async function forEachSettledAsCompleted(promises, handler) {
+  if (!promises.length) return;
+  await new Promise(resolve => {
+    let left = promises.length;
+    promises.forEach((p, idx) => {
+      Promise.resolve(p)
+        .then(
+          value => handler({ status: "fulfilled", value }, idx),
+          reason => handler({ status: "rejected", reason }, idx)
+        )
+        .catch(error => console.log("处理查询结果失败", error))
+        .finally(() => {
+          left -= 1;
+          if (left === 0) resolve();
+        });
+    });
+  });
+}
+
+// 地址4/5/6/7 链路：按当前接口地址拉取单个召唤师的完整战绩
+function fetchBatchPlayerFull(v, options = {}) {
+  const baseName = getBatchBaseUrlName();
+  if (baseName === "地址5") {
+    return czjFetchPlayerFull({
+      gameName: v.label,
+      tagLine: v.tagLine,
+      ...options,
+    });
+  }
+  if (baseName === "地址6") {
+    return wuwanFetchPlayerFull({
+      gameName: v.label,
+      tagLine: v.tagLine,
+      areaId: v.areaId,
+      ...options,
+    });
+  }
+  if (baseName === "地址7") {
+    return haitunFetchPlayerFull({
+      gameName: v.label,
+      tagLine: v.tagLine,
+      areaId: v.areaId,
+      ...options,
+    });
+  }
+  return lesoFetchPlayerFull({
+    gameName: v.label,
+    tagLine: v.tagLine,
+    ...options,
+  });
+}
+
+// 统一整理地址4/5/6/7 返回的玩家数据
+function buildBatchRawResult(full) {
+  const baseInfo = full.base;
+  baseInfo.puuid = full.puuid;
+  baseInfo.serverId = full.serverId;
+  return {
+    baseInfo,
+    list: full.matchHistory,
+    currentGame: {},
+    statistics: full.statistics,
+    assets: full.assets,
+  };
+}
+
+// 增量写入/替换列表行：同一玩家只保留一条
+function upsertBatchRow(table, row) {
+  const findIdx = table.findIndex(v => isSamePlayer(row, v));
+  if (findIdx !== -1) {
+    table[findIdx] = row;
+    for (let i = table.length - 1; i > findIdx; i--) {
+      if (isSamePlayer(row, table[i])) table.splice(i, 1);
+    }
+  } else {
+    table.push(row);
+  }
+}
+
 async function getNewOnline(requestScope = "all") {
   if (loading.value) return;
   loading.value = true;
@@ -442,98 +531,51 @@ async function getNewOnline(requestScope = "all") {
     allrequestParams = failOnlineData.value;
   }
   console.log("allrequestParams", allrequestParams);
-  const allrequest = allrequestParams.map(async (v, idx) => {
-    try {
-      // 地址4/5/6/7 链路：无实时对局接口，currentGame 为空
-      const baseName = getBatchBaseUrlName();
-      const full =
-        baseName === "地址5"
-          ? await czjFetchPlayerFull({
-              gameName: v.label,
-              tagLine: v.tagLine,
-            })
-          : baseName === "地址6"
-          ? await wuwanFetchPlayerFull({
-              gameName: v.label,
-              tagLine: v.tagLine,
-              areaId: v.areaId,
-            })
-          : baseName === "地址7"
-          ? await haitunFetchPlayerFull({
-              gameName: v.label,
-              tagLine: v.tagLine,
-              areaId: v.areaId,
-            })
-          : await lesoFetchPlayerFull({
-              gameName: v.label,
-              tagLine: v.tagLine,
-            });
-      const baseInfo = full.base;
-      baseInfo.puuid = full.puuid;
-      baseInfo.serverId = full.serverId;
-      // 在线查询也带上战绩列表，否则单独点"在线查询"后跳历史页列表为空
-      return {
-        baseInfo,
-        list: full.matchHistory,
-        currentGame: {},
-        statistics: full.statistics,
-        assets: full.assets,
-      };
-    } catch (error) {
-      console.log("错误2", error);
-      throw error;
-    }
-  });
-  let resp = null;
+  // 地址4/5/6/7 链路：无实时对局接口，currentGame 为空；在线查询也带上战绩列表
+  const allrequest = allrequestParams.map(v => fetchBatchPlayerFull(v));
+  const successRows = [];
+  const failRows = [];
+  let settled = 0;
+  updateQueryProgress(0, allrequestParams.length);
   try {
-    resp = await Promise.allSettled(allrequest);
-    console.log("查在线相应", resp);
-
-    let allData = resp.map((v, idx) => {
-      if (v.status === "fulfilled") {
-        return {
-          currentGame: v.value.currentGame,
-          ...allrequestParams[idx],
+    // 谁先返回就先渲染谁，不再等所有召唤师都查完
+    await forEachSettledAsCompleted(allrequest, (result, idx) => {
+      const params = allrequestParams[idx];
+      settled += 1;
+      if (result.status === "fulfilled") {
+        const raw = buildBatchRawResult(result.value);
+        successRows.push({
+          currentGame: raw.currentGame,
+          ...params,
           ...handlerso1Data({
-            ...v.value,
+            ...raw,
             allrequestParams: allrequestParams,
-            ...allrequestParams[idx],
+            ...params,
             dataRange: dataRange.value,
             competitionType: userInfo.value.competitionType,
           }),
           // 搜联盟链路记录 serverId，历史页刷新/滚动加载需要
-          serverId: v.value?.baseInfo?.serverId,
-          status: v.status,
-        };
+          serverId: raw?.baseInfo?.serverId,
+          status: result.status,
+        });
+        // 与接口1/2/5 的在线查询一致：结果写入在线时间 tab（tableDataOnline/lolOnline），
+        // 不再混入总胜场 tab（tableData1/lol），两个 tab 数据分开存储
+        handlerMerge(successRows).forEach(y =>
+          upsertBatchRow(tableDataOnline.value, y)
+        );
       } else {
-        return { ...v, ...allrequestParams[idx] };
+        console.log("错误2", result.reason);
+        failRows.push({
+          ...params,
+          status: result.status,
+          reason: result.reason,
+        });
       }
+      failOnlineData.value = [...failRows];
+      updateQueryProgress(settled, allrequestParams.length);
     });
-    let newData = allData.filter(v => v.status === "fulfilled");
-    failOnlineData.value = allData.filter(v => v.status === "rejected");
     console.log("失败数据", failOnlineData.value);
-
-    newData = handlerMerge(newData);
-    // 与接口1/2/5 的在线查询一致：结果写入在线时间 tab（tableDataOnline/lolOnline），
-    // 不再混入总胜场 tab（tableData1/lol），两个 tab 数据分开存储
-    const myTableData = tableDataOnline.value;
-    newData.forEach(y => {
-      const findIdx = myTableData.findIndex(v => isSamePlayer(y, v));
-      if (findIdx !== -1) {
-        myTableData[findIdx] = y;
-        // 清理历史遗留的重复记录（旧链路按不同键写入导致的同名多条）
-        for (let i = myTableData.length - 1; i > findIdx; i--) {
-          if (isSamePlayer(y, myTableData[i])) {
-            myTableData.splice(i, 1);
-          }
-        }
-      } else {
-        myTableData.push(y);
-      }
-    });
-    // console.log("中级接口过", newData, tableData1.value);
-    const hasSuccess = allData.some(v => v.status === "fulfilled");
-    if (hasSuccess) {
+    if (successRows.length) {
       // 在线查询成功后同步静默缓存，避免刷新页面后丢失最新在线状态
       try {
         saveData();
@@ -544,20 +586,18 @@ async function getNewOnline(requestScope = "all") {
         title: `查询成功${formatQueryElapsed(Date.now() - queryStartTime)}`,
         icon: "error",
       });
-    } else {
-      const rejected = allData.filter(v => v.status === "rejected");
+    } else if (failRows.length) {
       showBatchQueryError(
-        rejected.find(
-          v =>
-            v.reason?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED"
-        )?.reason ?? rejected[0]?.reason
+        failRows.find(
+          v => v.reason?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED"
+        )?.reason ?? failRows[0]?.reason
       );
     }
   } catch (error) {
     console.log("有错误", error);
   } finally {
-    // console.log("最终结果新", resp);
     loading.value = false;
+    queryProgressText.value = "";
   }
 }
 
@@ -575,97 +615,55 @@ async function getNewHistorys(requestScope = "all") {
     allrequestParams = failHistoryData.value;
   }
   console.log("allrequestParams", allrequestParams);
-  const allrequest = allrequestParams.map(async v => {
-    try {
-      // 地址4/5/6/7 链路：解析召唤师后分页拉战绩
-      const baseName = getBatchBaseUrlName();
-      const full =
-        baseName === "地址5"
-          ? await czjFetchPlayerFull({
-              gameName: v.label,
-              tagLine: v.tagLine,
-              count: userInfo.value.num,
-              // 模式筛选：后端按 queueId 过滤（全部比赛为 0）
-              queueId: userInfo.value.queueId || 0,
-            })
-          : baseName === "地址6"
-          ? await wuwanFetchPlayerFull({
-              gameName: v.label,
-              tagLine: v.tagLine,
-              areaId: v.areaId,
-              count: userInfo.value.num,
-              queueId: userInfo.value.queueId || 0,
-            })
-          : baseName === "地址7"
-          ? await haitunFetchPlayerFull({
-              gameName: v.label,
-              tagLine: v.tagLine,
-              areaId: v.areaId,
-              count: userInfo.value.num,
-              queueId: userInfo.value.queueId || 0,
-            })
-          : await lesoFetchPlayerFull({
-              gameName: v.label,
-              tagLine: v.tagLine,
-              count: userInfo.value.num,
-              // 模式筛选：搜联盟按 tag（同 queueId）过滤（全部比赛为 0）
-              queueId: userInfo.value.queueId || 0,
-            });
-      const baseInfo = full.base;
-      baseInfo.puuid = full.puuid;
-      baseInfo.serverId = full.serverId;
-      return {
-        baseInfo,
-        list: full.matchHistory,
-        currentGame: {},
-        statistics: full.statistics,
-        assets: full.assets,
-      };
-    } catch (error) {
-      console.log("错误2", error);
-      throw error;
-    }
-  });
-  let resp = null;
+  // 地址4/5/6/7 链路：解析召唤师后分页拉战绩
+  const allrequest = allrequestParams.map(v =>
+    fetchBatchPlayerFull(v, {
+      count: userInfo.value.num,
+      // 模式筛选：后端按 queueId 过滤（全部比赛为 0）
+      queueId: userInfo.value.queueId || 0,
+    })
+  );
+  const successRows = [];
+  const failRows = [];
+  let settled = 0;
+  updateQueryProgress(0, allrequestParams.length);
   try {
-    resp = await Promise.allSettled(allrequest);
-    console.log("相应战绩列表", resp);
-
-    let allData = resp.map((v, idx) => {
-      if (v.status === "fulfilled") {
-        return {
-          currentGame: v.value.currentGame,
-          ...allrequestParams[idx],
+    // 谁先返回就先渲染谁，不再等所有召唤师都查完
+    await forEachSettledAsCompleted(allrequest, (result, idx) => {
+      const params = allrequestParams[idx];
+      settled += 1;
+      if (result.status === "fulfilled") {
+        const raw = buildBatchRawResult(result.value);
+        successRows.push({
+          currentGame: raw.currentGame,
+          ...params,
           ...handlerso1Data({
-            ...v.value,
+            ...raw,
             allrequestParams: allrequestParams,
-            ...allrequestParams[idx],
+            ...params,
             dataRange: dataRange.value,
             competitionType: userInfo.value.competitionType,
           }),
           // 搜联盟链路记录 serverId，历史页刷新/滚动加载需要
-          serverId: v.value?.baseInfo?.serverId,
-          status: v.status,
-        };
+          serverId: raw?.baseInfo?.serverId,
+          status: result.status,
+        });
+        handlerMerge(successRows).forEach(y =>
+          upsertBatchRow(tableData1.value, y)
+        );
       } else {
-        return { ...v, ...allrequestParams[idx] };
+        console.log("错误2", result.reason);
+        failRows.push({
+          ...params,
+          status: result.status,
+          reason: result.reason,
+        });
       }
+      failHistoryData.value = [...failRows];
+      updateQueryProgress(settled, allrequestParams.length);
     });
-    let newData = allData.filter(v => v.status === "fulfilled");
-    failHistoryData.value = allData.filter(v => v.status === "rejected");
     console.log("失败数据2", failHistoryData.value);
-    newData = handlerMerge(newData);
-    newData.forEach(y => {
-      const findIdx = tableData1.value.findIndex(v => isSamePlayer(y, v));
-      if (findIdx !== -1) {
-        tableData1.value[findIdx] = y;
-      } else {
-        tableData1.value.push(y);
-      }
-    });
-    console.log("中级接口过", newData);
-    const hasSuccess = allData.some(v => v.status === "fulfilled");
-    if (hasSuccess) {
+    if (successRows.length) {
       // 查询有成功返回数据时，自动静默缓存一次
       try {
         saveData();
@@ -676,20 +674,18 @@ async function getNewHistorys(requestScope = "all") {
         title: `查询成功${formatQueryElapsed(Date.now() - queryStartTime)}`,
         icon: "error",
       });
-    } else {
-      const rejected = allData.filter(v => v.status === "rejected");
+    } else if (failRows.length) {
       showBatchQueryError(
-        rejected.find(
-          v =>
-            v.reason?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED"
-        )?.reason ?? rejected[0]?.reason
+        failRows.find(
+          v => v.reason?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED"
+        )?.reason ?? failRows[0]?.reason
       );
     }
   } catch (error) {
     console.log("有错误", error);
   } finally {
-    // console.log("最终结果新", resp);
     loading.value = false;
+    queryProgressText.value = "";
   }
 }
 
@@ -1005,7 +1001,7 @@ async function getHistorys(searchType = "history", searchRange = "all") {
   } else if (searchType === "online") {
     allrequestParams = failOnlineData.value;
   }
-  const allrequest = allrequestParams.map((v, idx) =>
+  const allrequest = allrequestParams.map(v =>
     searchPlayerAll({
       nickname: `${v.label}*~*~*${v.tagLine}`,
       allCount,
@@ -1016,20 +1012,26 @@ async function getHistorys(searchType = "history", searchRange = "all") {
       openId: "",
       ...sign,
     })
-      .then(res => ({ ...res.data, idx }))
-      .catch(requestError => ({ requestError, idx }))
+      .then(res => ({ ...res.data }))
+      .catch(requestError => ({ requestError }))
   );
   let resp = [];
   const failResp = [];
+  updateQueryProgress(0, allrequestParams.length);
   try {
-    for await (const result of allrequest) {
+    // 按完成顺序处理：谁先返回先渲染，避免排在前面的慢请求阻塞后面的数据
+    await forEachSettledAsCompleted(allrequest, (settledResult, idx) => {
+      const result = settledResult.value || {};
       // console.log("打印接口result", result);
-      const requestParam = allrequestParams[result.idx];
-      if (result.requestError) {
+      const requestParam = allrequestParams[idx];
+      if (settledResult.status === "rejected" || result.requestError) {
         failResp.push(requestParam);
-        console.log("单项请求失败", result.requestError);
+        console.log(
+          "单项请求失败",
+          settledResult.reason || result.requestError
+        );
       } else if (result.battleInfo) {
-        resp.push(result);
+        resp.push({ ...result, idx });
         let newData = resp.map(x => {
           return {
             ...dataProcessing(x, dataRangeFilter),
@@ -1066,9 +1068,8 @@ async function getHistorys(searchType = "history", searchRange = "all") {
         failOnlineData.value = [...failResp];
         console.log("失败2", failOnlineData.value);
       }
-      // results.push(result);
-      // renderResults(results); // 每次有新结果就更新UI
-    }
+      updateQueryProgress(resp.length + failResp.length, allrequestParams.length);
+    });
     const failNumber = failResp.length;
     const successNumber = allrequestParams?.length - failNumber;
     // 查询有成功返回数据时，自动静默缓存一次
@@ -1099,6 +1100,7 @@ async function getHistorys(searchType = "history", searchRange = "all") {
     });
   } finally {
     loading.value = false;
+    queryProgressText.value = "";
     console.log("最终结果", resp);
   }
 }
