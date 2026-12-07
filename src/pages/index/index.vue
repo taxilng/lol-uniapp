@@ -195,6 +195,9 @@
       keyName="label"
       @confirm="typeConfirm"
     ></uv-picker>
+    <!-- 批量查询结果提示：uv-toast 的 message 是真实 text 节点，支持换行/自动折行，
+         安卓 APP 上 uni.showToast 文本放不下会截断，统一走这里 -->
+    <uv-toast ref="batchToastRef"></uv-toast>
   </view>
   <userQuery v-if="activeTab === 0" @updataTableData="updataTableData" />
   <yundingQuery v-if="activeTab === 1" @updataTableData="updataTableData" />
@@ -271,6 +274,8 @@ function changtab(item) {
 }
 
 const calendarsRef = ref();
+// 批量查询结果提示（支持多行，替代 uni.showToast）
+const batchToastRef = ref();
 function showDatePicker() {
   calendarsRef.value.open();
 }
@@ -582,9 +587,10 @@ async function getNewOnline(requestScope = "all") {
       } catch (saveError) {
         console.log("自动缓存失败", saveError);
       }
-      uni.showToast({
-        title: `查询成功${formatQueryElapsed(Date.now() - queryStartTime)}`,
-        icon: "error",
+      batchToastRef.value?.show({
+        message: `查询成功，耗时 ${formatQueryElapsed(Date.now() - queryStartTime)}`,
+        type: "success",
+        duration: 2500,
       });
     } else if (failRows.length) {
       showBatchQueryError(
@@ -594,7 +600,7 @@ async function getNewOnline(requestScope = "all") {
       );
     }
   } catch (error) {
-    console.log("有错误", error);
+    console.log("错误2", error);
   } finally {
     loading.value = false;
     queryProgressText.value = "";
@@ -670,9 +676,10 @@ async function getNewHistorys(requestScope = "all") {
       } catch (saveError) {
         console.log("自动缓存失败", saveError);
       }
-      uni.showToast({
-        title: `查询成功${formatQueryElapsed(Date.now() - queryStartTime)}`,
-        icon: "error",
+      batchToastRef.value?.show({
+        message: `查询成功，耗时 ${formatQueryElapsed(Date.now() - queryStartTime)}`,
+        type: "success",
+        duration: 2500,
       });
     } else if (failRows.length) {
       showBatchQueryError(
@@ -1080,9 +1087,10 @@ async function getHistorys(searchType = "history", searchRange = "all") {
         console.log("自动缓存失败", saveError);
       }
     }
-    uni.showToast({
-      title: `成功${successNumber}，失败${failNumber}，耗时${formatQueryElapsed(Date.now() - queryStartTime)}`,
-      icon: "error",
+    batchToastRef.value?.show({
+      message: `成功 ${successNumber} 条\n失败 ${failNumber} 条\n耗时 ${formatQueryElapsed(Date.now() - queryStartTime)}`,
+      type: failNumber > 0 ? "warning" : "success",
+      duration: failNumber > 0 ? 4000 : 2500,
     });
   } catch (error) {
     if (searchType === "history") {
