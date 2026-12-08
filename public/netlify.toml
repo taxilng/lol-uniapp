@@ -12,6 +12,14 @@
   function = "api-proxy"
   path = "/czj/*"
 
+[[edge_functions]]
+  function = "haitun-history"
+  path = "/haitun-history"
+
+[[edge_functions]]
+  function = "haitun-history"
+  path = "/haitun-detail"
+
 # 纯透传代理（上游不校验 Origin/Referer，redirect 代理即可）
 [[redirects]]
   from = "/leso/*"

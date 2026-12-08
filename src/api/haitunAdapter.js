@@ -2,16 +2,19 @@ import CryptoJS from "crypto-js";
 import { areaMap } from "@/utils/area";
 
 /**
- * 「我的战绩小助手」微信小程序（wx9906e2cbc3825763）接口适配器 —— 地址7
+ * 「我的战绩小助手」微信小程序（wx9906e2cbc3825763）接口适配器
  *
- * 接口域名：https://lol.haitun.run（CORS 全开，H5 / APP / 小程序均可直连）
+ * 地址7：公开接口域名 https://lol.haitun.run（CORS 全开）
  *   POST /rest/loginByName  手机号 + 密码登录，换取 token（本接口本身不需要 token）
  *   POST /rest/search       解析召唤师 → puuid / lolId / areaId / 等级 / 段位
- *   POST /rest/gameLists    战绩列表（扁平的个人视角数据，每页 20 场）
+ *   POST /rest/gameLists    最近战绩窗口（不是完整历史；page=3 通常只剩 1 场）
  *   POST /rest/gameInfo     单场对局详情（wins / loses 两套完整 10 人 participants）
  *
- * 列表：gameLists 概要 + 逐场 gameInfo 详情（并发 5）组装成完整 Match-V5；
- * 概要里的海克斯强化（playerAugment1-4，gameInfo 不返回）会合并进自己的 participant。
+ * 地址8：完整历史来自「我的战绩小助手」云函数 /api/history，必须使用 startIdx 游标。
+ *   本文件请求服务端 /haitun-history、/haitun-detail，MINI_APP_SECRET 不进入前端。
+ *   列表每页固定 10 场，nextStartIdx = startIdx + 实际返回条数。
+ * 云函数 /api/detail 提供真实 gameDuration、双方 10 人和全部强化；
+ * 地址7 的公开 gameLists 仍按 page/size 分页，地址8 使用独立游标链路。
  *
  * 公共参数：appkey=888666、VersionCode=269、ver=7.2、plat/channel=ios、wgt=0、timestamp(秒)
  * 签名：按 key 排序拼 secret + key + value... + secret，MD5(UTF-8) 大写
@@ -27,6 +30,16 @@ import { areaMap } from "@/utils/area";
  */
 
 const HAITUN_BASE = "https://lol.haitun.run";
+const DEFAULT_HAITUN_BACKEND_BASE =
+  "https://37lgeq9cbqw7zfjc0n4.traesite.cn";
+const CONFIGURED_HAITUN_BACKEND_BASE =
+  import.meta.env && import.meta.env.VITE_HAITUN_API_BASE;
+const HAITUN_BACKEND_BASE = String(
+  CONFIGURED_HAITUN_BACKEND_BASE !== undefined &&
+    CONFIGURED_HAITUN_BACKEND_BASE !== null
+    ? CONFIGURED_HAITUN_BACKEND_BASE
+    : DEFAULT_HAITUN_BACKEND_BASE
+).replace(/\/+$/, "");
 const SECRET = "4e88520557f25a576452459f0738fe89";
 const APPKEY = "888666";
 const UA =
@@ -141,6 +154,37 @@ function rawPost(path, extra = {}, token = "") {
   });
 }
 
+function haitunBackendPost(path, data = {}) {
+  return new Promise((resolve, reject) => {
+    uni.request({
+      url: `${HAITUN_BACKEND_BASE}${path}`,
+      method: "POST",
+      data,
+      header: {
+        "Content-Type": "application/json",
+      },
+      timeout: 30000,
+      success: res => {
+        const payload = res?.data ?? {};
+        if (
+          Number(res?.statusCode) >= 400 ||
+          Number(payload?.code) !== 0
+        ) {
+          const error = new Error(
+            payload?.message || `完整战绩服务请求失败 (${res?.statusCode || 0})`
+          );
+          error.code = payload?.code || res?.statusCode;
+          error.data = payload;
+          reject(error);
+          return;
+        }
+        resolve(payload);
+      },
+      fail: error => reject(error),
+    });
+  });
+}
+
 let loginPromise = null;
 
 // 自动登录：并发请求共享同一次登录，避免重复登录把 token 顶掉
@@ -214,8 +258,7 @@ function resolveAreaId(areaId, fallback = "1") {
 
 // 海豚接口会返回它自己私有的大区数字 id（合并大区，如联盟一区=80），areaMap 里没有，
 // 直接透传会导致 serverIdOf 返回 "80"、handlerso1Data 的 platform2areaId["80"]=undefined，
-// 记录的 areaId 丢失 → 列表「所属大区」空白。这里优先归一到 areaMap 能识别的 id：
-// 接口返回的 id 在 areaMap 里就直接用，否则回退到调用方选择的大区（search 本身就靠它查到的人）
+// 记录的 areaId 丢失 → 列表「所属大区」空白。这里只用于页面展示，接口请求必须保留原始 id。
 function normalizeAreaId(rawAreaId, fallbackAreaId) {
   const raw = String(rawAreaId ?? "");
   if (raw && areaMap?.[raw]) return raw;
@@ -240,7 +283,7 @@ function setSummonerCache(key, value) {
 }
 
 /**
- * 解析召唤师 → { puuid, lolId, areaId, serverId, gameName, tagLine, base, ranks }
+ * 解析召唤师 → { puuid, lolId, areaId, haitunAreaId, serverId, gameName, tagLine }
  * 结果按 `gameName#tagLine` 缓存（只缓存稳定的 puuid/lolId/areaId）
  */
 export async function haitunResolveSummoner({ gameName, tagLine, areaId }) {
@@ -270,10 +313,14 @@ export async function haitunResolveSummoner({ gameName, tagLine, areaId }) {
       });
     }
   }
-  const finalAreaId = normalizeAreaId(data.areaId, paramAreaId);
+  // data.areaId 是接口真实查询大区（例如 80），areaId 是页面展示大区（例如 3）。
+  // 两者不能混用：分页和详情请求必须使用 haitunAreaId。
+  const haitunAreaId = resolveAreaId(data.areaId, paramAreaId);
+  const finalAreaId = normalizeAreaId(haitunAreaId, paramAreaId);
   return {
     ...data,
     areaId: finalAreaId,
+    haitunAreaId,
     serverId: serverIdOf(finalAreaId),
     gameName: data.gameName || gameName,
     tagLine: data.tagLine || tagLine,
@@ -357,11 +404,11 @@ function backfillDamageShares(participants, teams) {
 // 结合 gameLists 的概要 + gameInfo 的详情，组装成一条 Match-V5 对局
 // 概要里的海克斯强化（playerAugment1-4，gameInfo 不返回）合并进自己的 participant，
 // 保证列表页的海克斯展示不丢
-async function buildMatch(summary, ctx) {
+async function buildPublicMatch(summary, ctx) {
   const detailRes = await haitunPost("/rest/gameInfo", {
     gameId: String(summary.gameId),
     region: "cn",
-    areaId: String(ctx.areaId),
+    areaId: String(ctx.requestAreaId || ctx.areaId),
     name: ctx.lolId || ctx.gameName,
     gameCreation: String(summary.gameCreation || ""),
   });
@@ -389,6 +436,7 @@ async function buildMatch(summary, ctx) {
           playerAugment2: summary.playerAugment2,
           playerAugment3: summary.playerAugment3,
           playerAugment4: summary.playerAugment4,
+          areaId: ctx.requestAreaId,
           teamId: 100,
         },
         !!summary.win
@@ -419,9 +467,10 @@ async function buildMatch(summary, ctx) {
     gameCreation: summary.gameCreation,
     gameStartTimestamp: summary.gameCreation,
     gameDuration: summary.gameDuration,
-    queueId: summary.queueId,
+    queueId: Number(summary.queueId) || officialQueueId(summary.gameModeId),
     platformId: ctx.serverId,
     areaId: ctx.areaId,
+    haitunAreaId: ctx.requestAreaId,
     win: !!summary.win,
     championId: summary.championId,
     teams,
@@ -443,9 +492,241 @@ async function mapWithConcurrency(items, limit, mapper) {
   return results;
 }
 
+function splitRiotId(value) {
+  const text = String(value || "");
+  const index = text.lastIndexOf("#");
+  if (index <= 0) return { gameName: text, tagLine: "" };
+  return {
+    gameName: text.slice(0, index),
+    tagLine: text.slice(index + 1),
+  };
+}
+
+function officialQueueId(gameModeId) {
+  const mode = Number(gameModeId);
+  // 云函数使用 LOL 客户端 gameModeId；页面沿用 Match-V5 queueId。
+  if (mode === 40) return 2400;
+  if (mode === 36) return 1700;
+  return mode || 0;
+}
+
+function normalizeOfficialParticipant(source, options = {}) {
+  const riotId = splitRiotId(source?.summonerName);
+  const items = Array.isArray(source?.items) ? source.items : [];
+  const augments = Array.isArray(source?.augments) ? source.augments : [];
+  const damage = Number(source?.damage) || 0;
+  const damageTaken = Number(source?.damageTaken) || 0;
+  const damagePercent = Number.parseFloat(source?.damagePercent) || 0;
+  const damageTakenPercent =
+    Number.parseFloat(source?.damageTakenPercent) || 0;
+  return {
+    puuid: options.puuid || source?.puuid || "",
+    championId: Number(source?.champion?.id ?? source?.championId) || 0,
+    spell1Id: Number(source?.spells?.[0] ?? source?.spell1Id) || 0,
+    spell2Id: Number(source?.spells?.[1] ?? source?.spell2Id) || 0,
+    item0: Number(items[0]) || 0,
+    item1: Number(items[1]) || 0,
+    item2: Number(items[2]) || 0,
+    item3: Number(items[3]) || 0,
+    item4: Number(items[4]) || 0,
+    item5: Number(items[5]) || 0,
+    item6: Number(items[6]) || 0,
+    riotIdGameName: riotId.gameName,
+    riotIdTagline: riotId.tagLine,
+    summonerName: source?.summonerName || "",
+    teamId: Number(source?.teamId) || 0,
+    win: !!options.win,
+    kills: Number(source?.kills) || 0,
+    deaths: Number(source?.deaths) || 0,
+    assists: Number(source?.assists) || 0,
+    champLevel: Number(source?.champLevel) || 0,
+    totalDamageDealtToChampions: damage,
+    physicalDamageDealtToChampions: damage,
+    magicDamageDealtToChampions: 0,
+    trueDamageDealtToChampions: 0,
+    totalDamageTaken: damageTaken,
+    physicalDamageTaken: damageTaken,
+    magicDamageTaken: 0,
+    trueDamageTaken: 0,
+    goldEarned: Number(source?.gold) || 0,
+    totalGoldEarned: Number(source?.gold) || 0,
+    totalMinionsKilled: Number(source?.cs) || 0,
+    neutralMinionsKilled: Number(source?.neutralMinionsKilled) || 0,
+    visionScore: Number(source?.visionScore) || 0,
+    wardPlaced: Number(source?.wardPlaced) || 0,
+    wardKilled: Number(source?.wardKilled) || 0,
+    turretsKilled: Number(source?.turretsKilled) || 0,
+    largestMultiKill: Number(source?.largestMultiKill) || 0,
+    largestKillingSpree: Number(source?.largestKillingSpree) || 0,
+    pentaKills: Number(source?.largestMultiKill) >= 5 ? 1 : 0,
+    timeCCingOthers: Number(source?.timeCCingOthers) || 0,
+    profileIcon: Number(source?.profileIconId) || 0,
+    areaId: options.requestAreaId,
+    haitunAreaId: options.requestAreaId,
+    augments,
+    playerAugment1: Number(augments[0]?.id) || undefined,
+    playerAugment2: Number(augments[1]?.id) || undefined,
+    playerAugment3: Number(augments[2]?.id) || undefined,
+    playerAugment4: Number(augments[3]?.id) || undefined,
+    playerAugment5: Number(augments[4]?.id) || undefined,
+    playerAugment6: Number(augments[5]?.id) || undefined,
+    challenges: {
+      teamDamagePercentage: damagePercent / 100,
+      damageTakenOnTeamPercentage: damageTakenPercent / 100,
+    },
+  };
+}
+
+function buildOfficialMatch(summary, detail, ctx) {
+  const selfTeamId = Number(detail?.teamId) || 0;
+  const selfWin = !!summary?.win;
+  const self = normalizeOfficialParticipant(
+    {
+      ...detail,
+      puuid: ctx.puuid,
+      teamId: selfTeamId,
+      summonerName:
+        detail?.summonerName || `${ctx.gameName || ""}#${ctx.tagLine || ""}`,
+    },
+    {
+      puuid: ctx.puuid,
+      win: selfWin,
+      requestAreaId: ctx.requestAreaId,
+    }
+  );
+  const others = (detail?.otherParticipants || []).map((participant, index) => {
+    const teamId = Number(participant?.teamId) || 0;
+    return normalizeOfficialParticipant(
+      {
+        ...participant,
+        puuid: `official:${summary.gameId}:${teamId}:${index}`,
+      },
+      {
+        puuid: `official:${summary.gameId}:${teamId}:${index}`,
+        win: teamId === selfTeamId ? selfWin : !selfWin,
+        requestAreaId: ctx.requestAreaId,
+      }
+    );
+  });
+  const participants = [self, ...others].sort(
+    (left, right) => left.teamId - right.teamId
+  );
+  const teamIds = [...new Set(participants.map(p => p.teamId))];
+  const teams = teamIds.map(teamId => ({
+    teamId,
+    ...buildTeamInfo(participants, teamId),
+  }));
+  backfillDamageShares(participants, teams);
+
+  return {
+    gameId: summary.gameId,
+    gameCreation: summary.gameCreation,
+    gameStartTimestamp: summary.gameCreation,
+    gameDuration:
+      Number(detail?.gameDuration) || Number(summary?.gameDuration) || 0,
+    queueId: officialQueueId(summary?.gameModeId ?? detail?.gameModeId),
+    gameMode: summary?.gameMode,
+    platformId: ctx.serverId,
+    areaId: ctx.areaId,
+    haitunAreaId: ctx.requestAreaId,
+    win: selfWin,
+    championId: Number(summary?.champion?.id ?? detail?.champion?.id) || 0,
+    teams,
+    participants,
+  };
+}
+
+async function haitunOfficialHistoryPage({ gameName, tagLine, startIdx = 0 }) {
+  const response = await haitunBackendPost("/haitun-history", {
+    gameName,
+    tagLine,
+    startIdx: Math.max(0, Number(startIdx) || 0),
+  });
+  return {
+    list: Array.isArray(response?.data) ? response.data : [],
+    nextStartIdx:
+      Number(response?.nextStartIdx) ||
+      Math.max(0, Number(startIdx) || 0) +
+        (Array.isArray(response?.data) ? response.data.length : 0),
+    hasMore: response?.hasMore === true,
+  };
+}
+
+async function haitunOfficialDetail({
+  gameName,
+  tagLine,
+  summary,
+}) {
+  const response = await haitunBackendPost("/haitun-detail", {
+    gameName,
+    tagLine,
+    gameId: summary.gameId,
+    championBattleUrl: summary.championBattleUrl,
+    briefData: summary,
+  });
+  return response?.data;
+}
+
 /**
- * 战绩分页：每页 size 场（最多 20），返回 Match-V5 对局数组
- * 滚动加载时由页面调用，ctx 从首次解析结果里取
+ * 地址8完整历史分页：每页固定 10 条，使用 startIdx 游标。
+ */
+export async function haitunHistoryMatchPageWithMeta({
+  puuid,
+  serverId,
+  startIdx = 0,
+  lolId,
+  areaId,
+  haitunAreaId,
+  displayAreaId,
+  gameName,
+  tagLine,
+  queueId = 0,
+}) {
+  const paramAreaId = resolveAreaId(haitunAreaId ?? areaId);
+  const viewAreaId = normalizeAreaId(displayAreaId ?? areaId, paramAreaId);
+  const page = await haitunOfficialHistoryPage({
+    gameName,
+    tagLine,
+    startIdx,
+  });
+  const ctx = {
+    puuid,
+    serverId: serverId || serverIdOf(viewAreaId),
+    areaId: viewAreaId,
+    requestAreaId: paramAreaId,
+    lolId,
+    gameName,
+    tagLine,
+  };
+  const matches = await mapWithConcurrency(page.list, 5, async summary => {
+    try {
+      const detail = await haitunOfficialDetail({
+        gameName,
+        tagLine,
+        summary,
+      });
+      return buildOfficialMatch(summary, detail, ctx);
+    } catch (error) {
+      // 云函数详情偶发失败时再试公开详情，避免整条历史消失。
+      return buildPublicMatch(summary, ctx).catch(() => null);
+    }
+  });
+  const usableMatches = matches.filter(Boolean);
+  return {
+    matches:
+      Number(queueId) > 0
+        ? usableMatches.filter(match => Number(match.queueId) === Number(queueId))
+        : usableMatches,
+    hasMore: page.hasMore,
+    rawCount: page.list.length,
+    nextStartIdx: page.nextStartIdx,
+    source: "official",
+  };
+}
+
+/**
+ * 地址7公开战绩分页：严格保留 /rest/gameLists 的 page/size 语义。
+ * 上游这个窗口本身不提供完整历史，page=3 只剩 1 条时不能推断为完整历史。
  */
 export async function haitunMatchPage({
   puuid,
@@ -454,11 +735,14 @@ export async function haitunMatchPage({
   size = 20,
   lolId,
   areaId,
+  haitunAreaId,
+  displayAreaId,
   gameName,
   tagLine,
   queueId = 0,
 }) {
-  const paramAreaId = resolveAreaId(areaId);
+  const paramAreaId = resolveAreaId(haitunAreaId ?? areaId);
+  const viewAreaId = normalizeAreaId(displayAreaId ?? areaId, paramAreaId);
   const res = await haitunPost("/rest/gameLists", {
     name: lolId || gameName || "",
     puuid: puuid || "",
@@ -472,16 +756,31 @@ export async function haitunMatchPage({
   if (!Array.isArray(list)) return [];
   const ctx = {
     puuid,
-    serverId: serverId || serverIdOf(paramAreaId),
-    areaId: paramAreaId,
+    serverId: serverId || serverIdOf(viewAreaId),
+    areaId: viewAreaId,
+    requestAreaId: paramAreaId,
     lolId,
     gameName,
     tagLine,
   };
   const matches = await mapWithConcurrency(list.slice(0, size), 5, summary =>
-    buildMatch(summary, ctx).catch(() => null)
+    buildPublicMatch(summary, ctx).catch(() => null)
   );
   return matches.filter(Boolean);
+}
+
+/**
+ * 地址7公开接口的兼容入口。
+ */
+export async function haitunMatchPageWithMeta(options) {
+  const matches = await haitunMatchPage(options);
+  return {
+    matches,
+    hasMore: false,
+    rawCount: matches.length,
+    nextStartIdx: 0,
+    source: "public",
+  };
 }
 
 // 计算多场汇总（伤害/承伤占比），对齐 handlerso1Data 的 statistics.summary
@@ -507,9 +806,24 @@ function buildStatistics(matchHistory, puuid) {
   };
 }
 
+function buildPlayerBase(summoner, matchHistory, finalAreaId, serverId) {
+  const { puuid, gameName: finalName, tagLine: finalTag } = summoner;
+  return {
+    puuid,
+    profileIconId: summoner.profileIconId,
+    level: summoner.summonerLevel ?? summoner.level,
+    gameName: finalName,
+    tagLine: finalTag,
+    regionName: areaMap?.[String(finalAreaId)]?.name || serverId,
+    // 战绩公开状态：页面读取 baseInfo.privacy === "PUBLIC"
+    privacy: summoner.isHide ? "PRIVATE" : "PUBLIC",
+    // 在线时间：页面读取 baseInfo.lastGameDate
+    lastGameDate: summoner.updateTime || matchHistory[0]?.gameStartTimestamp || null,
+  };
+}
+
 /**
- * 获取玩家完整数据，结构与其它 adapter 对齐
- * 返回 { puuid, serverId, base, matchHistory, statistics, ranks }
+ * 地址7：公开 /rest/gameLists 的 page/size 分页。
  */
 export async function haitunFetchPlayerFull({
   gameName,
@@ -523,13 +837,15 @@ export async function haitunFetchPlayerFull({
     puuid,
     lolId,
     areaId: finalAreaId,
+    haitunAreaId,
     serverId,
     gameName: finalName,
     tagLine: finalTag,
   } = summoner;
   if (!puuid) throw new Error("未找到该召唤师");
 
-  const totalPages = Math.max(1, Math.ceil(Number(count || 20) / 20));
+  const targetCount = Math.max(1, Number(count) || 20);
+  const totalPages = Math.max(1, Math.ceil(targetCount / 20));
   const pageResults = [];
   for (let page = 1; page <= totalPages; page += 1) {
     try {
@@ -541,6 +857,8 @@ export async function haitunFetchPlayerFull({
           size: 20,
           lolId,
           areaId: finalAreaId,
+          haitunAreaId,
+          displayAreaId: finalAreaId,
           gameName: finalName,
           tagLine: finalTag,
           queueId,
@@ -567,28 +885,104 @@ export async function haitunFetchPlayerFull({
     (a, b) => (b.gameStartTimestamp || 0) - (a.gameStartTimestamp || 0)
   );
 
-  const base = {
-    puuid,
-    profileIconId: summoner.profileIconId,
-    level: summoner.summonerLevel ?? summoner.level,
-    gameName: finalName,
-    tagLine: finalTag,
-    regionName: areaMap?.[String(finalAreaId)]?.name || serverId,
-    // 战绩公开状态：页面读取 baseInfo.privacy === "PUBLIC"
-    privacy: summoner.isHide ? "PRIVATE" : "PUBLIC",
-    // 在线时间：页面读取 baseInfo.lastGameDate
-    lastGameDate: summoner.updateTime || matchHistory[0]?.gameStartTimestamp || null,
-  };
-
   // 段位（search 直接返回两套段位）
   const ranks = [summoner.RANKED_SOLO_5x5, summoner.RANKED_FLEX_SR].filter(Boolean);
 
   return {
     puuid,
     lolId,
+    areaId: finalAreaId,
+    haitunAreaId,
     serverId,
-    base,
+    base: buildPlayerBase(summoner, matchHistory, finalAreaId, serverId),
     matchHistory,
+    hasMore: false,
+    nextStartIdx: matchHistory.length,
+    historySource: "public",
+    recentOnly: true,
+    statistics: buildStatistics(matchHistory, puuid),
+    ranks,
+  };
+}
+
+/**
+ * 地址8：微信云函数完整历史，使用 startIdx 游标而不是页码。
+ */
+export async function haitunHistoryFetchPlayerFull({
+  gameName,
+  tagLine,
+  areaId,
+  count = 20,
+  queueId = 0,
+}) {
+  const summoner = await haitunResolveSummoner({ gameName, tagLine, areaId });
+  const {
+    puuid,
+    lolId,
+    areaId: finalAreaId,
+    haitunAreaId,
+    serverId,
+    gameName: finalName,
+    tagLine: finalTag,
+  } = summoner;
+  if (!puuid) throw new Error("未找到该召唤师");
+
+  const targetCount = Math.max(1, Number(count) || 20);
+  const pageResults = [];
+  let hasMore = true;
+  let startIdx = 0;
+  let loadedRawCount = 0;
+  let loopCount = 0;
+
+  while (hasMore && loadedRawCount < targetCount && loopCount < 100) {
+    loopCount += 1;
+    const pageResult = await haitunHistoryMatchPageWithMeta({
+      puuid,
+      serverId,
+      startIdx,
+      lolId,
+      areaId: finalAreaId,
+      haitunAreaId,
+      displayAreaId: finalAreaId,
+      gameName: finalName,
+      tagLine: finalTag,
+      queueId,
+    });
+    pageResults.push(pageResult.matches);
+    hasMore = pageResult.hasMore;
+    loadedRawCount += Number(pageResult.rawCount) || 0;
+    startIdx = Number(pageResult.nextStartIdx) || startIdx;
+    if (!hasMore) break;
+  }
+
+  const seen = new Set();
+  const matchHistory = [];
+  pageResults
+    .flat()
+    .forEach(match => {
+      if (match?.gameId && !seen.has(match.gameId)) {
+        seen.add(match.gameId);
+        matchHistory.push(match);
+      }
+    });
+  matchHistory.sort(
+    (a, b) => (b.gameStartTimestamp || 0) - (a.gameStartTimestamp || 0)
+  );
+
+  const ranks = [summoner.RANKED_SOLO_5x5, summoner.RANKED_FLEX_SR].filter(Boolean);
+
+  return {
+    puuid,
+    lolId,
+    areaId: finalAreaId,
+    haitunAreaId,
+    serverId,
+    base: buildPlayerBase(summoner, matchHistory, finalAreaId, serverId),
+    matchHistory,
+    hasMore,
+    nextStartIdx: startIdx,
+    historySource: "official",
+    recentOnly: false,
     statistics: buildStatistics(matchHistory, puuid),
     ranks,
   };
@@ -656,7 +1050,11 @@ export async function haitunEnrichMatchAugments(match) {
           region: "cn",
           mode: "all",
           page: "1",
-          areaId: resolveAreaId(p.areaId ?? match.areaId),
+          // gameInfo 的 participant.areaId 是真实大区；旧缓存里可能只有页面
+          // 展示大区，所以优先使用 match 上保存的 haitunAreaId。
+          areaId: resolveAreaId(
+            p.haitunAreaId ?? match.haitunAreaId ?? p.areaId ?? match.areaId
+          ),
           lolId: "",
         });
         const list =

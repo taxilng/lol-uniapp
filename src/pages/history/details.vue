@@ -374,6 +374,7 @@ import { czjFetchPlayerFull } from "@/api/czj";
 import { wuwanFetchPlayerFull } from "@/api/wuwanAdapter";
 import {
   haitunFetchPlayerFull,
+  haitunHistoryFetchPlayerFull,
   haitunEnrichMatchAugments,
   isHaitunAugmentMode,
 } from "@/api/haitunAdapter";
@@ -499,7 +500,7 @@ async function goSO1HistoryList(player) {
   }
   try {
     loading.value = true;
-    // 地址4/5/6/7：解析召唤师后拉战绩，无实时对局接口
+    // 地址4/5/6/7/8：解析召唤师后拉战绩，无实时对局接口
     const baseName = getBatchBaseUrlName();
     const full =
       baseName === "地址5"
@@ -517,6 +518,13 @@ async function goSO1HistoryList(player) {
           })
         : baseName === "地址7"
         ? await haitunFetchPlayerFull({
+            gameName: player.riotIdGameName,
+            tagLine: player.riotIdTagline,
+            areaId: player.areaId,
+            count: 20,
+          })
+        : baseName === "地址8"
+        ? await haitunHistoryFetchPlayerFull({
             gameName: player.riotIdGameName,
             tagLine: player.riotIdTagline,
             areaId: player.areaId,
@@ -542,6 +550,11 @@ async function goSO1HistoryList(player) {
         assets: full.assets,
       }),
       serverId: full.serverId,
+      areaId: player.translateAreaId ?? player.areaId,
+      lolId: full.lolId,
+      haitunAreaId: full.haitunAreaId,
+      haitunNextStartIdx: full.nextStartIdx,
+      haitunHasMore: full.hasMore,
       currentGame: {},
     };
     historyStore.setSingleData(recordData);
@@ -717,10 +730,12 @@ function getGameLevel(eloScore) {
 }
 
 const userHistoryDetails1 = ref({});
-// 新链路（地址4搜联盟/地址5峡谷查分/地址6吾玩/地址7战绩小助手）详情页统一用
+// 新链路（地址4搜联盟/地址5峡谷查分/地址6吾玩/地址7公开战绩/地址8完整历史）详情页统一用
 // 两行布局：第一行昵称+#尾标，第二行 KDA + 攻/承/控
 const isNewChainBase = computed(() =>
-  ["地址4", "地址5", "地址6", "地址7"].includes(getBatchBaseUrlName()),
+  ["地址4", "地址5", "地址6", "地址7", "地址8"].includes(
+    getBatchBaseUrlName()
+  ),
 );
 
 function formatSO1PlayerName(player) {
@@ -810,7 +825,7 @@ onMounted(() => {
   console.log("出发了吗", userHistoryDetails, userHistory.value);
   loading.value = false;
   // 比赛时间
-  if (userHistoryDetails.gameId) {
+  if (userHistoryDetails.gameId && !isNewChainBase.value) {
     const reg = /^\d{2}-\d{2}/;
     const fullDate = reg.test(userHistoryDetails.titleTime)
       ? `${userHistoryDetails.titleTime.slice(0, 11)}`
@@ -834,6 +849,7 @@ onMounted(() => {
       loading.value = false;
     }
   } else {
+    // 地址4/5/6/7/8 的历史条目已经是完整 Match-V5，不需要再请求 lzyumi 详情。
     userHistoryDetails1.value = { ...userHistoryDetails };
   }
 

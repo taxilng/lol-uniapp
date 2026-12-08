@@ -309,7 +309,13 @@ import {
 } from "@/api/leso";
 import { czjFetchPlayerFull, czjMatchPage } from "@/api/czj";
 import { wuwanFetchPlayerFull, wuwanMatchPage } from "@/api/wuwanAdapter";
-import { haitunFetchPlayerFull, haitunMatchPage } from "@/api/haitunAdapter";
+import {
+  haitunFetchPlayerFull,
+  haitunHistoryFetchPlayerFull,
+  haitunMatchPage,
+  haitunHistoryMatchPageWithMeta,
+  haitunResolveSummoner,
+} from "@/api/haitunAdapter";
 import { getAugment } from "@/pages/history/utils/augment";
 import { areaMap, levelConfig } from "@/utils/area.js";
 import { dataProcessing, handlerso1Data } from "@/utils/auth.js";
@@ -399,9 +405,65 @@ function goHome() {
 
 // 滚动到底部
 const beginIdx = ref(0);
+const haitunNextStartIdx = ref(0);
+const haitunHasMore = ref(true);
+
+function setHaitunPagination(nextStartIdx, hasMore) {
+  const startIdx = Math.max(0, Number(nextStartIdx) || 0);
+  haitunNextStartIdx.value = startIdx;
+  haitunHasMore.value = hasMore !== false;
+  if (recordData.value) {
+    recordData.value.haitunNextStartIdx = startIdx;
+    recordData.value.haitunHasMore = haitunHasMore.value;
+  }
+}
+
+function restoreHaitunPagination(record) {
+  const savedStartIdx = Number(record?.haitunNextStartIdx);
+  if (Number.isFinite(savedStartIdx) && savedStartIdx >= 0) {
+    setHaitunPagination(savedStartIdx, record?.haitunHasMore);
+    return;
+  }
+  // 兼容旧缓存：旧数据没有 startIdx 时，用已加载条数作为下一次游标。
+  const loadedCount = Array.isArray(record?.list) ? record.list.length : 0;
+  setHaitunPagination(loadedCount, record?.haitunHasMore);
+}
+
+function getHaitunAreaId(record) {
+  return (
+    record?.haitunAreaId ||
+    record?.list?.find(item => item?.haitunAreaId)?.haitunAreaId
+  );
+}
+
+async function ensureHaitunIdentity(gameName, tagLine) {
+  let haitunAreaId = getHaitunAreaId(recordData.value);
+  if (haitunAreaId && recordData.value.lolId) {
+    return {
+      haitunAreaId,
+      lolId: recordData.value.lolId,
+    };
+  }
+  const summoner = await haitunResolveSummoner({
+    gameName,
+    tagLine,
+    areaId: recordData.value.areaId,
+  });
+  haitunAreaId = summoner.haitunAreaId;
+  recordData.value.haitunAreaId = haitunAreaId;
+  recordData.value.lolId = recordData.value.lolId || summoner.lolId;
+  return {
+    haitunAreaId,
+    lolId: recordData.value.lolId,
+  };
+}
+
 const handleScrollToBottom3 = throttle(
   () => {
     console.log("滚动到底部");
+    if (getBatchBaseUrlName() === "地址8" && !haitunHasMore.value) {
+      return;
+    }
     beginIdx.value += 20;
     update3();
   },
@@ -411,11 +473,19 @@ const handleScrollToBottom3 = throttle(
 
 function isLesoOrCzjBase() {
   const baseName = getBatchBaseUrlName();
-  return baseName === "地址4" || baseName === "地址5" || baseName === "地址6" || baseName === "地址7";
+  return (
+    baseName === "地址4" ||
+    baseName === "地址5" ||
+    baseName === "地址6" ||
+    baseName === "地址7" ||
+    baseName === "地址8"
+  );
 }
 
 function refreshRecords() {
   beginIdx.value = 0;
+  haitunNextStartIdx.value = 0;
+  haitunHasMore.value = true;
   allCount.value = 10;
   if (isLesoOrCzjBase()) {
     update3(true);
@@ -428,7 +498,7 @@ const allCount = ref(10);
 const handleScrollToBottom1 = throttle(
   () => {
     console.log("滚动到底部");
-    // 地址1、地址2、地址3（lzyumi 系）走 updateRecord；地址4、地址5、地址6、地址7 走 update3
+    // 地址1、地址2、地址3（lzyumi 系）走 updateRecord；地址4至地址8走 update3
     if (isLesoOrCzjBase()) {
       beginIdx.value += 20;
       update3();
@@ -516,7 +586,13 @@ function hideBrokenIcon(e) {
 // 接口3 列表更新
 async function update3(init) {
   const baseName = getBatchBaseUrlName();
-  if (baseName !== "地址4" && baseName !== "地址5" && baseName !== "地址6" && baseName !== "地址7") {
+  if (
+    baseName !== "地址4" &&
+    baseName !== "地址5" &&
+    baseName !== "地址6" &&
+    baseName !== "地址7" &&
+    baseName !== "地址8"
+  ) {
     return;
   }
   // 首次刷新可以没有 puuid，由地址4/5根据玩家名和标签解析；
@@ -526,10 +602,12 @@ async function update3(init) {
   }
   try {
     loading.value = true;
-    // 地址4/5/6/7：nameInfoNew（名字#tag）→ resolve → 分页拉战绩
+    // 地址4/5/6/7/8：nameInfoNew（名字#tag）→ resolve → 拉取战绩
     const isCzj = baseName === "地址5";
     const isWuwan = baseName === "地址6";
-    const isHaitun = baseName === "地址7";
+    const isHaitunPublic = baseName === "地址7";
+    const isHaitunHistory = baseName === "地址8";
+    const isHaitun = isHaitunPublic || isHaitunHistory;
     const [gameName, tagLine] = (recordData.value.nameInfoNew ?? "").split("#");
     if (init) {
       const full = isCzj
@@ -541,8 +619,15 @@ async function update3(init) {
             areaId: recordData.value.areaId,
             count: 20,
           })
-        : isHaitun
+        : isHaitunPublic
         ? await haitunFetchPlayerFull({
+            gameName,
+            tagLine,
+            areaId: recordData.value.areaId,
+            count: 20,
+          })
+        : isHaitunHistory
+        ? await haitunHistoryFetchPlayerFull({
             gameName,
             tagLine,
             areaId: recordData.value.areaId,
@@ -552,9 +637,10 @@ async function update3(init) {
       const detailCtx = isHaitun
         ? {
             puuid: full.puuid,
-            serverId: full.serverId,
             lolId: full.lolId,
+            serverId: full.serverId,
             areaId: recordData.value.areaId,
+            haitunAreaId: full.haitunAreaId,
             gameName,
             tagLine,
           }
@@ -570,38 +656,63 @@ async function update3(init) {
         serverId: full.serverId,
         ...(detailCtx || {}),
       };
+      if (isHaitunHistory) {
+        setHaitunPagination(
+          full.nextStartIdx ?? full.matchHistory.length,
+          full.hasMore
+        );
+      }
       // 接口3/4 的在线查询与接口1/2/5 共用 lolOnline 缓存，按 nameInfoNew 替换/追加
       saveLolOnlineCache(recordData.value);
     } else {
       // 滚动加载：按页增量拉取（每页 20 场）
       const page = beginIdx.value / 20 + 1;
-      const matchList = isCzj
-        ? await czjMatchPage({
-            region: recordData.value.serverId,
-            puuid: recordData.value.puuid,
-            page,
-            size: 20,
-          })
-        : isWuwan
-        ? await wuwanMatchPage({
-            serverId: recordData.value.serverId,
-            puuid: recordData.value.puuid,
-            // 小程序接口页码从 0 开始
-            page: page - 1,
-            size: 20,
-          })
-        : isHaitun
-        ? await haitunMatchPage({
-            puuid: recordData.value.puuid,
-            serverId: recordData.value.serverId,
-            lolId: recordData.value.lolId,
-            areaId: recordData.value.areaId,
-            gameName,
-            tagLine,
-            page,
-            size: 20,
-          })
-        : (
+      let matchList = [];
+      if (isCzj) {
+        matchList = await czjMatchPage({
+          region: recordData.value.serverId,
+          puuid: recordData.value.puuid,
+          page,
+          size: 20,
+        });
+      } else if (isWuwan) {
+        matchList = await wuwanMatchPage({
+          serverId: recordData.value.serverId,
+          puuid: recordData.value.puuid,
+          // 小程序接口页码从 0 开始
+          page: page - 1,
+          size: 20,
+        });
+      } else if (isHaitunHistory) {
+        const identity = await ensureHaitunIdentity(gameName, tagLine);
+        const pageResult = await haitunHistoryMatchPageWithMeta({
+          puuid: recordData.value.puuid,
+          serverId: recordData.value.serverId,
+          lolId: identity.lolId,
+          haitunAreaId: identity.haitunAreaId,
+          displayAreaId: recordData.value.areaId,
+          gameName,
+          tagLine,
+          startIdx: haitunNextStartIdx.value,
+        });
+        matchList = pageResult.matches;
+        setHaitunPagination(pageResult.nextStartIdx, pageResult.hasMore);
+      } else if (isHaitunPublic) {
+        matchList = await haitunMatchPage({
+          puuid: recordData.value.puuid,
+          serverId: recordData.value.serverId,
+          page,
+          size: 20,
+          lolId: recordData.value.lolId,
+          areaId: recordData.value.haitunAreaId || recordData.value.areaId,
+          haitunAreaId: recordData.value.haitunAreaId,
+          displayAreaId: recordData.value.areaId,
+          gameName,
+          tagLine,
+        });
+      } else {
+        matchList =
+          (
             await lesoMatchAnalysis({
               serverId: recordData.value.serverId,
               puuid: recordData.value.puuid,
@@ -610,12 +721,21 @@ async function update3(init) {
               tag: -1,
             })
           )?.matchHistory ?? [];
+      }
       const newData = handlerso1Data({
         baseInfo: recordData.value,
         allrequestParams: [{ label: gameName, tagLine }],
         list: matchList,
       });
       recordData.value.list = [...recordData.value.list, ...newData?.list];
+      if (isHaitun) {
+        saveLolOnlineCache(recordData.value);
+        if (
+          historyStore.historyList?.nameInfoNew === recordData.value.nameInfoNew
+        ) {
+          historyStore.setHistoryList(recordData.value);
+        }
+      }
     }
   } catch (error) {
     console.log("错误2", error);
@@ -642,6 +762,9 @@ onLoad(query => {
 onMounted(() => {
   const userHistory = historyStore.historyList ?? {};
   recordData.value = { ...userHistory };
+  if (getBatchBaseUrlName() === "地址8") {
+    restoreHaitunPagination(userHistory);
+  }
   console.log("列表能触发吗？", userHistory);
   if (userHistory.openId) {
     getRankElo(userHistory);

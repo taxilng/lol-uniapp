@@ -8,6 +8,7 @@ import {
   czjBase,
   wuwanBase,
   haitunBase,
+  haitunHistoryBase,
   platform2areaId,
 } from "@/utils/area.js";
 
@@ -341,6 +342,12 @@ function handlerData(source, dataRange, battleInfo, noFilter) {
 
 export function handlerso1Data(source) {
   // console.log("来源", source);
+  const passthrough = {
+    lolId: source?.lolId ?? source?.baseInfo?.lolId,
+    haitunAreaId: source?.haitunAreaId ?? source?.baseInfo?.haitunAreaId,
+    haitunNextStartIdx: source?.haitunNextStartIdx,
+    haitunHasMore: source?.haitunHasMore,
+  };
   let baseInfo = {
     iconId: source?.baseInfo?.profileIconId ?? source.icon_id,
     name: source.label,
@@ -649,6 +656,7 @@ export function handlerso1Data(source) {
           "gameDuration",
           "platformId",
         ]),
+        haitunAreaId: v.haitunAreaId ?? source?.haitunAreaId,
         premadeSize,
         ...pick(yours, [
           "championId",
@@ -698,6 +706,7 @@ export function handlerso1Data(source) {
       );
     return {
       ...baseInfo,
+      ...passthrough,
       list,
       startTime,
       publicInfo,
@@ -707,6 +716,7 @@ export function handlerso1Data(source) {
   } else {
     return {
       ...baseInfo,
+      ...passthrough,
       list: [],
       publicInfo,
       onlineInfo,
@@ -718,6 +728,8 @@ export function handlerso1Data(source) {
 // 接口原始报文里的 battleInfo（宣传图/段位历史）、10 局卡片皮肤文案、赛季大段 HTML 等占单条记录约 80% 体积，缓存时丢弃。
 const PARTICIPANT_CACHE_FIELDS = [
   "win",
+  "puuid",
+  "areaId",
   "championId",
   "spell1Id",
   "spell2Id",
@@ -825,6 +837,10 @@ const RECORD_CACHE_FIELDS = [
   "value",
   "openId",
   "areaId",
+  "haitunAreaId",
+  "haitunNextStartIdx",
+  "haitunHasMore",
+  "lolId",
   "puuid",
   "serverId",
   // 跳历史页/详情页的链路数据
@@ -1079,7 +1095,14 @@ export function getBaseUrl() {
   // 地址4/地址5 分别是搜联盟、峡谷查个分地址，不提供 lzyumi 接口，回退用地址1
   // 地址6（吾玩战绩 cha.lolcha.cn）走 /api/summoner/*，同样不提供 lzyumi 接口，回退用地址1
   // 地址7（我的战绩小助手 lol.haitun.run）走 /rest/* + 签名，同样不提供 lzyumi 接口，回退用地址1
-  return baseUrl === lesoBase || baseUrl === czjBase || baseUrl === wuwanBase || baseUrl === haitunBase
+  // 地址8（完整历史代理）只走 /haitun-history、/haitun-detail，也不提供 lzyumi 接口
+  return (
+    baseUrl === lesoBase ||
+    baseUrl === czjBase ||
+    baseUrl === wuwanBase ||
+    baseUrl === haitunBase ||
+    baseUrl === haitunHistoryBase
+  )
     ? lzyumiA
     : baseUrl;
 }

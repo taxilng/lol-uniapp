@@ -8,6 +8,13 @@ const { URL } = require("url");
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, "public");
+const WECHAT_APP_ID = "wx9906e2cbc3825763";
+const WECHAT_CLOUD_ENV = "cloudbase-8g2hb4u25a76c100";
+const WECHAT_CLOUD_FUNCTION = "lol-zhangmeng-api";
+const WECHAT_TOKEN_URL = "https://api.weixin.qq.com/cgi-bin/token";
+const WECHAT_INVOKE_URL =
+  "https://api.weixin.qq.com/tcb/invokecloudfunction";
+const HISTORY_PAGE_SIZE = 10;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -90,6 +97,302 @@ const HOP_BY_HOP_HEADERS = new Set([
   "transfer-encoding",
   "upgrade",
 ]);
+
+function sendJson(res, statusCode, payload) {
+  res.writeHead(statusCode, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "access-control-allow-origin": "*",
+  });
+  res.end(JSON.stringify(payload));
+}
+
+function httpError(statusCode, message) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
+function readJsonBody(req, limit = 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", chunk => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(httpError(413, "请求体过大"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (!chunks.length) return resolve({});
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      } catch (error) {
+        reject(httpError(400, "请求 JSON 格式错误"));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+function requestJson(url, { method = "GET", body, timeout = 15000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    const payload = body === undefined ? "" : JSON.stringify(body);
+    const headers = {};
+    if (payload) {
+      headers["content-type"] = "application/json";
+      headers["content-length"] = Buffer.byteLength(payload);
+    }
+    const upstreamReq = https.request(
+      target,
+      { method, headers, timeout },
+      upstreamRes => {
+        let raw = "";
+        upstreamRes.setEncoding("utf8");
+        upstreamRes.on("data", chunk => {
+          raw += chunk;
+        });
+        upstreamRes.on("end", () => {
+          let data;
+          try {
+            data = raw ? JSON.parse(raw) : {};
+          } catch (error) {
+            return reject(
+              httpError(
+                502,
+                `微信接口返回了非 JSON 内容 (${upstreamRes.statusCode || 0})`
+              )
+            );
+          }
+          if (
+            (upstreamRes.statusCode || 500) < 200 ||
+            (upstreamRes.statusCode || 500) >= 300
+          ) {
+            const error = httpError(
+              upstreamRes.statusCode || 502,
+              data?.errmsg || data?.message || "微信接口请求失败"
+            );
+            error.data = data;
+            return reject(error);
+          }
+          resolve(data);
+        });
+      }
+    );
+    upstreamReq.on("timeout", () => upstreamReq.destroy(new Error("微信接口超时")));
+    upstreamReq.on("error", error =>
+      reject(httpError(504, `微信接口请求失败: ${error.message}`))
+    );
+    if (payload) upstreamReq.write(payload);
+    upstreamReq.end();
+  });
+}
+
+let wechatTokenCache = {
+  token: "",
+  expiresAt: 0,
+};
+
+async function getWechatAccessToken(force = false) {
+  if (!force && wechatTokenCache.token && Date.now() < wechatTokenCache.expiresAt) {
+    return wechatTokenCache.token;
+  }
+  const secret = String(process.env.MINI_APP_SECRET || "").trim();
+  if (!secret) {
+    throw httpError(
+      503,
+      "服务端未配置 MINI_APP_SECRET，无法查询完整历史战绩"
+    );
+  }
+  const query = new URLSearchParams({
+    grant_type: "client_credential",
+    appid: WECHAT_APP_ID,
+    secret,
+  });
+  const data = await requestJson(`${WECHAT_TOKEN_URL}?${query}`);
+  if (!data?.access_token) {
+    throw httpError(
+      502,
+      data?.errmsg || "获取微信 access_token 失败，请检查 MINI_APP_SECRET"
+    );
+  }
+  const expiresIn = Math.max(60, Number(data.expires_in) || 7200);
+  wechatTokenCache = {
+    token: data.access_token,
+    // 提前 5 分钟过期，避免请求边界上拿到刚失效的 token。
+    expiresAt: Date.now() + (expiresIn - 300) * 1000,
+  };
+  return wechatTokenCache.token;
+}
+
+async function invokeWechatCloudFunction(payload) {
+  let token = await getWechatAccessToken();
+  const invoke = () => {
+    const query = new URLSearchParams({
+      access_token: token,
+      env: WECHAT_CLOUD_ENV,
+      name: WECHAT_CLOUD_FUNCTION,
+    });
+    return requestJson(`${WECHAT_INVOKE_URL}?${query}`, {
+      method: "POST",
+      body: payload,
+      timeout: 25000,
+    });
+  };
+  let response = await invoke();
+  if ([40001, 40014, 42001].includes(Number(response?.errcode))) {
+    token = await getWechatAccessToken(true);
+    response = await invoke();
+  }
+  if (Number(response?.errcode) !== 0) {
+    throw httpError(
+      502,
+      response?.errmsg || "调用微信云函数失败"
+    );
+  }
+  let data = response.resp_data;
+  if (typeof data === "string") {
+    try {
+      data = JSON.parse(data);
+    } catch (error) {
+      throw httpError(502, "微信云函数返回数据格式错误");
+    }
+  }
+  return data || {};
+}
+
+const summonerIdentityCache = new Map();
+const SUMMONER_CACHE_TTL = 6 * 60 * 60 * 1000;
+
+async function resolveSummonerIdentity(gameName, tagLine, force = false) {
+  const name = String(gameName || "").trim();
+  const tag = String(tagLine || "").trim();
+  if (!name || !tag) {
+    throw httpError(400, "gameName 和 tagLine 不能为空");
+  }
+  const cacheKey = `${name}#${tag}`;
+  const cached = summonerIdentityCache.get(cacheKey);
+  if (!force && cached && Date.now() - cached.cachedAt < SUMMONER_CACHE_TTL) {
+    return cached.identity;
+  }
+  const result = await invokeWechatCloudFunction({
+    path: "/api/summoner",
+    httpMethod: "POST",
+    summonerName: cacheKey,
+  });
+  if (Number(result?.code) !== 0 || !result?.data?.userId || !result?.data?.scene) {
+    throw httpError(
+      502,
+      result?.message || result?.msg || "未找到该召唤师"
+    );
+  }
+  const identity = {
+    userId: result.data.userId,
+    scene: result.data.scene,
+  };
+  summonerIdentityCache.set(cacheKey, {
+    identity,
+    cachedAt: Date.now(),
+  });
+  return identity;
+}
+
+async function handleHaitunHistory(req, res) {
+  if (req.method !== "POST") {
+    return sendJson(res, 405, { code: 405, message: "只支持 POST", data: null });
+  }
+  const body = await readJsonBody(req);
+  const gameName = String(body.gameName || "").trim();
+  const tagLine = String(body.tagLine || "").trim();
+  const startIdx = Math.max(0, Number(body.startIdx) || 0);
+  const identity = await resolveSummonerIdentity(gameName, tagLine);
+  const result = await invokeWechatCloudFunction({
+    path: "/api/history",
+    httpMethod: "POST",
+    userId: identity.userId,
+    scene: identity.scene,
+    page: 0,
+    size: HISTORY_PAGE_SIZE,
+    startIdx,
+  });
+  if (Number(result?.code) !== 0) {
+    return sendJson(res, 502, {
+      code: result?.code || 502,
+      message: result?.message || result?.msg || "查询历史战绩失败",
+      data: null,
+    });
+  }
+  const list = Array.isArray(result.data) ? result.data : [];
+  return sendJson(res, 200, {
+    code: 0,
+    data: list,
+    nextStartIdx: startIdx + list.length,
+    hasMore: list.length >= HISTORY_PAGE_SIZE,
+  });
+}
+
+async function handleHaitunDetail(req, res) {
+  if (req.method !== "POST") {
+    return sendJson(res, 405, { code: 405, message: "只支持 POST", data: null });
+  }
+  const body = await readJsonBody(req);
+  const gameName = String(body.gameName || "").trim();
+  const tagLine = String(body.tagLine || "").trim();
+  const gameId = body.gameId;
+  if (!gameId || !body.briefData || typeof body.briefData !== "object") {
+    return sendJson(res, 400, {
+      code: 400,
+      message: "gameId 和 briefData 不能为空",
+      data: null,
+    });
+  }
+  const identity = await resolveSummonerIdentity(gameName, tagLine);
+  const result = await invokeWechatCloudFunction({
+    path: "/api/detail",
+    httpMethod: "POST",
+    userId: identity.userId,
+    gameId,
+    championBattleUrl: String(body.championBattleUrl || ""),
+    briefData: body.briefData,
+  });
+  if (Number(result?.code) !== 0) {
+    return sendJson(res, 502, {
+      code: result?.code || 502,
+      message: result?.message || result?.msg || "查询对局详情失败",
+      data: null,
+    });
+  }
+  return sendJson(res, 200, {
+    code: 0,
+    data: result.data,
+  });
+}
+
+async function handleHaitunRoute(req, res) {
+  try {
+    if (req.url === "/haitun-history") {
+      await handleHaitunHistory(req, res);
+      return true;
+    }
+    if (req.url === "/haitun-detail") {
+      await handleHaitunDetail(req, res);
+      return true;
+    }
+  } catch (error) {
+    const statusCode = Number(error?.statusCode) || 500;
+    sendJson(res, statusCode, {
+      code: statusCode,
+      message: error?.message || "服务端处理失败",
+      data: null,
+    });
+    return true;
+  }
+  return false;
+}
 
 function proxyRequest(req, res, rule) {
   const sub = req.url.slice(rule.prefix.length) || "/";
@@ -192,7 +495,7 @@ function streamFile(res, filePath) {
   });
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   if (req.method === "OPTIONS") {
     res.writeHead(204, {
       "access-control-allow-origin": req.headers.origin || "*",
@@ -201,6 +504,7 @@ const server = http.createServer((req, res) => {
     });
     return res.end();
   }
+  if (await handleHaitunRoute(req, res)) return;
   const rule = PROXIES.find(r => req.url === r.prefix || req.url.startsWith(r.prefix + "/"));
   if (rule) return proxyRequest(req, res, rule);
   serveStatic(req, res);

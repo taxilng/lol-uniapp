@@ -146,7 +146,10 @@ import { searchPlayerAll } from "@/axios/api.js";
 import { lesoFetchPlayerFull } from "@/api/leso";
 import { czjFetchPlayerFull } from "@/api/czj";
 import { wuwanFetchPlayerFull } from "@/api/wuwanAdapter";
-import { haitunFetchPlayerFull } from "@/api/haitunAdapter";
+import {
+  haitunFetchPlayerFull,
+  haitunHistoryFetchPlayerFull,
+} from "@/api/haitunAdapter";
 import { EventBus } from "@/utils/event-bus.js";
 import { areaMap, defaultUser } from "@/utils/area.js";
 import {
@@ -459,8 +462,14 @@ async function getHistoryOne() {
   // }
 
   const baseUrl = uni.getStorageSync("baseUrl");
-  // 下标 3/4/5/6 = 地址4（搜联盟）/地址5（峡谷查个分）/地址6（吾玩战绩）/地址7（战绩小助手）
-  if (baseUrl === "3" || baseUrl === "4" || baseUrl === "5" || baseUrl === "6") {
+  // 下标 3/4/5/6/7 = 地址4/5/6/7/8
+  if (
+    baseUrl === "3" ||
+    baseUrl === "4" ||
+    baseUrl === "5" ||
+    baseUrl === "6" ||
+    baseUrl === "7"
+  ) {
     const nicknameArr = userInfo.value.nickname?.split("#");
     if (nicknameArr.length < 2) {
       uni.showToast({
@@ -471,7 +480,7 @@ async function getHistoryOne() {
     }
     loading.value = true;
     try {
-      // 地址4（搜联盟）/地址5（峡谷查个分）/地址6（吾玩战绩）/地址7（战绩小助手）：解析召唤师后分页拉战绩
+      // 地址4/5/6/7/8：解析召唤师后拉取战绩
       const full =
         baseUrl === "4"
           ? await czjFetchPlayerFull({
@@ -488,6 +497,13 @@ async function getHistoryOne() {
             })
           : baseUrl === "6"
           ? await haitunFetchPlayerFull({
+              gameName: nicknameArr[0],
+              tagLine: nicknameArr[1],
+              areaId: userInfo.value.areaId,
+              count: userInfo.value.num,
+            })
+          : baseUrl === "7"
+          ? await haitunHistoryFetchPlayerFull({
               gameName: nicknameArr[0],
               tagLine: nicknameArr[1],
               areaId: userInfo.value.areaId,
@@ -512,7 +528,11 @@ async function getHistoryOne() {
         value: userInfo.value.nickname,
         areaId: userInfo.value.areaId,
         puuid: full.puuid,
+        lolId: full.lolId,
         serverId: full.serverId,
+        haitunAreaId: full.haitunAreaId,
+        haitunNextStartIdx: full.nextStartIdx,
+        haitunHasMore: full.hasMore,
       };
 
       handleAfterSuccess();
