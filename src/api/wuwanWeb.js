@@ -719,28 +719,26 @@ export async function wuwanWebFetchPlayerFull({
     usePuuid: true,
   };
   const url = `/api/summoner/${encodeURIComponent(puuid)}`;
-  const pageCount = Math.max(1, Math.ceil(Number(count || 20) / 10));
+  // 测试：单次请求直接带用户输入的总局数（如 60 → count:60, pageSize:60），
+  // 验证服务端是否支持一次返回指定条数；如服务端仍按 10 条封顶，需回退为分页逻辑
+  const matchCount = Math.max(1, Number(count) || 20);
 
-  const [profile, ranks, assets, matchPages] = await Promise.all([
+  const [profile, ranks, assets, matchesRes] = await Promise.all([
     wuwanWebRequest("POST", `${url}/profile`, basePayload),
     wuwanWebRequest("POST", `${url}/ranks`, basePayload),
     wuwanWebRequest("POST", `${url}/assets`, basePayload),
-    Promise.all(
-      Array.from({ length: pageCount }, (_, index) =>
-        wuwanWebRequest("POST", `${url}/matches`, {
-          ...basePayload,
-          page: index,
-          startIndex: index * 10,
-          count: 10,
-          pageSize: 10,
-          queue: queueId > 0 ? String(queueId) : "",
-        })
-      )
-    ),
+    wuwanWebRequest("POST", `${url}/matches`, {
+      ...basePayload,
+      page: 0,
+      startIndex: 0,
+      count: matchCount,
+      pageSize: matchCount,
+      queue: queueId > 0 ? String(queueId) : "",
+    }),
   ]);
   const pData = profile?.data || profile;
   const s = pData?.summoner || pData || summoner;
-  const matchHistory = collectWuwanMatches(matchPages, serverId, count);
+  const matchHistory = collectWuwanMatches([matchesRes], serverId, count);
   const rankList = ranks?.data?.ranks || ranks?.ranks || [];
   const assetData = assets?.data || assets;
   // 吾玩详情返回结构是 { assets: { heroes, skins, chromas, ... }, masteries }
