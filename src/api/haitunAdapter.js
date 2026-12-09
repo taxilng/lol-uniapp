@@ -11,7 +11,8 @@ import { areaMap } from "@/utils/area";
  *   POST /rest/gameInfo     单场对局详情（wins / loses 两套完整 10 人 participants）
  *
  * 地址8：完整历史来自「我的战绩小助手」云函数 /api/history，必须使用 startIdx 游标。
- *   本文件请求服务端 /haitun-history、/haitun-detail，MINI_APP_SECRET 不进入前端。
+ *   微信小程序端直接 wx.cloud.callFunction 调用共享云环境，不需要 MINI_APP_SECRET；
+ *   H5/APP 仍通过服务端 /haitun-history、/haitun-detail 代理，密钥不进入前端。
  *   列表每页固定 10 场，nextStartIdx = startIdx + 实际返回条数。
  * 云函数 /api/detail 提供真实 gameDuration、双方 10 人和全部强化；
  * 地址7 的公开 gameLists 仍按 page/size 分页，地址8 使用独立游标链路。
@@ -53,8 +54,14 @@ const DEFAULT_ACCOUNT = {
   password: "G12345678",
 };
 
+const WECHAT_CLOUD_ENV = "cloudbase-8g2hb4u25a76c100";
+const WECHAT_CLOUD_FUNCTION = "lol-zhangmeng-api";
+
 const TOKEN_STORAGE_KEY = "haitunToken";
 const ACCOUNT_STORAGE_KEY = "haitunAccount";
+let wxCloudPromise = null;
+const wxCloudIdentityCache = new Map();
+const wxCloudIdentityPending = new Map();
 
 function readAccount() {
   try {
@@ -183,6 +190,177 @@ function haitunBackendPost(path, data = {}) {
       fail: error => reject(error),
     });
   });
+}
+
+function getWechatCloud() {
+  if (
+    typeof wx === "undefined" ||
+    !wx.cloud ||
+    typeof wx.cloud.callFunction !== "function"
+  ) {
+    return Promise.resolve(null);
+  }
+  if (!wxCloudPromise) {
+    wxCloudPromise = Promise.resolve()
+      .then(() => {
+        wx.cloud.init({
+          env: WECHAT_CLOUD_ENV,
+          traceUser: true,
+        });
+        return wx.cloud;
+      })
+      .catch(error => {
+        wxCloudPromise = null;
+        throw error;
+      });
+  }
+  return wxCloudPromise;
+}
+
+async function invokeWechatCloudFunction(payload) {
+  const cloud = await getWechatCloud();
+  if (!cloud) return null;
+  let response;
+  try {
+    response = await cloud.callFunction({
+      name: WECHAT_CLOUD_FUNCTION,
+      data: payload,
+    });
+  } catch (error) {
+    const wrapped = new Error(
+      error?.errMsg ||
+        error?.message ||
+        "完整历史云环境不可用，请确认云环境已共享给当前小程序"
+    );
+    wrapped.cloudDirect = true;
+    wrapped.cause = error;
+    throw wrapped;
+  }
+  const result = response?.result;
+  if (!result || typeof result !== "object") {
+    throw new Error("完整历史云函数返回格式错误");
+  }
+  return result;
+}
+
+function unwrapWechatCloudResult(result, fallbackMessage) {
+  if (!result || typeof result !== "object") {
+    throw new Error(fallbackMessage);
+  }
+  if (Number(result.code) !== 0) {
+    const error = new Error(
+      result.message || result.msg || fallbackMessage
+    );
+    error.code = result.code;
+    error.data = result;
+    throw error;
+  }
+  return result.data;
+}
+
+function wxCloudIdentityKey(gameName, tagLine) {
+  return `${String(gameName || "").trim()}#${String(tagLine || "").trim()}`.toLowerCase();
+}
+
+async function wxCloudResolveIdentity({ gameName, tagLine }) {
+  const summonerName = tagLine
+    ? `${String(gameName || "").trim()}#${String(tagLine || "").trim()}`
+    : String(gameName || "").trim();
+  if (!summonerName) {
+    throw new Error("缺少召唤师名称");
+  }
+
+  const cacheKey = wxCloudIdentityKey(gameName, tagLine);
+  if (wxCloudIdentityCache.has(cacheKey)) {
+    return wxCloudIdentityCache.get(cacheKey);
+  }
+  if (wxCloudIdentityPending.has(cacheKey)) {
+    return wxCloudIdentityPending.get(cacheKey);
+  }
+
+  const pending = (async () => {
+    const result = await invokeWechatCloudFunction({
+      path: "/api/summoner",
+      httpMethod: "POST",
+      summonerName,
+    });
+    if (!result) return null;
+    const data = unwrapWechatCloudResult(
+      result,
+      "查询战绩小助手玩家信息失败"
+    );
+    if (!data?.userId || !data?.scene) {
+      throw new Error("战绩小助手未返回玩家身份，请确认召唤师名称");
+    }
+    const identity = {
+      userId: String(data.userId),
+      scene: String(data.scene),
+      summonerName: data.summonerName || summonerName,
+      profileIconUrl: data.profileIconUrl || "",
+      areaName: data.areaName || "",
+    };
+    wxCloudIdentityCache.set(cacheKey, identity);
+    return identity;
+  })().finally(() => {
+    wxCloudIdentityPending.delete(cacheKey);
+  });
+
+  wxCloudIdentityPending.set(cacheKey, pending);
+  return pending;
+}
+
+async function wxCloudHistoryPage({ gameName, tagLine, startIdx = 0 }) {
+  const identity = await wxCloudResolveIdentity({ gameName, tagLine });
+  if (!identity) return null;
+
+  const safeStartIdx = Math.max(0, Number(startIdx) || 0);
+  const result = await invokeWechatCloudFunction({
+    path: "/api/history",
+    httpMethod: "POST",
+    userId: identity.userId,
+    scene: identity.scene,
+    page: 0,
+    size: 10,
+    startIdx: safeStartIdx,
+  });
+  if (!result) return null;
+  const list = unwrapWechatCloudResult(
+    result,
+    "获取战绩小助手完整历史失败"
+  );
+  if (!Array.isArray(list)) {
+    throw new Error("战绩小助手历史数据格式错误");
+  }
+  return {
+    code: 0,
+    data: list,
+    nextStartIdx: safeStartIdx + list.length,
+    hasMore: list.length >= 10,
+  };
+}
+
+async function wxCloudDetail({ gameName, tagLine, summary }) {
+  const identity = await wxCloudResolveIdentity({ gameName, tagLine });
+  if (!identity) return null;
+
+  const result = await invokeWechatCloudFunction({
+    path: "/api/detail",
+    httpMethod: "POST",
+    userId: identity.userId,
+    scene: identity.scene,
+    gameId: summary.gameId,
+    championBattleUrl: summary.championBattleUrl,
+    briefData: summary,
+  });
+  if (!result) return null;
+  const detail = unwrapWechatCloudResult(
+    result,
+    "获取战绩小助手对局详情失败"
+  );
+  if (!detail) {
+    throw new Error("战绩小助手未返回对局详情");
+  }
+  return detail;
 }
 
 let loginPromise = null;
@@ -637,6 +815,18 @@ function buildOfficialMatch(summary, detail, ctx) {
 }
 
 async function haitunOfficialHistoryPage({ gameName, tagLine, startIdx = 0 }) {
+  const cloudPage = await wxCloudHistoryPage({
+    gameName,
+    tagLine,
+    startIdx,
+  });
+  if (cloudPage) {
+    return {
+      list: cloudPage.data,
+      nextStartIdx: cloudPage.nextStartIdx,
+      hasMore: cloudPage.hasMore,
+    };
+  }
   const response = await haitunBackendPost("/haitun-history", {
     gameName,
     tagLine,
@@ -657,6 +847,14 @@ async function haitunOfficialDetail({
   tagLine,
   summary,
 }) {
+  const cloudDetail = await wxCloudDetail({
+    gameName,
+    tagLine,
+    summary,
+  });
+  if (cloudDetail) {
+    return cloudDetail;
+  }
   const response = await haitunBackendPost("/haitun-detail", {
     gameName,
     tagLine,

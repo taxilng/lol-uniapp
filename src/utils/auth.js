@@ -1095,7 +1095,8 @@ export function getBaseUrl() {
   // 地址4/地址5 分别是搜联盟、峡谷查个分地址，不提供 lzyumi 接口，回退用地址1
   // 地址6（吾玩战绩 cha.lolcha.cn）走 /api/summoner/*，同样不提供 lzyumi 接口，回退用地址1
   // 地址7（我的战绩小助手 lol.haitun.run）走 /rest/* + 签名，同样不提供 lzyumi 接口，回退用地址1
-  // 地址8（完整历史代理）只走 /haitun-history、/haitun-detail，也不提供 lzyumi 接口
+  // 地址8（我的战绩小助手完整历史）微信小程序走云函数，H5/APP 走 /haitun-history、/haitun-detail，
+  // 也不提供 lzyumi 接口
   return (
     baseUrl === lesoBase ||
     baseUrl === czjBase ||
