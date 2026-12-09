@@ -48,7 +48,10 @@
                   levelConfig.game_mod[userHistoryDetails1.queueId]
                 }}
               </text>
-              <text class="ml-2 text-sm">
+              <text
+                class="ml-2 text-sm"
+                v-if="userHistoryDetails1.competitionDuration ?? userHistoryDetails1.gameDuration"
+              >
                 {{
                   userHistoryDetails1.competitionDuration ??
                   secondsToHms(userHistoryDetails1.gameDuration)
@@ -285,19 +288,25 @@
                   <text class="text-blue-400">
                     {{ `${player.kills}/${player.deaths}/${player.assists}` }}
                   </text>
-                  <text class="stat-item">
+                  <text
+                    class="stat-item"
+                    v-if="!userHistoryDetails1.summaryOnly || player.damageAll"
+                  >
                     <text class="stat-label">攻</text>
                     <text class="stat-value" :class="{ 'text-red-500': player.damageMax }">
-                      {{ (player.damageAll / 1000).toFixed(1) }}k
+                      {{ ((player.damageAll || 0) / 1000).toFixed(1) }}k
                     </text>
                     <text class="stat-percent">
                       {{ getSO1DamagePer(player) }}
                     </text>
                   </text>
-                  <text class="stat-item">
+                  <text
+                    class="stat-item"
+                    v-if="!userHistoryDetails1.summaryOnly || player.bearingInjuries"
+                  >
                     <text class="stat-label">承</text>
                     <text class="stat-value" :class="{ 'text-cyan-500': player.defenseMax }">
-                      {{ (player.bearingInjuries / 1000).toFixed(1) }}k
+                      {{ ((player.bearingInjuries || 0) / 1000).toFixed(1) }}k
                     </text>
                   </text>
                   <text
@@ -375,6 +384,7 @@ import { wuwanFetchPlayerFull } from "@/api/wuwanAdapter";
 import {
   haitunFetchPlayerFull,
   haitunHistoryFetchPlayerFull,
+  haitunHistoryEnrichMatchDetail,
   haitunEnrichMatchAugments,
   isHaitunAugmentMode,
 } from "@/api/haitunAdapter";
@@ -755,6 +765,10 @@ function isSO1ControlMax(player) {
 }
 
 async function getHistoryDetails() {
+  // 新链路（地址4/5/6/7/8）不走 lzyumi 的对局详情接口
+  if (isNewChainBase.value) {
+    return;
+  }
   console.log("打印下", userHistoryDetails1.value);
   if (!userHistoryDetails1.value.gameId) {
     return;
@@ -851,6 +865,31 @@ onMounted(() => {
   } else {
     // 地址4/5/6/7/8 的历史条目已经是完整 Match-V5，不需要再请求 lzyumi 详情。
     userHistoryDetails1.value = { ...userHistoryDetails };
+  }
+
+  // 地址8概要对局（列表只查 /haitun-history）：点开详情时再查一次
+  // /haitun-detail 补全 10 人数据；失败则保留概要视图（缺失字段已隐藏）。
+  if (
+    userHistoryDetails1.value.summaryOnly &&
+    userHistoryDetails1.value.gameId &&
+    (userHistory.value?.puuid || userHistory.value?.nameInfoNew)
+  ) {
+    loading.value = true;
+    haitunHistoryEnrichMatchDetail(
+      userHistoryDetails1.value,
+      userHistory.value
+    )
+      .then(full => {
+        if (full && !full.summaryOnly) {
+          userHistoryDetails1.value = full;
+        }
+      })
+      .catch(error => {
+        console.log("补全对局详情失败", error);
+      })
+      .finally(() => {
+        loading.value = false;
+      });
   }
 
   // 地址7海克斯模式（海克斯大乱斗/斗魂竞技场）：gameInfo 不带海克斯，

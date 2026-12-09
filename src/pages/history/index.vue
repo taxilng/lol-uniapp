@@ -152,7 +152,7 @@
                         v-if="item.pentaKills"
                         class="honor16 honor16-kill5"
                       ></i>
-                      <text>
+                      <text v-if="item.damageAllPer">
                         <text class="text-sm">攻</text>
                         <!-- <text :class="{ 'text-red-500': item.damageMax }">
                           {{ ((item.damageAll || 0) / 1000).toFixed(1) }}k
@@ -161,7 +161,7 @@
                           {{ item.damageAllPer }}
                         </text>
                       </text>
-                      <text>
+                      <text v-if="item.bearingInjuriesPer">
                         <text class="text-sm">承</text>
                         <!-- <text :class="{ 'text-cyan-500': item.defenseMax }">
                           {{ ((item.bearingInjuries || 0) / 1000).toFixed(1) }}k
@@ -171,7 +171,10 @@
                         </text>
                       </text>
                     </view>
-                    <text class="ml-auto shrink-0 whitespace-nowrap">
+                    <text
+                      class="ml-auto shrink-0 whitespace-nowrap"
+                      v-if="item.gameDuration"
+                    >
                       用时{{ secondsToHms(item.gameDuration) }}
                     </text>
                   </view>

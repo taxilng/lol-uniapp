@@ -397,7 +397,9 @@ export function handlerso1Data(source) {
     const gameStartTimestamp =
       source.list[source.list.length - 1].gameStartTimestamp;
     const startTime = parseTime(gameStartTimestamp);
-    let effectiveCompetition = source.list.filter(v => v.gameDuration > 180);
+    let effectiveCompetition = source.list.filter(
+      v => v.gameDuration > 180 || !v.gameDuration
+    );
     // 按照日期过滤数据
     if (source.dataRange?.before) {
       effectiveCompetition = effectiveCompetition.filter(v => {
@@ -452,10 +454,12 @@ export function handlerso1Data(source) {
       const yourIndex = v.participants.findIndex(
         x => x.puuid === source.baseInfo?.puuid
       );
+      // 概要链路（地址8）只有自己一名参与者，几黑/徽标/占比无法计算，需隐藏
+      const hasFullLineup = v.participants.length > 1;
       // 本场组队人数（几黑）：自己 + 同队中与本玩家同模式同队出现≥2场的队友
-      const premadeSize =
-        1 +
-        v.participants.filter((x, i) => {
+      const premadeSize = hasFullLineup
+        ? 1 +
+          v.participants.filter((x, i) => {
           const isYourTeam =
             (yourIndex < 5 && i < 5) || (yourIndex >= 5 && i >= 5);
           return (
@@ -464,7 +468,8 @@ export function handlerso1Data(source) {
             isYourTeam &&
             (premadeCoCount[`${v.queueId}_${x.puuid}`] || 0) >= 2
           );
-        }).length;
+        }).length
+        : 0;
       // console.log("你的index", yourIndex);
       const yourMatchPlayers = v.participants
         .map((v, i) => {
@@ -601,13 +606,18 @@ export function handlerso1Data(source) {
           bearingInjuries,
         };
       });
-      participants[damageMaxIndex].damageMax = true;
-      participants[defenseMaxIndex].defenseMax = true;
-      if ((Number(v.participants[controlMaxIndex].timeCCingOthers) || 0) > 0) {
-        participants[controlMaxIndex].controlMax = true;
+      // 只有一名参与者时（概要链路）没有比较意义，不设徽标
+      if (hasFullLineup) {
+        participants[damageMaxIndex].damageMax = true;
+        participants[defenseMaxIndex].defenseMax = true;
+        if (
+          (Number(v.participants[controlMaxIndex].timeCCingOthers) || 0) > 0
+        ) {
+          participants[controlMaxIndex].controlMax = true;
+        }
+        participants[killsMaxIndex].killsMax = true;
+        participants[assistsMaxIndex].assistsMax = true;
       }
-      participants[killsMaxIndex].killsMax = true;
-      participants[assistsMaxIndex].assistsMax = true;
       const yoursIndex = v.participants.findIndex(
         x => x.puuid === source.baseInfo?.puuid
       );
@@ -625,17 +635,20 @@ export function handlerso1Data(source) {
         (acc, x) => acc + (Number(x.bearingInjuries) || 0),
         0
       );
-      const damageAllPer = totalDamageAll
-        ? `${(((Number(mys?.damageAll) || 0) / totalDamageAll) * 100).toFixed(
-            0
-          )}%`
-        : "0%";
-      const bearingInjuriesPer = totalBearingInjuries
-        ? `${(
-            ((Number(mys?.bearingInjuries) || 0) / totalBearingInjuries) *
-            100
-          ).toFixed(0)}%`
-        : "0%";
+      // 缺队伍伤害数据时（概要链路）置空，列表隐藏「攻/承」
+      const damageAllPer =
+        hasFullLineup && totalDamageAll
+          ? `${(((Number(mys?.damageAll) || 0) / totalDamageAll) * 100).toFixed(
+              0
+            )}%`
+          : "";
+      const bearingInjuriesPer =
+        hasFullLineup && totalBearingInjuries
+          ? `${(
+              ((Number(mys?.bearingInjuries) || 0) / totalBearingInjuries) *
+              100
+            ).toFixed(0)}%`
+          : "";
       // 计算总的助攻次数，火盾次数
       baseInfo = {
         ...baseInfo,
@@ -655,6 +668,12 @@ export function handlerso1Data(source) {
           "queueId",
           "gameDuration",
           "platformId",
+          // 概要链路（地址8）详情页按需补查 /api/detail 需要
+          "gameId",
+          "gameCreation",
+          "gameModeId",
+          "championBattleUrl",
+          "summaryOnly",
         ]),
         haitunAreaId: v.haitunAreaId ?? source?.haitunAreaId,
         premadeSize,
