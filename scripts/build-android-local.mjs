@@ -451,7 +451,16 @@ function buildFrontendWithHBuilderX() {
 
   run(
     hbuilderx.nodeExecutable,
-    [hbuilderx.compilerEntry, 'build', '-p', 'app', '--minify', 'esbuild'],
+    [
+      hbuilderx.compilerEntry,
+      'build',
+      '-p',
+      'app',
+      '--mode',
+      'app-netlify',
+      '--minify',
+      'esbuild',
+    ],
     {
       cwd: projectRoot,
       env: {

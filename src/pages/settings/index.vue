@@ -102,7 +102,39 @@
               <uv-radio label="开启" :name="true"></uv-radio>
             </uv-radio-group>
           </uv-form-item>
+          <!-- #ifdef MP-WEIXIN || APP-PLUS -->
+          <uv-form-item
+            v-if="haitunDirectEnabled"
+            label="地址8 AppSecret"
+            borderBottom
+          >
+            <uv-input
+              v-model="haitunMiniAppSecretInput"
+              type="password"
+              placeholder="填写微信小程序 AppSecret"
+              border="none"
+              clearable
+            ></uv-input>
+          </uv-form-item>
+          <!-- #endif -->
         </uv-form>
+        <!-- #ifdef MP-WEIXIN || APP-PLUS -->
+        <view v-if="haitunDirectEnabled" class="action-row">
+          <uv-button
+            size="small"
+            type="primary"
+            text="保存 AppSecret"
+            @click="saveHaitunMiniAppSecret"
+          ></uv-button>
+          <uv-button
+            size="small"
+            type="error"
+            :plain="true"
+            text="清除 AppSecret"
+            @click="clearHaitunMiniAppSecretInput"
+          ></uv-button>
+        </view>
+        <!-- #endif -->
       </view>
     </view>
 
@@ -648,6 +680,11 @@ import {
   setWuwanWebBaseUrl,
 } from "@/api/wuwanWeb";
 import {
+  clearHaitunMiniAppSecret,
+  getHaitunMiniAppSecret,
+  setHaitunMiniAppSecret,
+} from "@/api/haitunAdapter";
+import {
   markInteractionStart,
   recordKeyInput,
   recordTouchPoint,
@@ -676,6 +713,7 @@ onMounted(() => {
   buildCzjRows(getCzjCurrentAccount(), false);
   buildWuwanWebRows();
   wuwanWebBaseInput.value = getWuwanWebBaseUrl();
+  initHaitunMiniAppSecret();
 });
 
 function init() {
@@ -702,6 +740,8 @@ function clearpart() {
 
 function clearAll() {
   uni.clearStorage();
+  clearHaitunMiniAppSecret();
+  haitunMiniAppSecretInput.value = "";
 }
 
 // 搜联盟账号池使用情况表格（登录过/已用完，高亮当前账号）
@@ -989,6 +1029,45 @@ function initBaseUrl() {
     baseUrlList?.[idx]?.label ?? baseUrlList?.[idx]?.name ?? "地址1";
 }
 
+const haitunMiniAppSecretInput = ref("");
+let defaultHaitunDirectMode = "0";
+// #ifdef APP-PLUS
+defaultHaitunDirectMode = "1";
+// #endif
+const haitunDirectEnabled = !["0", "false", "off", "no"].includes(
+  String(
+    (import.meta.env && import.meta.env.VITE_HAITUN_WECHAT_CLOUD) ??
+      defaultHaitunDirectMode
+  )
+    .trim()
+    .toLowerCase()
+);
+function initHaitunMiniAppSecret() {
+  haitunMiniAppSecretInput.value = getHaitunMiniAppSecret();
+}
+function saveHaitunMiniAppSecret() {
+  const secret = haitunMiniAppSecretInput.value.trim();
+  if (!secret) {
+    uni.showToast({ title: "请输入 AppSecret", icon: "none" });
+    return;
+  }
+  setHaitunMiniAppSecret(secret);
+  haitunMiniAppSecretInput.value = secret;
+  uni.showToast({ title: "AppSecret 已保存", icon: "success" });
+}
+function clearHaitunMiniAppSecretInput() {
+  uni.showModal({
+    title: "清除 AppSecret",
+    content: "清除后地址8直连将无法获取微信 access_token。",
+    success: ({ confirm }) => {
+      if (!confirm) return;
+      clearHaitunMiniAppSecret();
+      haitunMiniAppSecretInput.value = "";
+      uni.showToast({ title: "已清除", icon: "success" });
+    },
+  });
+}
+
 // 吾玩战绩账号池（H5 / APP / 小程序 统一走账号密码登录）
 const wuwanWebAccountInput = ref("");
 const wuwanWebPasswordInput = ref("");
@@ -1212,8 +1291,8 @@ onMounted(() => {
 // 本地缓存的导入和导出
 const cacheVisible = ref(false);
 const storageStr = ref("");
-function getStorageStr() {
-  const storageObj = {
+function buildStorageSnapshot() {
+  return {
     baseUrl: uni.getStorageSync("baseUrl"),
     selectedUserList: uni.getStorageSync("selectedUserList"),
     defaultPage: uni.getStorageSync("defaultPage"),
@@ -1225,15 +1304,42 @@ function getStorageStr() {
     wuwanWebAccountPool: uni.getStorageSync("wuwanWebAccountPool"),
     wuwanWebAccountIndex: uni.getStorageSync("wuwanWebAccountIndex"),
   };
-  storageStr.value = JSON.stringify(storageObj);
+}
+
+function getStorageStr() {
+  storageStr.value = JSON.stringify(buildStorageSnapshot());
+}
+
+function buildCloudStorageSnapshot() {
+  const storageObj = buildStorageSnapshot();
+  // #ifdef MP-WEIXIN || APP-PLUS
+  storageObj.haitunMiniAppSecret = getHaitunMiniAppSecret();
+  // #endif
+  return storageObj;
+}
+
+function applyStorageSnapshot(storageObj) {
+  Object.keys(storageObj).forEach(key => {
+    if (key === "haitunMiniAppSecret") return;
+    uni.setStorageSync(key, storageObj[key]);
+  });
+  // #ifdef MP-WEIXIN || APP-PLUS
+  if (
+    Object.prototype.hasOwnProperty.call(
+      storageObj,
+      "haitunMiniAppSecret"
+    )
+  ) {
+    setHaitunMiniAppSecret(storageObj.haitunMiniAppSecret);
+  }
+  initHaitunMiniAppSecret();
+  // #endif
 }
 
 function importStorage() {
   try {
     const storageObj = JSON.parse(storageStr.value);
-    Object.keys(storageObj).forEach(key => {
-      uni.setStorageSync(key, storageObj[key]);
-    });
+    applyStorageSnapshot(storageObj);
     EventBus.emit("updateOption");
     init();
     refreshWuwanWebSettings({ resetSession: true });
@@ -1603,9 +1709,7 @@ function synchronous() {
         if (config_data) {
           try {
             const storageObj = JSON.parse(config_data);
-            Object.keys(storageObj).forEach(key => {
-              uni.setStorageSync(key, storageObj[key]);
-            });
+            applyStorageSnapshot(storageObj);
             getStorageStr();
             EventBus.emit("updateOption");
             init();
@@ -1638,10 +1742,11 @@ function synchronous() {
 function backups() {
   getStorageStr();
   loading.value = true;
+  const configData = JSON.stringify(buildCloudStorageSnapshot());
   getBspapp({
     action: "updateUser",
     params: {
-      config_data: storageStr.value,
+      config_data: configData,
     },
     uniIdToken: uni.getStorageSync("syncToken"),
   })

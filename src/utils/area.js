@@ -455,9 +455,25 @@ export const wuwanBase = `https://cha.lolcha.cn`;
 // 与 lzyumi 的 /lzyumi/* 体系不兼容
 export const haitunBase = `https://lol.haitun.run`;
 
-// 地址8：我的战绩小助手完整历史。H5 使用同源代理；未共享云环境的微信小程序
-// 和 APP 使用 Netlify 服务端代理，密钥不下发到客户端。
-export const haitunHistoryBase = `https://lolop.netlify.app`;
+// 地址8：微信小程序默认走字节 Trae 服务端代理；安卓 App 默认直接调用
+// 微信接口，两侧都可通过 VITE_HAITUN_WECHAT_CLOUD 显式覆盖。
+let haitunHistoryBaseValue =
+  "https://37lgeq9cbqw7zfjc0n4.traesite.cn";
+let defaultWechatDirectMode = "0";
+// #ifdef APP-PLUS
+defaultWechatDirectMode = "1";
+// #endif
+const configuredWechatCloud =
+  import.meta.env && import.meta.env.VITE_HAITUN_WECHAT_CLOUD;
+const wechatCloudEnabled = !["0", "false", "off", "no"].includes(
+  String(configuredWechatCloud ?? defaultWechatDirectMode)
+    .trim()
+    .toLowerCase()
+);
+if (wechatCloudEnabled) {
+  haitunHistoryBaseValue = "https://api.weixin.qq.com";
+}
+export const haitunHistoryBase = haitunHistoryBaseValue;
 
 // 地址1~5：微信小程序、H5、安卓 APK 通用
 // label：设置页下拉展示用（地址N + 域名简称/中文简称）；name 保持"地址N"不变（页面判断依赖它）
@@ -492,7 +508,8 @@ const commonBaseUrlList = [
 
 // 地址6（吾玩战绩）：H5 走 /wuwan-api 代理到 cha.lolcha.cn；APP / 小程序直连 cha.lolcha.cn
 // 地址7（我的战绩小助手）：lol.haitun.run，POST + MD5 签名 + token，需专门适配
-// 地址8（我的战绩小助手完整历史）：微信小程序直接调云函数；其他端走 /haitun-history + startIdx
+// 地址8（我的战绩小助手完整历史）：微信小程序走 Trae 代理，
+// 安卓 App 默认直连微信接口并用 startIdx 分页
 // #ifdef MP-WEIXIN
 export const baseUrlList = [
   ...commonBaseUrlList,

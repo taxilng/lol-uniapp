@@ -11,9 +11,9 @@ import { areaMap } from "@/utils/area";
  *   POST /rest/gameInfo     单场对局详情（wins / loses 两套完整 10 人 participants）
  *
  * 地址8：完整历史来自「我的战绩小助手」云函数 /api/history，必须使用 startIdx 游标。
- *   微信小程序端可直接 wx.cloud.callFunction 调用共享云环境，不需要 MINI_APP_SECRET；
- *   未共享云环境时可关闭直连或自动回落到服务端代理。H5/APP 通过
- *   /haitun-history、/haitun-detail 代理，密钥不进入前端。
+ *   微信小程序直连模式会使用设置页填写的 AppSecret 换取 access_token，
+ *   再调用 invokecloudfunction；AppSecret 只保存在当前用户本机。
+ *   关闭直连时，微信小程序、H5、APP 通过 /haitun-history、/haitun-detail 代理。
  *   列表每页固定 10 场，nextStartIdx = startIdx + 实际返回条数。
  * 云函数 /api/detail 提供真实 gameDuration、双方 10 人和全部强化；
  * 地址7 的公开 gameLists 仍按 page/size 分页，地址8 使用独立游标链路。
@@ -32,7 +32,8 @@ import { areaMap } from "@/utils/area";
  */
 
 const HAITUN_BASE = "https://lol.haitun.run";
-const DEFAULT_HAITUN_BACKEND_BASE = "https://lolop.netlify.app";
+const DEFAULT_HAITUN_BACKEND_BASE =
+  "https://37lgeq9cbqw7zfjc0n4.traesite.cn";
 const CONFIGURED_HAITUN_BACKEND_BASE =
   import.meta.env && import.meta.env.VITE_HAITUN_API_BASE;
 const CONFIGURED_WECHAT_CLOUD =
@@ -58,16 +59,26 @@ const DEFAULT_ACCOUNT = {
 
 const WECHAT_CLOUD_ENV = "cloudbase-8g2hb4u25a76c100";
 const WECHAT_CLOUD_FUNCTION = "lol-zhangmeng-api";
+const WECHAT_APP_ID = "wx9906e2cbc3825763";
+const WECHAT_TOKEN_URL = "https://api.weixin.qq.com/cgi-bin/token";
+const WECHAT_INVOKE_URL =
+  "https://api.weixin.qq.com/tcb/invokecloudfunction";
+let defaultWechatDirectMode = "0";
+// #ifdef APP-PLUS
+defaultWechatDirectMode = "1";
+// #endif
 const WECHAT_CLOUD_ENABLED = !["0", "false", "off", "no"].includes(
-  String(CONFIGURED_WECHAT_CLOUD ?? "1")
+  String(CONFIGURED_WECHAT_CLOUD ?? defaultWechatDirectMode)
     .trim()
     .toLowerCase()
 );
+const WECHAT_DIRECT_ENABLED = WECHAT_CLOUD_ENABLED;
 
 const TOKEN_STORAGE_KEY = "haitunToken";
 const ACCOUNT_STORAGE_KEY = "haitunAccount";
-let wxCloudPromise = null;
-let wxCloudFallbackNoticeShown = false;
+const WECHAT_SECRET_STORAGE_KEY = "haitunMiniAppSecret";
+let wechatAccessTokenCache = { token: "", expiresAt: 0 };
+let wechatAccessTokenPromise = null;
 const wxCloudIdentityCache = new Map();
 const wxCloudIdentityPending = new Map();
 
@@ -100,6 +111,34 @@ export function setHaitunAccount(account) {
 export function getHaitunAccount() {
   const { mobile, password } = readAccount();
   return { mobile, password };
+}
+
+export function getHaitunMiniAppSecret() {
+  try {
+    return String(uni.getStorageSync(WECHAT_SECRET_STORAGE_KEY) || "").trim();
+  } catch (error) {
+    console.log("读取微信小程序 AppSecret 失败", error);
+    return "";
+  }
+}
+
+function clearWechatAccessToken() {
+  wechatAccessTokenCache = { token: "", expiresAt: 0 };
+  wechatAccessTokenPromise = null;
+}
+
+export function setHaitunMiniAppSecret(secret) {
+  const value = String(secret || "").trim();
+  if (value) {
+    uni.setStorageSync(WECHAT_SECRET_STORAGE_KEY, value);
+  } else {
+    uni.removeStorageSync(WECHAT_SECRET_STORAGE_KEY);
+  }
+  clearWechatAccessToken();
+}
+
+export function clearHaitunMiniAppSecret() {
+  setHaitunMiniAppSecret("");
 }
 
 function getCachedToken() {
@@ -200,65 +239,148 @@ function haitunBackendPost(path, data = {}) {
   });
 }
 
-function getWechatCloud() {
-  if (
-    !WECHAT_CLOUD_ENABLED ||
-    typeof wx === "undefined" ||
-    !wx.cloud ||
-    typeof wx.cloud.callFunction !== "function"
-  ) {
-    return Promise.resolve(null);
-  }
-  if (!wxCloudPromise) {
-    wxCloudPromise = Promise.resolve()
-      .then(() => {
-        wx.cloud.init({
-          env: WECHAT_CLOUD_ENV,
-          traceUser: true,
-        });
-        return wx.cloud;
-      })
-      .catch(error => {
-        wxCloudPromise = null;
-        throw error;
-      });
-  }
-  return wxCloudPromise;
+function buildQuery(params = {}) {
+  return Object.keys(params)
+    .map(
+      key =>
+        `${encodeURIComponent(key)}=${encodeURIComponent(
+          String(params[key] ?? "")
+        )}`
+    )
+    .join("&");
 }
 
-function reportWechatCloudFallback(error) {
-  if (wxCloudFallbackNoticeShown) return;
-  wxCloudFallbackNoticeShown = true;
-  console.warn(
-    "战绩小助手云环境不可用，地址8已切换到服务端代理",
-    error?.message || error
-  );
+function requestWechatApi(url, { method = "GET", data } = {}) {
+  return new Promise((resolve, reject) => {
+    uni.request({
+      url,
+      method,
+      data,
+      header: {
+        "Content-Type": "application/json",
+      },
+      timeout: 30000,
+      success: response => {
+        let payload = response?.data;
+        if (typeof payload === "string") {
+          try {
+            payload = JSON.parse(payload);
+          } catch (error) {
+            payload = {};
+          }
+        }
+        payload = payload && typeof payload === "object" ? payload : {};
+        if (Number(response?.statusCode) >= 400) {
+          const error = new Error(
+            payload?.errmsg ||
+              payload?.message ||
+              `微信接口请求失败 (${response?.statusCode || 0})`
+          );
+          error.code = payload?.errcode || response?.statusCode;
+          error.data = payload;
+          reject(error);
+          return;
+        }
+        resolve(payload);
+      },
+      fail: error => {
+        const requestError = new Error(
+          error?.errMsg || error?.message || "微信接口网络请求失败"
+        );
+        requestError.detail = error?.errMsg || error?.message || "";
+        requestError.cause = error;
+        reject(requestError);
+      },
+    });
+  });
+}
+
+function getWechatAccessToken(force = false) {
+  if (
+    !force &&
+    wechatAccessTokenCache.token &&
+    Date.now() < wechatAccessTokenCache.expiresAt
+  ) {
+    return Promise.resolve(wechatAccessTokenCache.token);
+  }
+  if (wechatAccessTokenPromise) return wechatAccessTokenPromise;
+
+  const secret = getHaitunMiniAppSecret();
+  if (!secret) {
+    const error = new Error("请先在设置页填写微信小程序 AppSecret");
+    error.code = "HAITUN_APP_SECRET_REQUIRED";
+    return Promise.reject(error);
+  }
+
+  const query = buildQuery({
+    grant_type: "client_credential",
+    appid: WECHAT_APP_ID,
+    secret,
+  });
+  wechatAccessTokenPromise = requestWechatApi(
+    `${WECHAT_TOKEN_URL}?${query}`
+  )
+    .then(data => {
+      if (!data?.access_token) {
+        const error = new Error(
+          data?.errmsg || "获取微信 access_token 失败，请检查 AppSecret"
+        );
+        error.code = data?.errcode || "WECHAT_TOKEN_FAILED";
+        error.data = data;
+        throw error;
+      }
+      const expiresIn = Math.max(60, Number(data.expires_in) || 7200);
+      wechatAccessTokenCache = {
+        token: data.access_token,
+        expiresAt: Date.now() + (expiresIn - 300) * 1000,
+      };
+      return data.access_token;
+    })
+    .finally(() => {
+      wechatAccessTokenPromise = null;
+    });
+  return wechatAccessTokenPromise;
 }
 
 async function invokeWechatCloudFunction(payload) {
-  const cloud = await getWechatCloud();
-  if (!cloud) return null;
-  let response;
-  try {
-    response = await cloud.callFunction({
+  if (!WECHAT_DIRECT_ENABLED) return null;
+
+  let token = await getWechatAccessToken();
+  const invoke = async accessToken => {
+    const query = buildQuery({
+      access_token: accessToken,
+      env: WECHAT_CLOUD_ENV,
       name: WECHAT_CLOUD_FUNCTION,
+    });
+    return requestWechatApi(`${WECHAT_INVOKE_URL}?${query}`, {
+      method: "POST",
       data: payload,
     });
-  } catch (error) {
-    const wrapped = new Error(
-      error?.errMsg ||
-        error?.message ||
-        "完整历史云环境不可用，请确认云环境已共享给当前小程序"
+  };
+
+  let result = await invoke(token);
+  if ([40001, 40014, 42001].includes(Number(result?.errcode))) {
+    token = await getWechatAccessToken(true);
+    result = await invoke(token);
+  }
+  if (Number(result?.errcode) !== 0) {
+    const error = new Error(
+      result?.errmsg || "调用微信云函数失败，请检查 AppSecret 和接口域名"
     );
-    wrapped.cloudDirect = true;
-    wrapped.cause = error;
-    throw wrapped;
+    error.code = result?.errcode || "WECHAT_INVOKE_FAILED";
+    error.data = result;
+    throw error;
   }
-  const result = response?.result;
-  if (!result || typeof result !== "object") {
-    throw new Error("完整历史云函数返回格式错误");
+
+  let data = result.resp_data;
+  if (typeof data === "string") {
+    try {
+      data = JSON.parse(data);
+    } catch (error) {
+      throw new Error("微信云函数返回数据格式错误");
+    }
   }
-  return result;
+  return data || {};
 }
 
 function unwrapWechatCloudResult(result, fallbackMessage) {
@@ -833,17 +955,12 @@ function buildOfficialMatch(summary, detail, ctx) {
 }
 
 async function haitunOfficialHistoryPage({ gameName, tagLine, startIdx = 0 }) {
-  let cloudPage = null;
-  try {
-    cloudPage = await wxCloudHistoryPage({
+  if (WECHAT_DIRECT_ENABLED) {
+    const cloudPage = await wxCloudHistoryPage({
       gameName,
       tagLine,
       startIdx,
     });
-  } catch (error) {
-    reportWechatCloudFallback(error);
-  }
-  if (cloudPage) {
     return {
       list: cloudPage.data,
       nextStartIdx: cloudPage.nextStartIdx,
@@ -870,18 +987,12 @@ async function haitunOfficialDetail({
   tagLine,
   summary,
 }) {
-  let cloudDetail = null;
-  try {
-    cloudDetail = await wxCloudDetail({
+  if (WECHAT_DIRECT_ENABLED) {
+    return wxCloudDetail({
       gameName,
       tagLine,
       summary,
     });
-  } catch (error) {
-    reportWechatCloudFallback(error);
-  }
-  if (cloudDetail) {
-    return cloudDetail;
   }
   const response = await haitunBackendPost("/haitun-detail", {
     gameName,
