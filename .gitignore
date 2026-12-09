@@ -38,3 +38,6 @@ deploy-h5/public/
 
 # Local Netlify folder
 .netlify
+
+# Local secrets (never commit)
+.env.haitun.local
