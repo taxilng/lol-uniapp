@@ -14,7 +14,8 @@ const WECHAT_CLOUD_FUNCTION = "lol-zhangmeng-api";
 const WECHAT_TOKEN_URL = "https://api.weixin.qq.com/cgi-bin/token";
 const WECHAT_INVOKE_URL =
   "https://api.weixin.qq.com/tcb/invokecloudfunction";
-const HISTORY_PAGE_SIZE = 10;
+const DEFAULT_HISTORY_PAGE_SIZE = 10;
+const MAX_HISTORY_PAGE_SIZE = 1000;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -309,6 +310,10 @@ async function handleHaitunHistory(req, res) {
   const gameName = String(body.gameName || "").trim();
   const tagLine = String(body.tagLine || "").trim();
   const startIdx = Math.max(0, Number(body.startIdx) || 0);
+  const requestedPageSize = Math.floor(Number(body.pageSize));
+  const pageSize = Number.isFinite(requestedPageSize) && requestedPageSize > 0
+    ? Math.min(requestedPageSize, MAX_HISTORY_PAGE_SIZE)
+    : DEFAULT_HISTORY_PAGE_SIZE;
   const identity = await resolveSummonerIdentity(gameName, tagLine);
   const result = await invokeWechatCloudFunction({
     path: "/api/history",
@@ -316,7 +321,7 @@ async function handleHaitunHistory(req, res) {
     userId: identity.userId,
     scene: identity.scene,
     page: 0,
-    size: HISTORY_PAGE_SIZE,
+    size: pageSize,
     startIdx,
   });
   if (Number(result?.code) !== 0) {
@@ -331,7 +336,7 @@ async function handleHaitunHistory(req, res) {
     code: 0,
     data: list,
     nextStartIdx: startIdx + list.length,
-    hasMore: list.length >= HISTORY_PAGE_SIZE,
+    hasMore: list.length >= pageSize,
   });
 }
 

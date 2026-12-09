@@ -14,7 +14,7 @@ import { areaMap } from "@/utils/area";
  *   微信小程序直连模式会使用设置页填写的 AppSecret 换取 access_token，
  *   再调用 invokecloudfunction；AppSecret 只保存在当前用户本机。
  *   关闭直连时，微信小程序、H5、APP 通过 /haitun-history、/haitun-detail 代理。
- *   列表每页固定 10 场，nextStartIdx = startIdx + 实际返回条数。
+ *   列表每页默认 10 场，可通过 pageSize 指定，nextStartIdx = startIdx + 实际返回条数。
  * 云函数 /api/detail 提供真实 gameDuration、双方 10 人和全部强化；
  * 地址7 的公开 gameLists 仍按 page/size 分页，地址8 使用独立游标链路。
  *
@@ -38,12 +38,18 @@ const CONFIGURED_HAITUN_BACKEND_BASE =
   import.meta.env && import.meta.env.VITE_HAITUN_API_BASE;
 const CONFIGURED_WECHAT_CLOUD =
   import.meta.env && import.meta.env.VITE_HAITUN_WECHAT_CLOUD;
-const HAITUN_BACKEND_BASE = String(
+let HAITUN_BACKEND_BASE = String(
   CONFIGURED_HAITUN_BACKEND_BASE !== undefined &&
     CONFIGURED_HAITUN_BACKEND_BASE !== null
     ? CONFIGURED_HAITUN_BACKEND_BASE
     : DEFAULT_HAITUN_BACKEND_BASE
 ).replace(/\/+$/, "");
+// #ifdef H5
+if (import.meta.env?.DEV) {
+  // 本地开发走同源地址，由 vite.config.js 转发到 deploy-h5/server.js。
+  HAITUN_BACKEND_BASE = "";
+}
+// #endif
 const SECRET = "4e88520557f25a576452459f0738fe89";
 const APPKEY = "888666";
 const UA =
@@ -63,6 +69,17 @@ const WECHAT_APP_ID = "wx9906e2cbc3825763";
 const WECHAT_TOKEN_URL = "https://api.weixin.qq.com/cgi-bin/token";
 const WECHAT_INVOKE_URL =
   "https://api.weixin.qq.com/tcb/invokecloudfunction";
+const DEFAULT_HAITUN_HISTORY_PAGE_SIZE = 10;
+const MAX_HAITUN_HISTORY_PAGE_SIZE = 1000;
+
+function normalizeHaitunHistoryPageSize(value) {
+  const numeric = Math.floor(Number(value));
+  if (!Number.isFinite(numeric) || numeric < 1) {
+    return DEFAULT_HAITUN_HISTORY_PAGE_SIZE;
+  }
+  return Math.min(numeric, MAX_HAITUN_HISTORY_PAGE_SIZE);
+}
+
 let defaultWechatDirectMode = "0";
 // #ifdef APP-PLUS
 defaultWechatDirectMode = "1";
@@ -449,18 +466,24 @@ async function wxCloudResolveIdentity({ gameName, tagLine }) {
   return pending;
 }
 
-async function wxCloudHistoryPage({ gameName, tagLine, startIdx = 0 }) {
+async function wxCloudHistoryPage({
+  gameName,
+  tagLine,
+  startIdx = 0,
+  pageSize = DEFAULT_HAITUN_HISTORY_PAGE_SIZE,
+}) {
   const identity = await wxCloudResolveIdentity({ gameName, tagLine });
   if (!identity) return null;
 
   const safeStartIdx = Math.max(0, Number(startIdx) || 0);
+  const safePageSize = normalizeHaitunHistoryPageSize(pageSize);
   const result = await invokeWechatCloudFunction({
     path: "/api/history",
     httpMethod: "POST",
     userId: identity.userId,
     scene: identity.scene,
     page: 0,
-    size: 10,
+    size: safePageSize,
     startIdx: safeStartIdx,
   });
   if (!result) return null;
@@ -475,7 +498,7 @@ async function wxCloudHistoryPage({ gameName, tagLine, startIdx = 0 }) {
     code: 0,
     data: list,
     nextStartIdx: safeStartIdx + list.length,
-    hasMore: list.length >= 10,
+    hasMore: list.length >= safePageSize,
   };
 }
 
@@ -954,12 +977,19 @@ function buildOfficialMatch(summary, detail, ctx) {
   };
 }
 
-async function haitunOfficialHistoryPage({ gameName, tagLine, startIdx = 0 }) {
+async function haitunOfficialHistoryPage({
+  gameName,
+  tagLine,
+  startIdx = 0,
+  pageSize = DEFAULT_HAITUN_HISTORY_PAGE_SIZE,
+}) {
+  const safePageSize = normalizeHaitunHistoryPageSize(pageSize);
   if (WECHAT_DIRECT_ENABLED) {
     const cloudPage = await wxCloudHistoryPage({
       gameName,
       tagLine,
       startIdx,
+      pageSize: safePageSize,
     });
     return {
       list: cloudPage.data,
@@ -971,6 +1001,7 @@ async function haitunOfficialHistoryPage({ gameName, tagLine, startIdx = 0 }) {
     gameName,
     tagLine,
     startIdx: Math.max(0, Number(startIdx) || 0),
+    pageSize: safePageSize,
   });
   return {
     list: Array.isArray(response?.data) ? response.data : [],
@@ -1005,7 +1036,7 @@ async function haitunOfficialDetail({
 }
 
 /**
- * 地址8完整历史分页：每页固定 10 条，使用 startIdx 游标。
+ * 地址8完整历史分页：默认每页 10 条，可通过 pageSize 指定，使用 startIdx 游标。
  */
 export async function haitunHistoryMatchPageWithMeta({
   puuid,
@@ -1018,6 +1049,7 @@ export async function haitunHistoryMatchPageWithMeta({
   gameName,
   tagLine,
   queueId = 0,
+  pageSize = DEFAULT_HAITUN_HISTORY_PAGE_SIZE,
 }) {
   const paramAreaId = resolveAreaId(haitunAreaId ?? areaId);
   const viewAreaId = normalizeAreaId(displayAreaId ?? areaId, paramAreaId);
@@ -1025,6 +1057,7 @@ export async function haitunHistoryMatchPageWithMeta({
     gameName,
     tagLine,
     startIdx,
+    pageSize,
   });
   const ctx = {
     puuid,
@@ -1250,6 +1283,7 @@ export async function haitunHistoryFetchPlayerFull({
   tagLine,
   areaId,
   count = 20,
+  pageSize,
   queueId = 0,
 }) {
   const summoner = await haitunResolveSummoner({ gameName, tagLine, areaId });
@@ -1264,7 +1298,7 @@ export async function haitunHistoryFetchPlayerFull({
   } = summoner;
   if (!puuid) throw new Error("未找到该召唤师");
 
-  const targetCount = Math.max(1, Number(count) || 20);
+  const targetCount = normalizeHaitunHistoryPageSize(pageSize ?? count ?? 20);
   const pageResults = [];
   let hasMore = true;
   let startIdx = 0;
@@ -1284,6 +1318,7 @@ export async function haitunHistoryFetchPlayerFull({
       gameName: finalName,
       tagLine: finalTag,
       queueId,
+      pageSize: targetCount,
     });
     pageResults.push(pageResult.matches);
     hasMore = pageResult.hasMore;

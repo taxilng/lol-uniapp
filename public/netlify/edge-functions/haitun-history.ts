@@ -3,7 +3,8 @@
 const APP_ID = "wx9906e2cbc3825763";
 const CLOUD_ENV = "cloudbase-8g2hb4u25a76c100";
 const CLOUD_FUNCTION = "lol-zhangmeng-api";
-const PAGE_SIZE = 10;
+const DEFAULT_PAGE_SIZE = 10;
+const MAX_PAGE_SIZE = 1000;
 
 let tokenCache = { token: "", expiresAt: 0 };
 const identityCache = new Map();
@@ -129,6 +130,10 @@ async function resolveIdentity(gameName, tagLine) {
 async function history(request) {
   const body = await request.json();
   const startIdx = Math.max(0, Number(body.startIdx) || 0);
+  const requestedPageSize = Math.floor(Number(body.pageSize));
+  const pageSize = Number.isFinite(requestedPageSize) && requestedPageSize > 0
+    ? Math.min(requestedPageSize, MAX_PAGE_SIZE)
+    : DEFAULT_PAGE_SIZE;
   const identity = await resolveIdentity(body.gameName, body.tagLine);
   const result = await invokeCloud({
     path: "/api/history",
@@ -136,7 +141,7 @@ async function history(request) {
     userId: identity.userId,
     scene: identity.scene,
     page: 0,
-    size: PAGE_SIZE,
+    size: pageSize,
     startIdx,
   });
   if (Number(result?.code) !== 0) {
@@ -151,7 +156,7 @@ async function history(request) {
     code: 0,
     data: list,
     nextStartIdx: startIdx + list.length,
-    hasMore: list.length >= PAGE_SIZE,
+    hasMore: list.length >= pageSize,
   });
 }
 

@@ -652,6 +652,7 @@ async function getNewHistorys(requestScope = "all") {
   const allrequest = allrequestParams.map(v =>
     fetchBatchPlayerFull(v, {
       count: userInfo.value.num,
+      pageSize: userInfo.value.num,
       // 模式筛选：后端按 queueId 过滤（全部比赛为 0）
       queueId: userInfo.value.queueId || 0,
     })
