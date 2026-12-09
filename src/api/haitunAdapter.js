@@ -979,6 +979,7 @@ function buildOfficialMatch(summary, detail, ctx) {
     areaId: ctx.areaId,
     haitunAreaId: ctx.requestAreaId,
     win: selfWin,
+    score: detail?.score ?? summary?.score,
     championId: Number(summary?.champion?.id ?? detail?.champion?.id) || 0,
     teams,
     participants,
@@ -1005,6 +1006,8 @@ function buildSummaryMatch(summary, ctx) {
     areaId: ctx.areaId,
     haitunAreaId: ctx.requestAreaId,
     win: !!summary.win,
+    // 战绩小助手的对局评分（如 "9.5"），历史列表 KDA 后展示
+    score: summary.score,
     championId,
     championBattleUrl: summary.championBattleUrl,
     // 标记：该局只有概要数据，详情页需再查一次 /api/detail 补全 10 人

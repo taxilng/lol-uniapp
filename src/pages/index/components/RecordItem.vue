@@ -39,7 +39,7 @@
         <LolAvartar :size="40" :iconId="item.iconId" />
       </view>
 
-      <view class="ml-2">
+      <view class="ml-2 flex-1 min-w-0">
         <view class="font-medium">
           <text class="text-base text-gray-900 cursor-pointer">
             {{ item.name }}
@@ -81,7 +81,7 @@
           </text>
         </view>
         <view
-          class="flex"
+          class="mt-1 text-xs"
           v-if="mode === 'mini' && !activeTab?.name?.includes('黑')"
         >
           <text class="mt-1 text-xs mr-2">
@@ -90,10 +90,10 @@
           <text v-if="!['地址4', '地址5', '地址6', '地址7', '地址8'].includes(batchBaseUrl)" class="mt-1 text-xs mr-2">
             胜率: {{ `${item.rate}%` }}
           </text>
-          <text v-if="['地址4', '地址5', '地址6', '地址7', '地址8'].includes(batchBaseUrl)" class="mt-1 text-xs">
+          <text v-if="['地址4', '地址5', '地址6', '地址7', '地址8'].includes(batchBaseUrl)" class="mt-1 text-xs mr-2">
             总场次: {{ item.totalGames }}
           </text>
-          <text v-else class="mt-1 text-xs">
+          <text v-else class="mt-1 text-xs mr-2">
             总CARRY:
             {{
               `${item.mvp + item.svp}/${item.totalGames} (${(
@@ -108,48 +108,51 @@
           >
             输: {{ (item.avgDamageShareOfTeam * 100).toFixed(0) }}%
           </text>
-          <view v-if="['地址4', '地址5', '地址6', '地址7', '地址8'].includes(batchBaseUrl)" class="flex mt-1 text-xs">
-            <view v-if="item.damageMax">
-              <i class="mr-1 ml-2 honor16 honor16-hurt2"></i>
+          <view
+            v-if="['地址4', '地址5', '地址6', '地址7', '地址8'].includes(batchBaseUrl)"
+            class="inline"
+          >
+            <view v-if="item.damageMax" class="inline-block">
+              <i class="mr-1 honor16 honor16-hurt2"></i>
               {{ percentageConversion(item.damageMax, 0) }}
             </view>
-            <view v-if="item.defenseMax">
+            <view v-if="item.defenseMax" class="inline-block">
               <i class="mr-1 ml-2 honor16 honor16-hurt"></i>
               {{ percentageConversion(item.defenseMax, 0) }}
             </view>
-            <view v-if="item.killsMax">
+            <view v-if="item.killsMax" class="inline-block">
               <i class="mr-1 ml-2 honor16 honor16-kill"></i>
               {{ percentageConversion(item.killsMax, 0) }}
             </view>
-            <view v-if="item.assistsMax">
+            <view v-if="item.assistsMax" class="inline-block">
               <i class="mr-1 ml-2 honor16 honor16-attack"></i>
               {{ percentageConversion(item.assistsMax, 0) }}
             </view>
-            <view v-if="item.pentaKills">
+            <view v-if="item.pentaKills" class="inline-block">
               <i class="mr-1 ml-2 honor16 honor16-kill5"></i>
               {{ item.pentaKills }}
             </view>
-            <view v-if="item.quadraKills">
+            <view v-if="item.quadraKills" class="inline-block">
               <i class="mr-1 ml-2 honor16 honor16-kill4"></i>
               {{ item.quadraKills }}
             </view>
-            <view v-if="item.tripleKills">
+            <view v-if="item.tripleKills" class="inline-block">
               <i class="mr-1 ml-2 honor16 honor16-kill3"></i>
               {{ item.tripleKills }}
             </view>
-            <view v-if="item.godLike">
+            <view v-if="item.godLike" class="inline-block">
               <i class="mr-1 ml-2 honor16 honor16-god"></i>
               {{ item.godLike }}
             </view>
-            <view v-if="item.healMax">
+            <view v-if="item.healMax" class="inline-block">
               <text class="mr-1 ml-2 text-green-500 font-bold">奶</text>
               {{ item.healMax }}
             </view>
-            <view v-if="item.mvp">
+            <view v-if="item.mvp" class="inline-block">
               <i class="mr-1 ml-2 icon-mvp"></i>
               {{ item.mvp }}
             </view>
-            <view v-if="item.svp">
+            <view v-if="item.svp" class="inline-block">
               <i class="mr-1 ml-2 icon-svp"></i>
               {{ item.svp }}
             </view>
@@ -218,6 +221,30 @@
           <view v-if="item.pentaKills">
             <i class="mr-1 ml-2 honor16 honor16-kill5"></i>
             {{ item.pentaKills }}
+          </view>
+          <view v-if="item.quadraKills">
+            <i class="mr-1 ml-2 honor16 honor16-kill4"></i>
+            {{ item.quadraKills }}
+          </view>
+          <view v-if="item.tripleKills">
+            <i class="mr-1 ml-2 honor16 honor16-kill3"></i>
+            {{ item.tripleKills }}
+          </view>
+          <view v-if="item.godLike">
+            <i class="mr-1 ml-2 honor16 honor16-god"></i>
+            {{ item.godLike }}
+          </view>
+          <view v-if="item.healMax">
+            <text class="mr-1 ml-2 text-green-500 font-bold">奶</text>
+            {{ item.healMax }}
+          </view>
+          <view v-if="item.mvp">
+            <i class="mr-1 ml-2 icon-mvp"></i>
+            {{ item.mvp }}
+          </view>
+          <view v-if="item.svp">
+            <i class="mr-1 ml-2 icon-svp"></i>
+            {{ item.svp }}
           </view>
         </view>
         <view

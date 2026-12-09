@@ -117,6 +117,12 @@
                       {{ item.win ? "胜利" : "失败" }}
                       {{ `${item.kills}/${item.deaths}/${item.assists}` }}
                     </text>
+                    <text
+                      v-if="item.score"
+                      class="ml-2 px-2 py-0.5 rounded-full inline-block text-cyan-600 bg-cyan-100 text-xs"
+                    >
+                      {{ item.score }}
+                    </text>
                     <text class="ml-auto shrink-0 whitespace-nowrap">
                       {{ parseTime(item.gameStartTimestamp) }}
                     </text>

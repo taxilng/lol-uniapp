@@ -711,6 +711,8 @@ export function handlerso1Data(source) {
           "queueId",
           "gameDuration",
           "platformId",
+          // 战绩小助手对局评分（历史列表 KDA 后展示）
+          "score",
           // 概要链路（地址8）详情页按需补查 /api/detail 需要
           "gameId",
           "gameCreation",
