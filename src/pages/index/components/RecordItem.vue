@@ -117,17 +117,41 @@
               <i class="mr-1 ml-2 honor16 honor16-hurt"></i>
               {{ percentageConversion(item.defenseMax, 0) }}
             </view>
-            <!-- <view v-if="item.killsMax">
+            <view v-if="item.killsMax">
               <i class="mr-1 ml-2 honor16 honor16-kill"></i>
               {{ percentageConversion(item.killsMax, 0) }}
-            </view> -->
-            <!-- <view v-if="item.assistsMax">
+            </view>
+            <view v-if="item.assistsMax">
               <i class="mr-1 ml-2 honor16 honor16-attack"></i>
               {{ percentageConversion(item.assistsMax, 0) }}
-            </view> -->
+            </view>
             <view v-if="item.pentaKills">
               <i class="mr-1 ml-2 honor16 honor16-kill5"></i>
               {{ item.pentaKills }}
+            </view>
+            <view v-if="item.quadraKills">
+              <i class="mr-1 ml-2 honor16 honor16-kill4"></i>
+              {{ item.quadraKills }}
+            </view>
+            <view v-if="item.tripleKills">
+              <i class="mr-1 ml-2 honor16 honor16-kill3"></i>
+              {{ item.tripleKills }}
+            </view>
+            <view v-if="item.godLike">
+              <i class="mr-1 ml-2 honor16 honor16-god"></i>
+              {{ item.godLike }}
+            </view>
+            <view v-if="item.healMax">
+              <text class="mr-1 ml-2 text-green-500 font-bold">奶</text>
+              {{ item.healMax }}
+            </view>
+            <view v-if="item.mvp">
+              <i class="mr-1 ml-2 icon-mvp"></i>
+              {{ item.mvp }}
+            </view>
+            <view v-if="item.svp">
+              <i class="mr-1 ml-2 icon-svp"></i>
+              {{ item.svp }}
             </view>
           </view>
         </view>

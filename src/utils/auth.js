@@ -348,6 +348,10 @@ export function handlerso1Data(source) {
     haitunNextStartIdx: source?.haitunNextStartIdx,
     haitunHasMore: source?.haitunHasMore,
   };
+  // 仅部分链路带 MVP/SVP 标记（地址8概要）；无此数据的链路不下发 mvp/svp，避免展示成 0
+  const hasMvpData = (source.list ?? []).some(v =>
+    (v.participants ?? []).some(p => p?.wasMvp !== undefined)
+  );
   let baseInfo = {
     iconId: source?.baseInfo?.profileIconId ?? source.icon_id,
     name: source.label,
@@ -357,6 +361,12 @@ export function handlerso1Data(source) {
     lastGameDate: source?.baseInfo?.lastGameDate,
     wins: 0,
     losses: 0,
+    mvp: hasMvpData ? 0 : undefined,
+    svp: hasMvpData ? 0 : undefined,
+    healMax: hasMvpData ? 0 : undefined,
+    godLike: hasMvpData ? 0 : undefined,
+    tripleKills: hasMvpData ? 0 : undefined,
+    quadraKills: hasMvpData ? 0 : undefined,
     netVictoryField: 0,
     kills: 0,
     deaths: 0,
@@ -527,6 +537,30 @@ export function handlerso1Data(source) {
         kills: baseInfo.kills + yours.kills,
         deaths: baseInfo.deaths + yours.deaths,
         assists: baseInfo.assists + yours.assists,
+        mvp:
+          baseInfo.mvp !== undefined && yours.wasMvp
+            ? baseInfo.mvp + 1
+            : baseInfo.mvp,
+        svp:
+          baseInfo.svp !== undefined && yours.wasSvp
+            ? baseInfo.svp + 1
+            : baseInfo.svp,
+        healMax:
+          baseInfo.healMax !== undefined && yours.healMax
+            ? baseInfo.healMax + 1
+            : baseInfo.healMax,
+        godLike:
+          baseInfo.godLike !== undefined && yours.godLike
+            ? baseInfo.godLike + 1
+            : baseInfo.godLike,
+        tripleKills:
+          baseInfo.tripleKills !== undefined
+            ? baseInfo.tripleKills + (Number(yours.tripleKills) || 0)
+            : baseInfo.tripleKills,
+        quadraKills:
+          baseInfo.quadraKills !== undefined
+            ? baseInfo.quadraKills + (Number(yours.quadraKills) || 0)
+            : baseInfo.quadraKills,
       };
       // 伤害最高index
       let damageMaxIndex = 0;
@@ -592,6 +626,15 @@ export function handlerso1Data(source) {
             "assists",
             "pentaKills",
             "timeCCingOthers",
+            // 概要链路（地址8）自带的表现标记，直接透传
+            "damageMax",
+            "defenseMax",
+            "killsMax",
+            "assistsMax",
+            "healMax",
+            "godLike",
+            "tripleKills",
+            "quadraKills",
             "playerAugment1",
             "playerAugment2",
             "playerAugment3",
@@ -686,12 +729,18 @@ export function handlerso1Data(source) {
           "profileIcon",
           "riotIdGameName",
           "pentaKills",
+          "wasMvp",
+          "wasSvp",
         ]),
         riotIdGameName: yours.riotIdGameName || yours.summonerName,
         damageMax: mys?.damageMax,
         defenseMax: mys?.defenseMax,
         killsMax: mys?.killsMax,
         assistsMax: mys?.assistsMax,
+        healMax: mys?.healMax,
+        godLike: mys?.godLike,
+        tripleKills: mys?.tripleKills,
+        quadraKills: mys?.quadraKills,
         damageAll: mys?.damageAll,
         bearingInjuries: mys?.bearingInjuries,
         damageAllPer,
@@ -825,6 +874,10 @@ const RECORD_CACHE_FIELDS = [
   "avgGame_score",
   "mvp",
   "svp",
+  "healMax",
+  "godLike",
+  "tripleKills",
+  "quadraKills",
   "blackoutTimes",
   "blackoutWins",
   "blackMvp",
@@ -1064,8 +1117,9 @@ export function handlerMergeOld(source) {
               blackMvp: newTarget.blackMvp + sourceOne.blackMvp,
               blackSvp: newTarget.blackSvp + sourceOne.blackSvp,
               totalGames: newTarget.totalGames + sourceOne.totalGames,
-              mvp: newTarget.mvp + sourceOne.mvp,
-              svp: newTarget.svp + sourceOne.svp,
+              // 新链路（地址4-6）行没有 mvp/svp 字段，|| 0 避免 NaN
+              mvp: (newTarget.mvp || 0) + (sourceOne.mvp || 0),
+              svp: (newTarget.svp || 0) + (sourceOne.svp || 0),
               twoBlackWins: newTarget.twoBlackWins + sourceOne.twoBlackWins,
               twoBlack: newTarget.twoBlack + sourceOne.twoBlack,
               threeBlackWins:

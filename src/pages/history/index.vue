@@ -152,6 +152,24 @@
                         v-if="item.pentaKills"
                         class="honor16 honor16-kill5"
                       ></i>
+                      <i
+                        v-if="item.quadraKills"
+                        class="honor16 honor16-kill4"
+                      ></i>
+                      <i
+                        v-if="item.tripleKills"
+                        class="honor16 honor16-kill3"
+                      ></i>
+                      <i
+                        v-if="item.godLike"
+                        class="honor16 honor16-god"
+                      ></i>
+                      <text
+                        v-if="item.healMax"
+                        class="text-green-500 font-bold"
+                      >
+                        奶
+                      </text>
                       <text v-if="item.damageAllPer">
                         <text class="text-sm">攻</text>
                         <!-- <text :class="{ 'text-red-500': item.damageMax }">

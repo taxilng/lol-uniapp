@@ -852,6 +852,7 @@ function officialQueueId(gameModeId) {
   // 云函数使用 LOL 客户端 gameModeId；页面沿用 Match-V5 queueId。
   if (mode === 40) return 2400;
   if (mode === 36) return 1700;
+  if (mode === 2) return 31;
   return mode || 0;
 }
 
@@ -881,6 +882,9 @@ function normalizeOfficialParticipant(source, options = {}) {
     summonerName: source?.summonerName || "",
     teamId: Number(source?.teamId) || 0,
     win: !!options.win,
+    // /api/detail 只对被查询者返回 isMvp/isSvp，其他人无此字段则不展示
+    wasMvp: source?.isMvp ? "mvp" : undefined,
+    wasSvp: source?.isSvp ? "svp" : undefined,
     kills: Number(source?.kills) || 0,
     deaths: Number(source?.deaths) || 0,
     assists: Number(source?.assists) || 0,
@@ -1017,6 +1021,18 @@ function buildSummaryMatch(summary, ctx) {
         deaths: Number(summary.deaths) || 0,
         assists: Number(summary.assists) || 0,
         pentaKills: summary.pentaKill ? 1 : 0,
+        // MVP/SVP 标记，沿用地址1的 "mvp"/"svp" 字符串约定（HeroAvatar/统计都按此判断）
+        wasMvp: summary.isMvp ? "mvp" : "",
+        wasSvp: summary.isSvp ? "svp" : "",
+        // 概要自带的表现标记：最大伤害/承伤/人头/助攻/治疗、超神、三/四杀
+        damageMax: !!summary.mostDamage,
+        defenseMax: !!summary.mostDamageTaken,
+        killsMax: !!summary.mostKills,
+        assistsMax: !!summary.mostAssists,
+        healMax: !!summary.mostHeal,
+        godLike: !!summary.godLike,
+        tripleKills: summary.tripleKill ? 1 : 0,
+        quadraKills: summary.quadraKill ? 1 : 0,
         playerAugment1: augmentIds[0],
         playerAugment2: augmentIds[1],
         playerAugment3: augmentIds[2],
