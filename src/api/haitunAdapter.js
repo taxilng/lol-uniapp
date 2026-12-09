@@ -14,7 +14,9 @@ import { areaMap } from "@/utils/area";
  *   微信小程序直连模式会使用设置页填写的 AppSecret 换取 access_token，
  *   再调用 invokecloudfunction；AppSecret 只保存在当前用户本机。
  *   关闭直连时，微信小程序、H5、APP 通过 /haitun-history、/haitun-detail 代理。
- *   列表每页默认 10 场，可通过 pageSize 指定，nextStartIdx = startIdx + 实际返回条数。
+ *   单次请求最多返回 10 场（pageSize 传大值会被上游截断且 hasMore 判定失真），
+ *   固定按 10 条/次请求，nextStartIdx = startIdx + 实际返回条数；
+ *   需要更多时由 haitunHistoryFetchPlayerFull 循环递增 startIdx 分页拉取。
  * 云函数 /api/detail 提供真实 gameDuration、双方 10 人和全部强化；
  * 列表只调 /api/history 用概要组局（summaryOnly 标记），点开单局详情时
  * 再通过 haitunHistoryEnrichMatchDetail 查一次 /api/detail 补全 10 人数据。
@@ -1035,7 +1037,11 @@ async function haitunOfficialHistoryPage({
   startIdx = 0,
   pageSize = DEFAULT_HAITUN_HISTORY_PAGE_SIZE,
 }) {
-  const safePageSize = normalizeHaitunHistoryPageSize(pageSize);
+  // 上游云函数单次最多返回 10 条：pageSize 传大值时仍只回 10 条，且后端
+  // hasMore 按「返回条数 >= 请求 pageSize」计算会误判为 false。
+  // 这里统一固定 10 条/次，需要更多数据由 haitunHistoryFetchPlayerFull
+  // 循环递增 startIdx 分页拉取。
+  const safePageSize = DEFAULT_HAITUN_HISTORY_PAGE_SIZE;
   if (WECHAT_DIRECT_ENABLED) {
     const cloudPage = await wxCloudHistoryPage({
       gameName,
@@ -1384,6 +1390,7 @@ export async function haitunHistoryFetchPlayerFull({
   let loadedRawCount = 0;
   let loopCount = 0;
 
+  // 上游单次最多返回 10 条，这里按 10 条/次循环递增 startIdx，直到凑满目标条数
   while (hasMore && loadedRawCount < targetCount && loopCount < 100) {
     loopCount += 1;
     const pageResult = await haitunHistoryMatchPageWithMeta({
@@ -1397,7 +1404,7 @@ export async function haitunHistoryFetchPlayerFull({
       gameName: finalName,
       tagLine: finalTag,
       queueId,
-      pageSize: targetCount,
+      pageSize: DEFAULT_HAITUN_HISTORY_PAGE_SIZE,
     });
     pageResults.push(pageResult.matches);
     hasMore = pageResult.hasMore;
