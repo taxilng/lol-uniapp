@@ -78,12 +78,7 @@ const PROXIES = [
     stripPrefix: true,
     headers: {},
   },
-  {
-    prefix: "/haitun-api",
-    target: "https://lol.haitun.run",
-    stripPrefix: true,
-    headers: {},
-  },
+  // 海克斯大乱斗接口（lol.haitun.run）CORS 全开，前端直连，无需反代。
 ];
 
 // 逐跳头不能转发；其余请求头（尤其 x-* 自定义头与 authorization）必须全量透传，
