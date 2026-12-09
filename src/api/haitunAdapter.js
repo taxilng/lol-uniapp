@@ -11,8 +11,9 @@ import { areaMap } from "@/utils/area";
  *   POST /rest/gameInfo     单场对局详情（wins / loses 两套完整 10 人 participants）
  *
  * 地址8：完整历史来自「我的战绩小助手」云函数 /api/history，必须使用 startIdx 游标。
- *   微信小程序端直接 wx.cloud.callFunction 调用共享云环境，不需要 MINI_APP_SECRET；
- *   H5/APP 仍通过服务端 /haitun-history、/haitun-detail 代理，密钥不进入前端。
+ *   微信小程序端可直接 wx.cloud.callFunction 调用共享云环境，不需要 MINI_APP_SECRET；
+ *   未共享云环境时可关闭直连或自动回落到服务端代理。H5/APP 通过
+ *   /haitun-history、/haitun-detail 代理，密钥不进入前端。
  *   列表每页固定 10 场，nextStartIdx = startIdx + 实际返回条数。
  * 云函数 /api/detail 提供真实 gameDuration、双方 10 人和全部强化；
  * 地址7 的公开 gameLists 仍按 page/size 分页，地址8 使用独立游标链路。
@@ -31,10 +32,11 @@ import { areaMap } from "@/utils/area";
  */
 
 const HAITUN_BASE = "https://lol.haitun.run";
-const DEFAULT_HAITUN_BACKEND_BASE =
-  "https://37lgeq9cbqw7zfjc0n4.traesite.cn";
+const DEFAULT_HAITUN_BACKEND_BASE = "https://lolop.netlify.app";
 const CONFIGURED_HAITUN_BACKEND_BASE =
   import.meta.env && import.meta.env.VITE_HAITUN_API_BASE;
+const CONFIGURED_WECHAT_CLOUD =
+  import.meta.env && import.meta.env.VITE_HAITUN_WECHAT_CLOUD;
 const HAITUN_BACKEND_BASE = String(
   CONFIGURED_HAITUN_BACKEND_BASE !== undefined &&
     CONFIGURED_HAITUN_BACKEND_BASE !== null
@@ -56,10 +58,16 @@ const DEFAULT_ACCOUNT = {
 
 const WECHAT_CLOUD_ENV = "cloudbase-8g2hb4u25a76c100";
 const WECHAT_CLOUD_FUNCTION = "lol-zhangmeng-api";
+const WECHAT_CLOUD_ENABLED = !["0", "false", "off", "no"].includes(
+  String(CONFIGURED_WECHAT_CLOUD ?? "1")
+    .trim()
+    .toLowerCase()
+);
 
 const TOKEN_STORAGE_KEY = "haitunToken";
 const ACCOUNT_STORAGE_KEY = "haitunAccount";
 let wxCloudPromise = null;
+let wxCloudFallbackNoticeShown = false;
 const wxCloudIdentityCache = new Map();
 const wxCloudIdentityPending = new Map();
 
@@ -194,6 +202,7 @@ function haitunBackendPost(path, data = {}) {
 
 function getWechatCloud() {
   if (
+    !WECHAT_CLOUD_ENABLED ||
     typeof wx === "undefined" ||
     !wx.cloud ||
     typeof wx.cloud.callFunction !== "function"
@@ -215,6 +224,15 @@ function getWechatCloud() {
       });
   }
   return wxCloudPromise;
+}
+
+function reportWechatCloudFallback(error) {
+  if (wxCloudFallbackNoticeShown) return;
+  wxCloudFallbackNoticeShown = true;
+  console.warn(
+    "战绩小助手云环境不可用，地址8已切换到服务端代理",
+    error?.message || error
+  );
 }
 
 async function invokeWechatCloudFunction(payload) {
@@ -815,11 +833,16 @@ function buildOfficialMatch(summary, detail, ctx) {
 }
 
 async function haitunOfficialHistoryPage({ gameName, tagLine, startIdx = 0 }) {
-  const cloudPage = await wxCloudHistoryPage({
-    gameName,
-    tagLine,
-    startIdx,
-  });
+  let cloudPage = null;
+  try {
+    cloudPage = await wxCloudHistoryPage({
+      gameName,
+      tagLine,
+      startIdx,
+    });
+  } catch (error) {
+    reportWechatCloudFallback(error);
+  }
   if (cloudPage) {
     return {
       list: cloudPage.data,
@@ -847,11 +870,16 @@ async function haitunOfficialDetail({
   tagLine,
   summary,
 }) {
-  const cloudDetail = await wxCloudDetail({
-    gameName,
-    tagLine,
-    summary,
-  });
+  let cloudDetail = null;
+  try {
+    cloudDetail = await wxCloudDetail({
+      gameName,
+      tagLine,
+      summary,
+    });
+  } catch (error) {
+    reportWechatCloudFallback(error);
+  }
   if (cloudDetail) {
     return cloudDetail;
   }

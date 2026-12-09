@@ -455,9 +455,9 @@ export const wuwanBase = `https://cha.lolcha.cn`;
 // 与 lzyumi 的 /lzyumi/* 体系不兼容
 export const haitunBase = `https://lol.haitun.run`;
 
-// 地址8：我的战绩小助手完整历史。微信小程序端直接调用共享云函数 lol-zhangmeng-api；
-// H5/APP 请求 /haitun-history、/haitun-detail，由服务端代理云函数，密钥不下发到客户端。
-export const haitunHistoryBase = `https://37lgeq9cbqw7zfjc0n4.traesite.cn`;
+// 地址8：我的战绩小助手完整历史。H5 使用同源代理；未共享云环境的微信小程序
+// 和 APP 使用 Netlify 服务端代理，密钥不下发到客户端。
+export const haitunHistoryBase = `https://lolop.netlify.app`;
 
 // 地址1~5：微信小程序、H5、安卓 APK 通用
 // label：设置页下拉展示用（地址N + 域名简称/中文简称）；name 保持"地址N"不变（页面判断依赖它）
@@ -497,24 +497,24 @@ const commonBaseUrlList = [
 export const baseUrlList = [
   ...commonBaseUrlList,
   { name: "地址6", label: "地址6 · 吾玩战绩", value: wuwanBase },
-  { name: "地址7", label: "地址7 · 战绩小助手", value: haitunBase },
-  { name: "地址8", label: "地址8 · 战绩小助手", value: haitunHistoryBase },
+  { name: "地址7", label: "地址7 · 最近30场", value: haitunBase },
+  { name: "地址8", label: "地址8 · 未找到玩家", value: haitunHistoryBase },
 ];
 // #endif
 // #ifdef H5
 export const baseUrlList = [
   ...commonBaseUrlList,
   { name: "地址6", label: "地址6 · 吾玩战绩", value: "https://cha.lolcha.cn" },
-  { name: "地址7", label: "地址7 · 战绩小助手", value: haitunBase },
-  { name: "地址8", label: "地址8 · 战绩小助手", value: haitunHistoryBase },
+  { name: "地址7", label: "地址7 · 最近30场", value: haitunBase },
+  { name: "地址8", label: "地址8 · 未找到玩家", value: haitunHistoryBase },
 ];
 // #endif
 // #ifdef APP-PLUS
 export const baseUrlList = [
   ...commonBaseUrlList,
   { name: "地址6", label: "地址6 · 吾玩战绩", value: "https://cha.lolcha.cn" },
-  { name: "地址7", label: "地址7 · 战绩小助手", value: haitunBase },
-  { name: "地址8", label: "地址8 · 战绩小助手", value: haitunHistoryBase },
+  { name: "地址7", label: "地址7 · 最近30场", value: haitunBase },
+  { name: "地址8", label: "地址8 · 未找到玩家", value: haitunHistoryBase },
 ];
 // #endif
 // #ifndef MP-WEIXIN
