@@ -35,3 +35,6 @@ deploy-h5/public/
 
 # 应用发布标记文件
 .wbapp_*
+
+# Local Netlify folder
+.netlify
