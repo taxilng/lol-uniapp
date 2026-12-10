@@ -462,6 +462,20 @@ async function rawRequest(method, path, body = null, { auth = false, headers: ex
   if (httpStatus === 403 && isOriginDeniedPayload(payload)) {
     throw createOriginDeniedError(payload?.error || payload?.message || "");
   }
+  // 其他 403 业务拒绝（如「请前往个人中心签到领取赞助时长」的额度墙），
+  // 直接抛出服务端原文，避免被静默吞掉显示成空数据/查询失败。
+  // 注意：登录第一步固定返回 403 + CAPTCHA_REQUIRED，必须放行给
+  // wuwanWebLogin 走验证码流程，不能在这里抛。
+  if (
+    httpStatus === 403 &&
+    (payload?.error || payload?.message) &&
+    payload?.code !== "CAPTCHA_REQUIRED"
+  ) {
+    const forbidden = new Error(payload.error || payload.message);
+    forbidden.code = "WUWAN_FORBIDDEN";
+    forbidden.httpStatus = 403;
+    throw forbidden;
+  }
   if (httpStatus >= 500) {
     const detail =
       payload?.message ||

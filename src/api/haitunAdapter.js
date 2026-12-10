@@ -14,8 +14,12 @@ import { areaMap } from "@/utils/area";
  *   微信小程序直连模式会使用设置页填写的 AppSecret 换取 access_token，
  *   再调用 invokecloudfunction；AppSecret 只保存在当前用户本机。
  *   关闭直连时，微信小程序、H5、APP 通过 /haitun-history、/haitun-detail 代理。
- *   列表每页默认 10 场，可通过 pageSize 指定，nextStartIdx = startIdx + 实际返回条数。
+ *   单次请求最多返回 10 场（pageSize 传大值会被上游截断且 hasMore 判定失真），
+ *   固定按 10 条/次请求，nextStartIdx = startIdx + 实际返回条数；
+ *   需要更多时由 haitunHistoryFetchPlayerFull 循环递增 startIdx 分页拉取。
  * 云函数 /api/detail 提供真实 gameDuration、双方 10 人和全部强化；
+ * 列表只调 /api/history 用概要组局（summaryOnly 标记），点开单局详情时
+ * 再通过 haitunHistoryEnrichMatchDetail 查一次 /api/detail 补全 10 人数据。
  * 地址7 的公开 gameLists 仍按 page/size 分页，地址8 使用独立游标链路。
  *
  * 公共参数：appkey=888666、VersionCode=269、ver=7.2、plat/channel=ios、wgt=0、timestamp(秒)
@@ -848,6 +852,7 @@ function officialQueueId(gameModeId) {
   // 云函数使用 LOL 客户端 gameModeId；页面沿用 Match-V5 queueId。
   if (mode === 40) return 2400;
   if (mode === 36) return 1700;
+  if (mode === 2) return 31;
   return mode || 0;
 }
 
@@ -877,6 +882,9 @@ function normalizeOfficialParticipant(source, options = {}) {
     summonerName: source?.summonerName || "",
     teamId: Number(source?.teamId) || 0,
     win: !!options.win,
+    // /api/detail 只对被查询者返回 isMvp/isSvp，其他人无此字段则不展示
+    wasMvp: source?.isMvp ? "mvp" : undefined,
+    wasSvp: source?.isSvp ? "svp" : undefined,
     kills: Number(source?.kills) || 0,
     deaths: Number(source?.deaths) || 0,
     assists: Number(source?.assists) || 0,
@@ -971,9 +979,74 @@ function buildOfficialMatch(summary, detail, ctx) {
     areaId: ctx.areaId,
     haitunAreaId: ctx.requestAreaId,
     win: selfWin,
+    score: detail?.score ?? summary?.score,
     championId: Number(summary?.champion?.id ?? detail?.champion?.id) || 0,
     teams,
     participants,
+  };
+}
+
+// 地址8列表提速：/api/history 概要没有装备/伤害数值/其他9人，直接用概要组一条
+// 只有自己的对局，不再逐场调 /api/detail（每页省 10 次请求）。
+// 缺失的数据由列表/详情页隐藏；点开单局详情时再用 haitunHistoryEnrichMatchDetail 补全。
+function buildSummaryMatch(summary, ctx) {
+  const championId = Number(summary.champion?.id) || 0;
+  const augmentIds = (Array.isArray(summary.augmentIds) ? summary.augmentIds : [])
+    .map(id => Number(id))
+    .filter(id => id > 0);
+  return {
+    gameId: summary.gameId,
+    gameCreation: summary.gameCreation,
+    gameStartTimestamp: summary.gameCreation,
+    gameDuration: Number(summary.gameDuration) || 0,
+    queueId: officialQueueId(summary.gameModeId),
+    gameMode: summary.gameMode,
+    gameModeId: summary.gameModeId,
+    platformId: ctx.serverId,
+    areaId: ctx.areaId,
+    haitunAreaId: ctx.requestAreaId,
+    win: !!summary.win,
+    // 战绩小助手的对局评分（如 "9.5"），历史列表 KDA 后展示
+    score: summary.score,
+    championId,
+    championBattleUrl: summary.championBattleUrl,
+    // 标记：该局只有概要数据，详情页需再查一次 /api/detail 补全 10 人
+    summaryOnly: true,
+    participants: [
+      {
+        puuid: ctx.puuid,
+        championId,
+        riotIdGameName: ctx.gameName || "",
+        riotIdTagline: ctx.tagLine || "",
+        win: !!summary.win,
+        teamId: 100,
+        kills: Number(summary.kills) || 0,
+        deaths: Number(summary.deaths) || 0,
+        assists: Number(summary.assists) || 0,
+        pentaKills: summary.pentaKill ? 1 : 0,
+        // MVP/SVP 标记，沿用地址1的 "mvp"/"svp" 字符串约定（HeroAvatar/统计都按此判断）
+        wasMvp: summary.isMvp ? "mvp" : "",
+        wasSvp: summary.isSvp ? "svp" : "",
+        // 概要自带的表现标记：最大伤害/承伤/人头/助攻/治疗、超神、三/四杀
+        damageMax: !!summary.mostDamage,
+        defenseMax: !!summary.mostDamageTaken,
+        killsMax: !!summary.mostKills,
+        assistsMax: !!summary.mostAssists,
+        healMax: !!summary.mostHeal,
+        godLike: !!summary.godLike,
+        tripleKills: summary.tripleKill ? 1 : 0,
+        quadraKills: summary.quadraKill ? 1 : 0,
+        playerAugment1: augmentIds[0],
+        playerAugment2: augmentIds[1],
+        playerAugment3: augmentIds[2],
+        playerAugment4: augmentIds[3],
+        playerAugment5: augmentIds[4],
+        playerAugment6: augmentIds[5],
+        areaId: ctx.requestAreaId,
+        haitunAreaId: ctx.requestAreaId,
+        challenges: {},
+      },
+    ],
   };
 }
 
@@ -983,7 +1056,11 @@ async function haitunOfficialHistoryPage({
   startIdx = 0,
   pageSize = DEFAULT_HAITUN_HISTORY_PAGE_SIZE,
 }) {
-  const safePageSize = normalizeHaitunHistoryPageSize(pageSize);
+  // 上游云函数单次最多返回 10 条：pageSize 传大值时仍只回 10 条，且后端
+  // hasMore 按「返回条数 >= 请求 pageSize」计算会误判为 false。
+  // 这里统一固定 10 条/次，需要更多数据由 haitunHistoryFetchPlayerFull
+  // 循环递增 startIdx 分页拉取。
+  const safePageSize = DEFAULT_HAITUN_HISTORY_PAGE_SIZE;
   if (WECHAT_DIRECT_ENABLED) {
     const cloudPage = await wxCloudHistoryPage({
       gameName,
@@ -1036,6 +1113,44 @@ async function haitunOfficialDetail({
 }
 
 /**
+ * 地址8：点开单局详情时再查一次 /api/detail，把概要对局补全成 10 人完整 Match-V5。
+ * match：列表里的 summaryOnly 对局（可被 handlerso1Data 加工过，但需保留 gameId）；
+ * player：玩家上下文 { puuid, serverId, areaId, haitunAreaId, lolId, gameName, tagLine, nameInfoNew }。
+ * 非概要对局原样返回；补全失败抛错由调用方决定回退展示。
+ */
+export async function haitunHistoryEnrichMatchDetail(match, player = {}) {
+  if (!match?.gameId || !match?.summaryOnly) return match;
+  let { gameName, tagLine } = player;
+  if (!gameName) {
+    const split = splitRiotId(player.nameInfoNew);
+    gameName = split.gameName;
+    tagLine = tagLine || split.tagLine;
+  }
+  const paramAreaId = resolveAreaId(player.haitunAreaId ?? player.areaId);
+  const viewAreaId = normalizeAreaId(player.areaId, paramAreaId);
+  const summary = {
+    gameId: match.gameId,
+    gameCreation: match.gameCreation ?? match.gameStartTimestamp,
+    gameModeId: match.gameModeId,
+    win: match.win,
+    championId: match.championId,
+    championBattleUrl: match.championBattleUrl,
+  };
+  const detail = await haitunOfficialDetail({ gameName, tagLine, summary });
+  if (!detail) return match;
+  const ctx = {
+    puuid: player.puuid,
+    serverId: player.serverId || serverIdOf(viewAreaId),
+    areaId: viewAreaId,
+    requestAreaId: paramAreaId,
+    lolId: player.lolId,
+    gameName,
+    tagLine,
+  };
+  return buildOfficialMatch(summary, detail, ctx);
+}
+
+/**
  * 地址8完整历史分页：默认每页 10 条，可通过 pageSize 指定，使用 startIdx 游标。
  */
 export async function haitunHistoryMatchPageWithMeta({
@@ -1068,19 +1183,8 @@ export async function haitunHistoryMatchPageWithMeta({
     gameName,
     tagLine,
   };
-  const matches = await mapWithConcurrency(page.list, 5, async summary => {
-    try {
-      const detail = await haitunOfficialDetail({
-        gameName,
-        tagLine,
-        summary,
-      });
-      return buildOfficialMatch(summary, detail, ctx);
-    } catch (error) {
-      // 云函数详情偶发失败时再试公开详情，避免整条历史消失。
-      return buildPublicMatch(summary, ctx).catch(() => null);
-    }
-  });
+  // 只用概要组局，不再逐场查详情；缺的数据由页面隐藏或详情页按需补全
+  const matches = page.list.map(summary => buildSummaryMatch(summary, ctx));
   const usableMatches = matches.filter(Boolean);
   return {
     matches:
@@ -1327,6 +1431,7 @@ export async function haitunHistoryFetchPlayerFull({
   let loadedRawCount = 0;
   let loopCount = 0;
 
+  // 上游单次最多返回 10 条，这里按 10 条/次循环递增 startIdx，直到凑满目标条数
   while (hasMore && loadedRawCount < targetCount && loopCount < 100) {
     loopCount += 1;
     const pageResult = await haitunHistoryMatchPageWithMeta({
@@ -1340,7 +1445,7 @@ export async function haitunHistoryFetchPlayerFull({
       gameName: finalName,
       tagLine: finalTag,
       queueId,
-      pageSize: targetCount,
+      pageSize: DEFAULT_HAITUN_HISTORY_PAGE_SIZE,
     });
     pageResults.push(pageResult.matches);
     hasMore = pageResult.hasMore;

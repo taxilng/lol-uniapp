@@ -513,7 +513,7 @@ const commonBaseUrlList = [
 export const baseUrlList = [
   ...commonBaseUrlList,
   { name: "地址6", label: "地址6 · 吾玩战绩", value: wuwanBase },
-  { name: "地址7", label: "地址7 · 最近30场", value: haitunBase },
+  { name: "地址7", label: "地址7 · 最近40场", value: haitunBase },
   { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
 ];
 // #endif
@@ -521,7 +521,7 @@ export const baseUrlList = [
 export const baseUrlList = [
   ...commonBaseUrlList,
   { name: "地址6", label: "地址6 · 吾玩战绩", value: "https://cha.lolcha.cn" },
-  { name: "地址7", label: "地址7 · 最近30场", value: haitunBase },
+  { name: "地址7", label: "地址7 · 最近40场", value: haitunBase },
   { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
 ];
 // #endif
@@ -529,7 +529,7 @@ export const baseUrlList = [
 export const baseUrlList = [
   ...commonBaseUrlList,
   { name: "地址6", label: "地址6 · 吾玩战绩", value: "https://cha.lolcha.cn" },
-  { name: "地址7", label: "地址7 · 最近30场", value: haitunBase },
+  { name: "地址7", label: "地址7 · 最近40场", value: haitunBase },
   { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
 ];
 // #endif

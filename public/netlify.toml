@@ -28,12 +28,6 @@
   force = true
 
 [[redirects]]
-  from = "/haitun-api/*"
-  to = "https://lol.haitun.run/:splat"
-  status = 200
-  force = true
-
-[[redirects]]
   from = "/bspapp/*"
   to = "https://fund-api-url.rabt.top/http/user-center/:splat"
   status = 200

@@ -164,7 +164,7 @@ CREATE_RESP="$(sh "$CLI" deployments create \
   --execution-config "$SRC/execution-config.json" \
   --app-tags 123,189 \
   --title "自动部署 $SHORT_SHA" \
-  --description "GitHub push 自动部署：commit $REMOTE_SHA（$SUBJECT）。流水线与 V25 一致：deploy-h5/server.js 运行时（端口 3000，MINI_APP_SECRET 已注入），/haitun-history、/haitun-detail 服务端处理器，/haitun-api 反代，/czj /wuwan-api origin/referer 注入，/bspapp 单上游，/leso /ape 直连。" 2>>"$LOG")"
+  --description "GitHub push 自动部署：commit $REMOTE_SHA（$SUBJECT）。流水线与 V25 一致：deploy-h5/server.js 运行时（端口 3000，MINI_APP_SECRET 已注入），/haitun-history、/haitun-detail 服务端处理器，/czj /wuwan-api origin/referer 注入，/bspapp 单上游，/leso /ape 直连。" 2>>"$LOG")"
 
 DEPLOY_ID="$(printf '%s' "$CREATE_RESP" | sed -n 's/.*"deployment_id":"\(dep_[a-z0-9]*\)".*/\1/p')"
 if [ -z "$DEPLOY_ID" ]; then

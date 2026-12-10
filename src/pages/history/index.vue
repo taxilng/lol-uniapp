@@ -117,6 +117,12 @@
                       {{ item.win ? "胜利" : "失败" }}
                       {{ `${item.kills}/${item.deaths}/${item.assists}` }}
                     </text>
+                    <text
+                      v-if="item.score"
+                      class="ml-2 px-2 py-0.5 rounded-full inline-block text-cyan-600 bg-cyan-100 text-xs"
+                    >
+                      {{ item.score }}
+                    </text>
                     <text class="ml-auto shrink-0 whitespace-nowrap">
                       {{ parseTime(item.gameStartTimestamp) }}
                     </text>
@@ -152,7 +158,25 @@
                         v-if="item.pentaKills"
                         class="honor16 honor16-kill5"
                       ></i>
-                      <text>
+                      <i
+                        v-if="item.quadraKills"
+                        class="honor16 honor16-kill4"
+                      ></i>
+                      <i
+                        v-if="item.tripleKills"
+                        class="honor16 honor16-kill3"
+                      ></i>
+                      <i
+                        v-if="item.godLike"
+                        class="honor16 honor16-god"
+                      ></i>
+                      <text
+                        v-if="item.healMax"
+                        class="text-green-500 font-bold"
+                      >
+                        奶
+                      </text>
+                      <text v-if="item.damageAllPer">
                         <text class="text-sm">攻</text>
                         <!-- <text :class="{ 'text-red-500': item.damageMax }">
                           {{ ((item.damageAll || 0) / 1000).toFixed(1) }}k
@@ -161,7 +185,7 @@
                           {{ item.damageAllPer }}
                         </text>
                       </text>
-                      <text>
+                      <text v-if="item.bearingInjuriesPer">
                         <text class="text-sm">承</text>
                         <!-- <text :class="{ 'text-cyan-500': item.defenseMax }">
                           {{ ((item.bearingInjuries || 0) / 1000).toFixed(1) }}k
@@ -171,7 +195,10 @@
                         </text>
                       </text>
                     </view>
-                    <text class="ml-auto shrink-0 whitespace-nowrap">
+                    <text
+                      class="ml-auto shrink-0 whitespace-nowrap"
+                      v-if="item.gameDuration"
+                    >
                       用时{{ secondsToHms(item.gameDuration) }}
                     </text>
                   </view>

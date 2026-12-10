@@ -348,6 +348,10 @@ export function handlerso1Data(source) {
     haitunNextStartIdx: source?.haitunNextStartIdx,
     haitunHasMore: source?.haitunHasMore,
   };
+  // 仅部分链路带 MVP/SVP 标记（地址8概要）；无此数据的链路不下发 mvp/svp，避免展示成 0
+  const hasMvpData = (source.list ?? []).some(v =>
+    (v.participants ?? []).some(p => p?.wasMvp !== undefined)
+  );
   let baseInfo = {
     iconId: source?.baseInfo?.profileIconId ?? source.icon_id,
     name: source.label,
@@ -357,6 +361,12 @@ export function handlerso1Data(source) {
     lastGameDate: source?.baseInfo?.lastGameDate,
     wins: 0,
     losses: 0,
+    mvp: hasMvpData ? 0 : undefined,
+    svp: hasMvpData ? 0 : undefined,
+    healMax: hasMvpData ? 0 : undefined,
+    godLike: hasMvpData ? 0 : undefined,
+    tripleKills: hasMvpData ? 0 : undefined,
+    quadraKills: hasMvpData ? 0 : undefined,
     netVictoryField: 0,
     kills: 0,
     deaths: 0,
@@ -397,7 +407,9 @@ export function handlerso1Data(source) {
     const gameStartTimestamp =
       source.list[source.list.length - 1].gameStartTimestamp;
     const startTime = parseTime(gameStartTimestamp);
-    let effectiveCompetition = source.list.filter(v => v.gameDuration > 180);
+    let effectiveCompetition = source.list.filter(
+      v => v.gameDuration > 180 || !v.gameDuration
+    );
     // 按照日期过滤数据
     if (source.dataRange?.before) {
       effectiveCompetition = effectiveCompetition.filter(v => {
@@ -452,10 +464,12 @@ export function handlerso1Data(source) {
       const yourIndex = v.participants.findIndex(
         x => x.puuid === source.baseInfo?.puuid
       );
+      // 概要链路（地址8）只有自己一名参与者，几黑/徽标/占比无法计算，需隐藏
+      const hasFullLineup = v.participants.length > 1;
       // 本场组队人数（几黑）：自己 + 同队中与本玩家同模式同队出现≥2场的队友
-      const premadeSize =
-        1 +
-        v.participants.filter((x, i) => {
+      const premadeSize = hasFullLineup
+        ? 1 +
+          v.participants.filter((x, i) => {
           const isYourTeam =
             (yourIndex < 5 && i < 5) || (yourIndex >= 5 && i >= 5);
           return (
@@ -464,7 +478,8 @@ export function handlerso1Data(source) {
             isYourTeam &&
             (premadeCoCount[`${v.queueId}_${x.puuid}`] || 0) >= 2
           );
-        }).length;
+        }).length
+        : 0;
       // console.log("你的index", yourIndex);
       const yourMatchPlayers = v.participants
         .map((v, i) => {
@@ -522,6 +537,30 @@ export function handlerso1Data(source) {
         kills: baseInfo.kills + yours.kills,
         deaths: baseInfo.deaths + yours.deaths,
         assists: baseInfo.assists + yours.assists,
+        mvp:
+          baseInfo.mvp !== undefined && yours.wasMvp
+            ? baseInfo.mvp + 1
+            : baseInfo.mvp,
+        svp:
+          baseInfo.svp !== undefined && yours.wasSvp
+            ? baseInfo.svp + 1
+            : baseInfo.svp,
+        healMax:
+          baseInfo.healMax !== undefined && yours.healMax
+            ? baseInfo.healMax + 1
+            : baseInfo.healMax,
+        godLike:
+          baseInfo.godLike !== undefined && yours.godLike
+            ? baseInfo.godLike + 1
+            : baseInfo.godLike,
+        tripleKills:
+          baseInfo.tripleKills !== undefined
+            ? baseInfo.tripleKills + (Number(yours.tripleKills) || 0)
+            : baseInfo.tripleKills,
+        quadraKills:
+          baseInfo.quadraKills !== undefined
+            ? baseInfo.quadraKills + (Number(yours.quadraKills) || 0)
+            : baseInfo.quadraKills,
       };
       // 伤害最高index
       let damageMaxIndex = 0;
@@ -587,6 +626,15 @@ export function handlerso1Data(source) {
             "assists",
             "pentaKills",
             "timeCCingOthers",
+            // 概要链路（地址8）自带的表现标记，直接透传
+            "damageMax",
+            "defenseMax",
+            "killsMax",
+            "assistsMax",
+            "healMax",
+            "godLike",
+            "tripleKills",
+            "quadraKills",
             "playerAugment1",
             "playerAugment2",
             "playerAugment3",
@@ -601,13 +649,18 @@ export function handlerso1Data(source) {
           bearingInjuries,
         };
       });
-      participants[damageMaxIndex].damageMax = true;
-      participants[defenseMaxIndex].defenseMax = true;
-      if ((Number(v.participants[controlMaxIndex].timeCCingOthers) || 0) > 0) {
-        participants[controlMaxIndex].controlMax = true;
+      // 只有一名参与者时（概要链路）没有比较意义，不设徽标
+      if (hasFullLineup) {
+        participants[damageMaxIndex].damageMax = true;
+        participants[defenseMaxIndex].defenseMax = true;
+        if (
+          (Number(v.participants[controlMaxIndex].timeCCingOthers) || 0) > 0
+        ) {
+          participants[controlMaxIndex].controlMax = true;
+        }
+        participants[killsMaxIndex].killsMax = true;
+        participants[assistsMaxIndex].assistsMax = true;
       }
-      participants[killsMaxIndex].killsMax = true;
-      participants[assistsMaxIndex].assistsMax = true;
       const yoursIndex = v.participants.findIndex(
         x => x.puuid === source.baseInfo?.puuid
       );
@@ -625,17 +678,20 @@ export function handlerso1Data(source) {
         (acc, x) => acc + (Number(x.bearingInjuries) || 0),
         0
       );
-      const damageAllPer = totalDamageAll
-        ? `${(((Number(mys?.damageAll) || 0) / totalDamageAll) * 100).toFixed(
-            0
-          )}%`
-        : "0%";
-      const bearingInjuriesPer = totalBearingInjuries
-        ? `${(
-            ((Number(mys?.bearingInjuries) || 0) / totalBearingInjuries) *
-            100
-          ).toFixed(0)}%`
-        : "0%";
+      // 缺队伍伤害数据时（概要链路）置空，列表隐藏「攻/承」
+      const damageAllPer =
+        hasFullLineup && totalDamageAll
+          ? `${(((Number(mys?.damageAll) || 0) / totalDamageAll) * 100).toFixed(
+              0
+            )}%`
+          : "";
+      const bearingInjuriesPer =
+        hasFullLineup && totalBearingInjuries
+          ? `${(
+              ((Number(mys?.bearingInjuries) || 0) / totalBearingInjuries) *
+              100
+            ).toFixed(0)}%`
+          : "";
       // 计算总的助攻次数，火盾次数
       baseInfo = {
         ...baseInfo,
@@ -655,6 +711,14 @@ export function handlerso1Data(source) {
           "queueId",
           "gameDuration",
           "platformId",
+          // 战绩小助手对局评分（历史列表 KDA 后展示）
+          "score",
+          // 概要链路（地址8）详情页按需补查 /api/detail 需要
+          "gameId",
+          "gameCreation",
+          "gameModeId",
+          "championBattleUrl",
+          "summaryOnly",
         ]),
         haitunAreaId: v.haitunAreaId ?? source?.haitunAreaId,
         premadeSize,
@@ -667,12 +731,18 @@ export function handlerso1Data(source) {
           "profileIcon",
           "riotIdGameName",
           "pentaKills",
+          "wasMvp",
+          "wasSvp",
         ]),
         riotIdGameName: yours.riotIdGameName || yours.summonerName,
         damageMax: mys?.damageMax,
         defenseMax: mys?.defenseMax,
         killsMax: mys?.killsMax,
         assistsMax: mys?.assistsMax,
+        healMax: mys?.healMax,
+        godLike: mys?.godLike,
+        tripleKills: mys?.tripleKills,
+        quadraKills: mys?.quadraKills,
         damageAll: mys?.damageAll,
         bearingInjuries: mys?.bearingInjuries,
         damageAllPer,
@@ -806,6 +876,10 @@ const RECORD_CACHE_FIELDS = [
   "avgGame_score",
   "mvp",
   "svp",
+  "healMax",
+  "godLike",
+  "tripleKills",
+  "quadraKills",
   "blackoutTimes",
   "blackoutWins",
   "blackMvp",
@@ -1045,8 +1119,9 @@ export function handlerMergeOld(source) {
               blackMvp: newTarget.blackMvp + sourceOne.blackMvp,
               blackSvp: newTarget.blackSvp + sourceOne.blackSvp,
               totalGames: newTarget.totalGames + sourceOne.totalGames,
-              mvp: newTarget.mvp + sourceOne.mvp,
-              svp: newTarget.svp + sourceOne.svp,
+              // 新链路（地址4-6）行没有 mvp/svp 字段，|| 0 避免 NaN
+              mvp: (newTarget.mvp || 0) + (sourceOne.mvp || 0),
+              svp: (newTarget.svp || 0) + (sourceOne.svp || 0),
               twoBlackWins: newTarget.twoBlackWins + sourceOne.twoBlackWins,
               twoBlack: newTarget.twoBlack + sourceOne.twoBlack,
               threeBlackWins:
