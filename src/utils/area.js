@@ -398,7 +398,7 @@ export const platformMap = {
 // strid → 数字大区 id，直接由 areaMap 全量生成（原手工表只有 7 个条目，
 // 祖安/诺克萨斯等大区映射不到，导致 handlerso1Data 组装的记录缺 areaId、列表「所属大区」空白）
 export const platform2areaId = Object.fromEntries(
-  Object.values(areaMap).map(item => [item.strid, item.id])
+  Object.values(areaMap).map(item => [item.strid, item.id]),
 );
 // 合并大区（联盟一~五区）也映射到对应的原服务器 id
 Object.assign(platform2areaId, {
@@ -457,8 +457,7 @@ export const haitunBase = `https://lol.haitun.run`;
 
 // 地址8：微信小程序默认走字节 Trae 服务端代理；安卓 App 默认直接调用
 // 微信接口，两侧都可通过 VITE_HAITUN_WECHAT_CLOUD 显式覆盖。
-let haitunHistoryBaseValue =
-  "https://37lgeq9cbqw7zfjc0n4.traesite.cn";
+let haitunHistoryBaseValue = "https://37lgeq9cbqw7zfjc0n4.traesite.cn";
 let defaultWechatDirectMode = "0";
 // #ifdef APP-PLUS
 defaultWechatDirectMode = "1";
@@ -468,7 +467,7 @@ const configuredWechatCloud =
 const wechatCloudEnabled = !["0", "false", "off", "no"].includes(
   String(configuredWechatCloud ?? defaultWechatDirectMode)
     .trim()
-    .toLowerCase()
+    .toLowerCase(),
 );
 if (wechatCloudEnabled) {
   haitunHistoryBaseValue = "https://api.weixin.qq.com";
@@ -515,7 +514,7 @@ export const baseUrlList = [
   ...commonBaseUrlList,
   { name: "地址6", label: "地址6 · 吾玩战绩", value: wuwanBase },
   { name: "地址7", label: "地址7 · 最近30场", value: haitunBase },
-  { name: "地址8", label: "地址8 · 未找到玩家", value: haitunHistoryBase },
+  { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
 ];
 // #endif
 // #ifdef H5
@@ -523,7 +522,7 @@ export const baseUrlList = [
   ...commonBaseUrlList,
   { name: "地址6", label: "地址6 · 吾玩战绩", value: "https://cha.lolcha.cn" },
   { name: "地址7", label: "地址7 · 最近30场", value: haitunBase },
-  { name: "地址8", label: "地址8 · 未找到玩家", value: haitunHistoryBase },
+  { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
 ];
 // #endif
 // #ifdef APP-PLUS
@@ -531,7 +530,7 @@ export const baseUrlList = [
   ...commonBaseUrlList,
   { name: "地址6", label: "地址6 · 吾玩战绩", value: "https://cha.lolcha.cn" },
   { name: "地址7", label: "地址7 · 最近30场", value: haitunBase },
-  { name: "地址8", label: "地址8 · 未找到玩家", value: haitunHistoryBase },
+  { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
 ];
 // #endif
 // #ifndef MP-WEIXIN
@@ -2745,7 +2744,6 @@ const yundingYxList = [
 export function getYundingYxInfo(chessId) {
   return yundingYxList.find(v => v.chessId === String(chessId))?.name;
 }
-
 
 var yundingYxListBack = [
   {

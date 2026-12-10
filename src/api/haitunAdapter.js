@@ -1176,6 +1176,25 @@ function buildStatistics(matchHistory, puuid) {
   };
 }
 
+// 取最近一局的时间戳（毫秒）。matchHistory 调用方一般已按时间倒序，
+// 这里仍遍历取最大值兜底，并兼容秒级时间戳/字符串格式。
+function getLatestMatchTime(matchHistory) {
+  let latest = 0;
+  (matchHistory || []).forEach(match => {
+    const raw = match?.gameStartTimestamp ?? match?.gameCreation;
+    if (raw === undefined || raw === null || raw === "") return;
+    const numeric = Number(raw);
+    let time;
+    if (Number.isFinite(numeric) && numeric > 0) {
+      time = numeric > 1e12 ? numeric : numeric * 1000;
+    } else {
+      time = new Date(String(raw).replace(/-/g, "/")).getTime();
+    }
+    if (Number.isFinite(time) && time > latest) latest = time;
+  });
+  return latest || null;
+}
+
 function buildPlayerBase(summoner, matchHistory, finalAreaId, serverId) {
   const { puuid, gameName: finalName, tagLine: finalTag } = summoner;
   return {
@@ -1188,7 +1207,10 @@ function buildPlayerBase(summoner, matchHistory, finalAreaId, serverId) {
     // 战绩公开状态：页面读取 baseInfo.privacy === "PUBLIC"
     privacy: summoner.isHide ? "PRIVATE" : "PUBLIC",
     // 在线时间：页面读取 baseInfo.lastGameDate
-    lastGameDate: summoner.updateTime || matchHistory[0]?.gameStartTimestamp || null,
+    // 注意：search 接口的 updateTime 是「查询时刻」（每次请求都变，实测等于当前时间），
+    // 不是玩家在线时间。这里统一取最后一场对局的开始时间
+    // （matchHistory 已按 gameStartTimestamp 倒序，[0] 即最近一局）。
+    lastGameDate: getLatestMatchTime(matchHistory) || null,
   };
 }
 

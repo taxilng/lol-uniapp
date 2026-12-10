@@ -10,7 +10,7 @@
     "dev:custom": "uni -p",
     "dev:h5": "uni --mode h5",
     "dev:h5:ssr": "uni --ssr",
-    "serve:haitun": "node --env-file=.env.haitun.local deploy-h5/server.js",
+    "serve": "node --env-file=.env.haitun.local deploy-h5/server.js",
     "dev:mp-alipay": "uni -p mp-alipay",
     "dev:mp-baidu": "uni -p mp-baidu",
     "dev:mp-jd": "uni -p mp-jd",
