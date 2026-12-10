@@ -92,6 +92,10 @@ function wuwanBase() {
 }
 const POOL_KEY = "wuwanWebAccountPool";
 const INDEX_KEY = "wuwanWebAccountIndex";
+// 预置账号池：写死在代码里，首次运行时写入本地存储，设置页可继续增删
+const DEFAULT_ACCOUNT_POOL = [
+  { account: "fengxue1", password: "taxi138610" },
+];
 const LOGIN_PATH = "/api/login";
 const CAPTCHA_CHALLENGE = "/api/captcha/challenge";
 const CAPTCHA_VERIFY = "/api/captcha/verify";
@@ -103,8 +107,17 @@ const CAPTCHA_VERIFY = "/api/captcha/verify";
 function readPool() {
   try {
     const raw = uni.getStorageSync(POOL_KEY);
+    // 本地还没有账号池：把预置账号写入本地存储
+    if (raw === "" || raw === null || raw === undefined) {
+      uni.setStorageSync(POOL_KEY, JSON.stringify(DEFAULT_ACCOUNT_POOL));
+      return DEFAULT_ACCOUNT_POOL.map((item) => ({ ...item }));
+    }
     const list = typeof raw === "string" && raw ? JSON.parse(raw) : raw;
-    if (!Array.isArray(list)) return [];
+    // 账号池为空时同样回填预置账号，保证开箱即用
+    if (!Array.isArray(list) || !list.length) {
+      uni.setStorageSync(POOL_KEY, JSON.stringify(DEFAULT_ACCOUNT_POOL));
+      return DEFAULT_ACCOUNT_POOL.map((item) => ({ ...item }));
+    }
     const map = new Map();
     list.forEach((item) => {
       const account = String(typeof item === "string" ? item : item?.account ?? "").trim();
