@@ -130,7 +130,7 @@
                   <view class="text-xs mt-1 flex flex-wrap items-center gap-y-1">
                     <view class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                       <text class="text-slate-500">
-                        {{ levelConfig.game_mod[item.queueId] }}
+                        {{ gameModeName(item) }}
                       </text>
                       <text
                         v-if="item.premadeSize"
@@ -604,6 +604,15 @@ function showAugmentTip(e, id) {
 
 function hideAugmentTip() {
   augmentTip.value.visible = false;
+}
+
+// 战绩列表的模式文案：地址8直接用接口返回的 gameMode（如「重开局模式」），
+// 其他地址仍按 queueId 映射 game_mod
+function gameModeName(item) {
+  if (getBatchBaseUrlName() === "地址8" && item?.gameMode) {
+    return item.gameMode;
+  }
+  return levelConfig.game_mod[item.queueId];
 }
 
 function hideBrokenIcon(e) {
