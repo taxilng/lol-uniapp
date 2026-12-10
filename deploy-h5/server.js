@@ -264,6 +264,109 @@ async function invokeWechatCloudFunction(payload) {
 const summonerIdentityCache = new Map();
 const SUMMONER_CACHE_TTL = 6 * 60 * 60 * 1000;
 
+function wechatProfileIconId(profileIconUrl) {
+  const matched = String(profileIconUrl || "").match(
+    /\/(\d+)(?:\.(?:jpe?g|png|webp))?(?:\?.*)?$/i
+  );
+  return matched?.[1] || "";
+}
+
+function wechatGender(userGender) {
+  const numeric = Number(userGender);
+  if (numeric === 1) return "♂";
+  if (numeric === 2) return "♀";
+  const text = String(userGender || "").trim().toLowerCase();
+  if (["1", "m", "male", "男"].includes(text)) return "♂";
+  if (["2", "f", "female", "女"].includes(text)) return "♀";
+  return "";
+}
+
+function normalizeWechatCareer(identity, profile, lol, tft) {
+  const profileIconUrl = lol?.headUrl || identity.profileIconUrl || "";
+  return {
+    gameName: lol?.gameName || identity.summonerName || "",
+    profileIconId:
+      wechatProfileIconId(profileIconUrl) || identity.profileIconId || "",
+    profileIconUrl,
+    areaName: lol?.areaName || identity.areaName || "",
+    onlineText: lol?.onlineText || (identity.isOnline ? "游戏在线" : "游戏离线"),
+    onlineColor: lol?.onlineColor || "",
+    level: profile?.level ?? "",
+    latestLocation: profile?.latestLocation || "",
+    ipUpdateTime: profile?.ipUpdateTime || "",
+    communityLevel: profile?.communityLevel ?? "",
+    communityLevelDesc: profile?.communityLevelInfo?.desc || "",
+    gender: wechatGender(identity.userGender),
+    isPrivate: !!lol?.isPrivate,
+    lol: {
+      rankInfo: lol?.rankInfo || "",
+      gameMode: lol?.gameMode || "",
+      totalGames: String(lol?.totalGames ?? ""),
+      winRate: String(lol?.winRate ?? ""),
+      mvpSvpCount: String(lol?.mvpSvpCount ?? ""),
+      frequentChampions: (Array.isArray(lol?.frequentChampions)
+        ? lol.frequentChampions
+        : []
+      )
+        .map(champion => ({
+          iconUrl: champion?.iconUrl || "",
+          tag: champion?.tag || "",
+        }))
+        .filter(champion => champion.iconUrl),
+    },
+    tft: {
+      rankInfo: tft?.rankInfo || "",
+      totalGames: String(tft?.totalGames ?? ""),
+      topCount: String(tft?.topCount ?? ""),
+      top4Count: String(tft?.top4Count ?? ""),
+      recentRank: String(tft?.recentRank ?? ""),
+      collection: String(tft?.collection ?? ""),
+      isPrivate: !!tft?.isPrivate,
+    },
+  };
+}
+
+async function invokeWechatCareerPart(payload) {
+  const result = await invokeWechatCloudFunction(payload);
+  if (Number(result?.code) !== 0) {
+    const error = httpError(
+      502,
+      result?.message || result?.msg || "查询玩家资料失败"
+    );
+    error.data = result;
+    throw error;
+  }
+  return result.data || null;
+}
+
+async function resolveWechatCareer(identity) {
+  const results = await Promise.allSettled([
+    invokeWechatCareerPart({
+      path: "/api/user_profile",
+      httpMethod: "POST",
+      userId: identity.userId,
+    }),
+    invokeWechatCareerPart({
+      path: "/api/home_card",
+      httpMethod: "POST",
+      scene: identity.scene,
+    }),
+    invokeWechatCareerPart({
+      path: "/api/tft_card",
+      httpMethod: "POST",
+      scene: identity.scene,
+      tftScene: identity.tftScene || identity.scene,
+    }),
+  ]);
+  const profile = results[0].status === "fulfilled" ? results[0].value : null;
+  const lol = results[1].status === "fulfilled" ? results[1].value : null;
+  const tft = results[2].status === "fulfilled" ? results[2].value : null;
+  if (!profile && !lol && !tft) {
+    throw httpError(502, "查询玩家资料失败");
+  }
+  return normalizeWechatCareer(identity, profile, lol, tft);
+}
+
 async function resolveSummonerIdentity(gameName, tagLine, force = false) {
   const name = String(gameName || "").trim();
   const tag = String(tagLine || "").trim();
@@ -287,14 +390,39 @@ async function resolveSummonerIdentity(gameName, tagLine, force = false) {
     );
   }
   const identity = {
-    userId: result.data.userId,
-    scene: result.data.scene,
+    userId: String(result.data.userId),
+    scene: String(result.data.scene),
+    tftScene: String(result.data.tftScene || result.data.scene),
+    summonerName: result.data.summonerName || cacheKey,
+    profileIconUrl: result.data.profileIconUrl || "",
+    profileIconId:
+      result.data.profileIconId ||
+      wechatProfileIconId(result.data.profileIconUrl),
+    areaName: result.data.areaName || "",
+    userGender: result.data.userGender,
+    tier: result.data.tier || "",
+    isOnline: !!result.data.isOnline,
   };
   summonerIdentityCache.set(cacheKey, {
     identity,
     cachedAt: Date.now(),
   });
   return identity;
+}
+
+async function handleHaitunProfile(req, res) {
+  if (req.method !== "POST") {
+    return sendJson(res, 405, { code: 405, message: "只支持 POST", data: null });
+  }
+  const body = await readJsonBody(req);
+  const gameName = String(body.gameName || "").trim();
+  const tagLine = String(body.tagLine || "").trim();
+  const identity = await resolveSummonerIdentity(gameName, tagLine);
+  const career = await resolveWechatCareer(identity);
+  return sendJson(res, 200, {
+    code: 0,
+    data: career,
+  });
 }
 
 async function handleHaitunHistory(req, res) {
@@ -380,6 +508,10 @@ async function handleHaitunRoute(req, res) {
     }
     if (req.url === "/haitun-detail") {
       await handleHaitunDetail(req, res);
+      return true;
+    }
+    if (req.url === "/haitun-profile") {
+      await handleHaitunProfile(req, res);
       return true;
     }
   } catch (error) {

@@ -13,13 +13,16 @@ import { areaMap } from "@/utils/area";
  * 地址8：完整历史来自「我的战绩小助手」云函数 /api/history，必须使用 startIdx 游标。
  *   微信小程序直连模式会使用设置页填写的 AppSecret 换取 access_token，
  *   再调用 invokecloudfunction；AppSecret 只保存在当前用户本机。
- *   关闭直连时，微信小程序、H5、APP 通过 /haitun-history、/haitun-detail 代理。
+ *   关闭直连时，微信小程序、H5、APP 通过 /haitun-history、/haitun-detail、
+ *   /haitun-profile 代理。
  *   单次请求最多返回 10 场（pageSize 传大值会被上游截断且 hasMore 判定失真），
  *   固定按 10 条/次请求，nextStartIdx = startIdx + 实际返回条数；
  *   需要更多时由 haitunHistoryFetchPlayerFull 循环递增 startIdx 分页拉取。
  * 云函数 /api/detail 提供真实 gameDuration、双方 10 人和全部强化；
  * 列表只调 /api/history 用概要组局（summaryOnly 标记），点开单局详情时
  * 再通过 haitunHistoryEnrichMatchDetail 查一次 /api/detail 补全 10 人数据。
+ * 玩家资料和生涯来自 /api/summoner、/api/user_profile、/api/home_card、
+ * /api/tft_card，在完整历史查询时并行聚合，单个资料接口失败不影响战绩主链路。
  * 地址7 的公开 gameLists 仍按 page/size 分页，地址8 使用独立游标链路。
  *
  * 公共参数：appkey=888666、VersionCode=269、ver=7.2、plat/channel=ios、wgt=0、timestamp(秒)
@@ -102,6 +105,9 @@ let wechatAccessTokenCache = { token: "", expiresAt: 0 };
 let wechatAccessTokenPromise = null;
 const wxCloudIdentityCache = new Map();
 const wxCloudIdentityPending = new Map();
+const wxCloudCareerCache = new Map();
+const wxCloudCareerPending = new Map();
+const WX_CLOUD_CAREER_CACHE_TTL = 30 * 60 * 1000;
 
 function readAccount() {
   try {
@@ -423,6 +429,148 @@ function wxCloudIdentityKey(gameName, tagLine) {
   return `${String(gameName || "").trim()}#${String(tagLine || "").trim()}`.toLowerCase();
 }
 
+function wxCloudProfileIconId(profileIconUrl) {
+  const matched = String(profileIconUrl || "").match(
+    /\/(\d+)(?:\.(?:jpe?g|png|webp))?(?:\?.*)?$/i
+  );
+  return matched?.[1] || "";
+}
+
+function wxCloudGender(userGender) {
+  const numeric = Number(userGender);
+  if (numeric === 1) return "♂";
+  if (numeric === 2) return "♀";
+  const text = String(userGender || "").trim().toLowerCase();
+  if (["1", "m", "male", "男"].includes(text)) return "♂";
+  if (["2", "f", "female", "女"].includes(text)) return "♀";
+  return "";
+}
+
+function normalizeWxCloudCareer(identity, profile, lol, tft) {
+  const profileIconUrl = lol?.headUrl || identity.profileIconUrl || "";
+  const gameName = lol?.gameName || identity.summonerName || "";
+  return {
+    gameName,
+    profileIconId:
+      wxCloudProfileIconId(profileIconUrl) || String(identity.profileIconId || ""),
+    profileIconUrl,
+    areaName: lol?.areaName || identity.areaName || "",
+    onlineText:
+      lol?.onlineText || (identity.isOnline ? "游戏在线" : "游戏离线"),
+    onlineColor: lol?.onlineColor || "",
+    level: profile?.level ?? "",
+    latestLocation: profile?.latestLocation || "",
+    ipUpdateTime: profile?.ipUpdateTime || "",
+    communityLevel: profile?.communityLevel ?? "",
+    communityLevelDesc: profile?.communityLevelInfo?.desc || "",
+    gender: wxCloudGender(identity.userGender),
+    isPrivate: !!lol?.isPrivate,
+    lol: {
+      rankInfo: lol?.rankInfo || "",
+      gameMode: lol?.gameMode || "",
+      totalGames: String(lol?.totalGames ?? ""),
+      winRate: String(lol?.winRate ?? ""),
+      mvpSvpCount: String(lol?.mvpSvpCount ?? ""),
+      frequentChampions: (Array.isArray(lol?.frequentChampions)
+        ? lol.frequentChampions
+        : []
+      )
+        .map(champion => ({
+          iconUrl: champion?.iconUrl || "",
+          tag: champion?.tag || "",
+        }))
+        .filter(champion => champion.iconUrl),
+    },
+    tft: {
+      rankInfo: tft?.rankInfo || "",
+      totalGames: String(tft?.totalGames ?? ""),
+      topCount: String(tft?.topCount ?? ""),
+      top4Count: String(tft?.top4Count ?? ""),
+      recentRank: String(tft?.recentRank ?? ""),
+      collection: String(tft?.collection ?? ""),
+      isPrivate: !!tft?.isPrivate,
+    },
+  };
+}
+
+async function safeWxCloudData(payload, fallbackMessage) {
+  const result = await invokeWechatCloudFunction(payload);
+  if (!result) return null;
+  return unwrapWechatCloudResult(result, fallbackMessage);
+}
+
+async function wxCloudFetchCareer({ gameName, tagLine }) {
+  const identity = await wxCloudResolveIdentity({ gameName, tagLine });
+  if (!identity) return null;
+
+  const cacheKey = wxCloudIdentityKey(gameName, tagLine);
+  const cached = wxCloudCareerCache.get(cacheKey);
+  if (cached && Date.now() - cached.cachedAt < WX_CLOUD_CAREER_CACHE_TTL) {
+    return cached.career;
+  }
+  if (wxCloudCareerPending.has(cacheKey)) {
+    return wxCloudCareerPending.get(cacheKey);
+  }
+
+  const pending = Promise.allSettled([
+    safeWxCloudData(
+      {
+        path: "/api/user_profile",
+        httpMethod: "POST",
+        userId: identity.userId,
+      },
+      "查询战绩小助手玩家资料失败"
+    ),
+    safeWxCloudData(
+      {
+        path: "/api/home_card",
+        httpMethod: "POST",
+        scene: identity.scene,
+      },
+      "查询英雄联盟生涯失败"
+    ),
+    safeWxCloudData(
+      {
+        path: "/api/tft_card",
+        httpMethod: "POST",
+        scene: identity.scene,
+        tftScene: identity.tftScene || identity.scene,
+      },
+      "查询云顶之弈生涯失败"
+    ),
+  ])
+    .then(([profileResult, lolResult, tftResult]) => {
+      const profile =
+        profileResult.status === "fulfilled" ? profileResult.value : null;
+      const lol = lolResult.status === "fulfilled" ? lolResult.value : null;
+      const tft = tftResult.status === "fulfilled" ? tftResult.value : null;
+      if (!profile && !lol && !tft) return null;
+      const career = normalizeWxCloudCareer(identity, profile, lol, tft);
+      wxCloudCareerCache.set(cacheKey, {
+        career,
+        cachedAt: Date.now(),
+      });
+      return career;
+    })
+    .finally(() => {
+      wxCloudCareerPending.delete(cacheKey);
+    });
+
+  wxCloudCareerPending.set(cacheKey, pending);
+  return pending;
+}
+
+async function haitunFetchCareer({ gameName, tagLine }) {
+  if (WECHAT_DIRECT_ENABLED) {
+    return wxCloudFetchCareer({ gameName, tagLine });
+  }
+  const response = await haitunBackendPost("/haitun-profile", {
+    gameName,
+    tagLine,
+  });
+  return response?.data || null;
+}
+
 async function wxCloudResolveIdentity({ gameName, tagLine }) {
   const summonerName = tagLine
     ? `${String(gameName || "").trim()}#${String(tagLine || "").trim()}`
@@ -456,9 +604,15 @@ async function wxCloudResolveIdentity({ gameName, tagLine }) {
     const identity = {
       userId: String(data.userId),
       scene: String(data.scene),
+      tftScene: String(data.tftScene || data.scene),
       summonerName: data.summonerName || summonerName,
       profileIconUrl: data.profileIconUrl || "",
+      profileIconId:
+        data.profileIconId || wxCloudProfileIconId(data.profileIconUrl),
       areaName: data.areaName || "",
+      userGender: data.userGender,
+      tier: data.tier || "",
+      isOnline: !!data.isOnline,
     };
     wxCloudIdentityCache.set(cacheKey, identity);
     return identity;
@@ -1318,6 +1472,19 @@ function buildPlayerBase(summoner, matchHistory, finalAreaId, serverId) {
   };
 }
 
+function applyCareerToPlayerBase(base, career) {
+  if (!career) return base;
+  return {
+    ...base,
+    level: career.level || base.level,
+    profileIconId: career.profileIconId || base.profileIconId,
+    gameName: career.gameName || base.gameName,
+    mlolgender: career.gender || "",
+    mlollatestLocation: career.latestLocation || "",
+    career,
+  };
+}
+
 /**
  * 地址7：公开 /rest/gameLists 的 page/size 分页。
  */
@@ -1412,7 +1579,13 @@ export async function haitunHistoryFetchPlayerFull({
   pageSize,
   queueId = 0,
 }) {
-  const summoner = await haitunResolveSummoner({ gameName, tagLine, areaId });
+  const [summoner, career] = await Promise.all([
+    haitunResolveSummoner({ gameName, tagLine, areaId }),
+    haitunFetchCareer({ gameName, tagLine }).catch(error => {
+      console.log("查询战绩小助手玩家生涯失败", error);
+      return null;
+    }),
+  ]);
   const {
     puuid,
     lolId,
@@ -1476,7 +1649,10 @@ export async function haitunHistoryFetchPlayerFull({
     areaId: finalAreaId,
     haitunAreaId,
     serverId,
-    base: buildPlayerBase(summoner, matchHistory, finalAreaId, serverId),
+    base: applyCareerToPlayerBase(
+      buildPlayerBase(summoner, matchHistory, finalAreaId, serverId),
+      career
+    ),
     matchHistory,
     hasMore,
     nextStartIdx: startIdx,

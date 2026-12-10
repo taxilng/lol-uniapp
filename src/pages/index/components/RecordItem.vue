@@ -200,6 +200,11 @@
           <text class="ml-2 text-blue-400">{{ info.value }}</text>
         </view>
       </view>
+      <CareerSummary
+        v-if="mode === 'detailed' && item.career"
+        class="mt-3"
+        :career="item.career"
+      />
       <template v-if="['地址4', '地址5', '地址6', '地址7', '地址8'].includes(batchBaseUrl) && mode === 'detailed'">
         <view class="flex flex-wrap mt-1 text-sm">
           <view v-if="item.damageMax">
@@ -294,6 +299,7 @@ import { ref, toRefs, computed } from "vue";
 
 import LolAvartar from "@/components/LolAvartar.vue";
 import PlayerAssets from "@/components/PlayerAssets.vue";
+import CareerSummary from "./CareerSummary.vue";
 import { EventBus } from "@/utils/event-bus.js";
 import { areaMap } from "@/utils/area.js";
 import {

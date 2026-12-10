@@ -72,6 +72,9 @@ export default defineConfig({
       "/haitun-detail": {
         target: "http://127.0.0.1:3100",
       },
+      "/haitun-profile": {
+        target: "http://127.0.0.1:3100",
+      },
     },
   },
 });

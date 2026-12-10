@@ -9,6 +9,23 @@ const MAX_PAGE_SIZE = 1000;
 let tokenCache = { token: "", expiresAt: 0 };
 const identityCache = new Map();
 
+function profileIconId(profileIconUrl) {
+  const matched = String(profileIconUrl || "").match(
+    /\/(\d+)(?:\.(?:jpe?g|png|webp))?(?:\?.*)?$/i
+  );
+  return matched?.[1] || "";
+}
+
+function genderText(userGender) {
+  const numeric = Number(userGender);
+  if (numeric === 1) return "♂";
+  if (numeric === 2) return "♀";
+  const text = String(userGender || "").trim().toLowerCase();
+  if (["1", "m", "male", "男"].includes(text)) return "♂";
+  if (["2", "f", "female", "女"].includes(text)) return "♀";
+  return "";
+}
+
 function getEnv(name) {
   if (globalThis.Netlify?.env?.get) return globalThis.Netlify.env.get(name);
   return globalThis.Deno?.env?.get(name);
@@ -94,6 +111,93 @@ async function invokeCloud(payload) {
   return data || {};
 }
 
+function normalizeCareer(identity, profile, lol, tft) {
+  const profileIconUrl = lol?.headUrl || identity.profileIconUrl || "";
+  return {
+    gameName: lol?.gameName || identity.summonerName || "",
+    profileIconId:
+      profileIconId(profileIconUrl) || identity.profileIconId || "",
+    profileIconUrl,
+    areaName: lol?.areaName || identity.areaName || "",
+    onlineText: lol?.onlineText || (identity.isOnline ? "游戏在线" : "游戏离线"),
+    onlineColor: lol?.onlineColor || "",
+    level: profile?.level ?? "",
+    latestLocation: profile?.latestLocation || "",
+    ipUpdateTime: profile?.ipUpdateTime || "",
+    communityLevel: profile?.communityLevel ?? "",
+    communityLevelDesc: profile?.communityLevelInfo?.desc || "",
+    gender: genderText(identity.userGender),
+    isPrivate: !!lol?.isPrivate,
+    lol: {
+      rankInfo: lol?.rankInfo || "",
+      gameMode: lol?.gameMode || "",
+      totalGames: String(lol?.totalGames ?? ""),
+      winRate: String(lol?.winRate ?? ""),
+      mvpSvpCount: String(lol?.mvpSvpCount ?? ""),
+      frequentChampions: (Array.isArray(lol?.frequentChampions)
+        ? lol.frequentChampions
+        : []
+      )
+        .map(champion => ({
+          iconUrl: champion?.iconUrl || "",
+          tag: champion?.tag || "",
+        }))
+        .filter(champion => champion.iconUrl),
+    },
+    tft: {
+      rankInfo: tft?.rankInfo || "",
+      totalGames: String(tft?.totalGames ?? ""),
+      topCount: String(tft?.topCount ?? ""),
+      top4Count: String(tft?.top4Count ?? ""),
+      recentRank: String(tft?.recentRank ?? ""),
+      collection: String(tft?.collection ?? ""),
+      isPrivate: !!tft?.isPrivate,
+    },
+  };
+}
+
+async function careerPart(payload) {
+  const result = await invokeCloud(payload);
+  if (Number(result?.code) !== 0) {
+    const error = new Error(
+      result?.message || result?.msg || "查询玩家资料失败"
+    );
+    error.status = 502;
+    throw error;
+  }
+  return result.data || null;
+}
+
+async function resolveCareer(identity) {
+  const results = await Promise.allSettled([
+    careerPart({
+      path: "/api/user_profile",
+      httpMethod: "POST",
+      userId: identity.userId,
+    }),
+    careerPart({
+      path: "/api/home_card",
+      httpMethod: "POST",
+      scene: identity.scene,
+    }),
+    careerPart({
+      path: "/api/tft_card",
+      httpMethod: "POST",
+      scene: identity.scene,
+      tftScene: identity.tftScene || identity.scene,
+    }),
+  ]);
+  const profile = results[0].status === "fulfilled" ? results[0].value : null;
+  const lol = results[1].status === "fulfilled" ? results[1].value : null;
+  const tft = results[2].status === "fulfilled" ? results[2].value : null;
+  if (!profile && !lol && !tft) {
+    const error = new Error("查询玩家资料失败");
+    error.status = 502;
+    throw error;
+  }
+  return normalizeCareer(identity, profile, lol, tft);
+}
+
 async function resolveIdentity(gameName, tagLine) {
   const name = String(gameName || "").trim();
   const tag = String(tagLine || "").trim();
@@ -124,11 +228,31 @@ async function resolveIdentity(gameName, tagLine) {
     throw error;
   }
   const identity = {
-    userId: result.data.userId,
-    scene: result.data.scene,
+    userId: String(result.data.userId),
+    scene: String(result.data.scene),
+    tftScene: String(result.data.tftScene || result.data.scene),
+    summonerName: result.data.summonerName || key,
+    profileIconUrl: result.data.profileIconUrl || "",
+    profileIconId:
+      result.data.profileIconId ||
+      profileIconId(result.data.profileIconUrl),
+    areaName: result.data.areaName || "",
+    userGender: result.data.userGender,
+    tier: result.data.tier || "",
+    isOnline: !!result.data.isOnline,
   };
   identityCache.set(key, { identity, cachedAt: Date.now() });
   return identity;
+}
+
+async function profile(request) {
+  const body = await request.json();
+  const identity = await resolveIdentity(body.gameName, body.tagLine);
+  const career = await resolveCareer(identity);
+  return json(200, {
+    code: 0,
+    data: career,
+  });
 }
 
 async function history(request) {
@@ -210,6 +334,7 @@ export default async function handler(request) {
     const pathname = new URL(request.url).pathname;
     if (pathname === "/haitun-history") return await history(request);
     if (pathname === "/haitun-detail") return await detail(request);
+    if (pathname === "/haitun-profile") return await profile(request);
     return json(404, { code: 404, message: "Not Found", data: null });
   } catch (error) {
     return json(Number(error?.status) || 500, {
@@ -221,5 +346,5 @@ export default async function handler(request) {
 }
 
 export const config = {
-  path: ["/haitun-history", "/haitun-detail"],
+  path: ["/haitun-history", "/haitun-detail", "/haitun-profile"],
 };

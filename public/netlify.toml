@@ -20,6 +20,10 @@
   function = "haitun-history"
   path = "/haitun-detail"
 
+[[edge_functions]]
+  function = "haitun-history"
+  path = "/haitun-profile"
+
 # 纯透传代理（上游不校验 Origin/Referer，redirect 代理即可）
 [[redirects]]
   from = "/leso/*"

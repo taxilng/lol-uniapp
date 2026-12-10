@@ -62,6 +62,11 @@
             </view>
           </view>
         </view>
+        <CareerSummary
+          v-if="recordData.career"
+          class="mt-2"
+          :career="recordData.career"
+        />
         <view
           v-if="recordData?.currentGame?.gameName"
           class="flex justify-center bg-violet-200 w-full p-2 items-center"
@@ -232,6 +237,7 @@ import {
 import { userHistoryStore } from "@/stores/userHistory";
 import HeroAvatar from "@/components/HeroAvatar.vue";
 import PlayerAssets from "@/components/PlayerAssets.vue";
+import CareerSummary from "./CareerSummary.vue";
 import useRewardedVideoAd from "@/useHooks/use_rewarded_video_ad";
 const { initVideoAd, showVideoAd } = useRewardedVideoAd();
 
@@ -408,6 +414,8 @@ const descriptionItems = computed(() => [
           : "",
   },
   { label: "IP", value: recordData.value.mlollatestLocation },
+  { label: "大区", value: recordData.value.career?.areaName },
+  { label: "在线状态", value: recordData.value.career?.onlineText },
   // {
   //   label: '全部大乱斗',
   //   value: recordData.value.allChaotic
