@@ -1,0 +1,26 @@
+{
+  "summoner": {
+    "id": 16354966151,
+    "puuid": "35c875ee-87bf-54c7-b56d-bb67d524802f",
+    "accountId": 16354966151,
+    "name": "不染纤尘醉自怜",
+    "internalName": "",
+    "profileIconId": 7312,
+    "level": 954,
+    "expPoints": 1034,
+    "levelAndXpVersion": 18685,
+    "revisionId": 0,
+    "revisionDate": 1796914990006,
+    "lastGameDate": 1796914990006,
+    "nameChangeFlag": false,
+    "unnamed": true,
+    "privacy": "PUBLIC",
+    "expToNextLevel": 2688,
+    "region_key": "NJ100",
+    "region_name": "祖安",
+    "gameName": "不染纤尘醉自怜",
+    "tagLine": "81565"
+  },
+  "regionKey": "NJ100",
+  "regionName": "联盟一区"
+}

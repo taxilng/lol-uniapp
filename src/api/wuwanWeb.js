@@ -802,3 +802,69 @@ export async function wuwanWebFetchPlayerFull({
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* 云顶之弈（TFT）                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 拉取云顶之弈玩家资料/段位/战绩。
+ * 接口与 LoL 同一套 hybrid 协议，只是路径换成 /api/tft/summoner/*。
+ */
+export async function wuwanWebFetchTftPlayerFull({
+  gameName,
+  tagLine,
+  areaId,
+  count = 10,
+}) {
+  const regionKey = regionKeyOf(areaId);
+  const name = tagLine ? `${gameName}#${tagLine}` : gameName;
+  const preview = await wuwanWebRequest("POST", "/api/summoner/preview", {
+    name,
+    region: regionKey,
+  });
+  const summoner = unwrap(preview, "summoner") ?? {};
+  const puuid = summoner?.puuid || summoner?.id;
+  if (!puuid) throw new Error(summoner?.error || summoner?.message || "未找到该召唤师");
+  const region =
+    summoner?.regionKey || summoner?.region_key || summoner?.region || regionKey;
+
+  const basePayload = {
+    region,
+    region_key: region,
+    regionKey: region,
+    puuid,
+    usePuuid: true,
+  };
+  const url = `/api/tft/summoner/${encodeURIComponent(puuid)}`;
+  const total = Math.max(1, Number(count) || 10);
+
+  const [profile, ranks] = await Promise.all([
+    wuwanWebRequest("POST", `${url}/profile`, basePayload),
+    wuwanWebRequest("POST", `${url}/ranks`, basePayload),
+  ]);
+
+  const matches = [];
+  const pageSize = 10;
+  for (let page = 0; matches.length < total; page += 1) {
+    const res = await wuwanWebRequest("POST", `${url}/matches`, {
+      ...basePayload,
+      page,
+      startIndex: page * pageSize,
+      count: pageSize,
+      pageSize,
+    });
+    const pageData = res?.data && typeof res.data === "object" ? res.data : res;
+    const list = Array.isArray(pageData?.matches) ? pageData.matches : [];
+    matches.push(...list);
+    if (!list.length || !pageData?.hasMore) break;
+  }
+
+  return {
+    puuid,
+    serverId: region,
+    profile: profile?.data || profile,
+    ranks: ranks?.data?.ranks || ranks?.ranks || [],
+    matches: matches.slice(0, total),
+  };
+}
+
