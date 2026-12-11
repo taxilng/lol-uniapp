@@ -1,5 +1,11 @@
 import { lesoNeedSign, lesoSignHeaders } from "@/utils/lesoSign";
 import {
+  LESO_TFT_MODE_LABEL,
+  LESO_TFT_QUEUE_TYPE,
+  lesoTftRankText,
+  normalizeLesoTftMatch,
+} from "@/utils/lesoTftMatch";
+import {
   clearMiniProgramSessionCookie,
   getMiniProgramSessionCookie,
   saveMiniProgramSessionCookie,
@@ -428,4 +434,210 @@ export function lesoCardData(body) {
 // 大区维护状态
 export function lesoLeagueMaintenance() {
   return lesoRequest("/system/league-maintenance");
+}
+
+/* ------------------------------------------------------------------ */
+/* 云顶之弈（TFT）                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 云顶战绩。官网网页端接口：POST /league/player/tft_match_analysis
+ * 请求体 { serverId, puuid, page, size }，服务端单页最多返回 20 场。
+ * 返回 Riot TFT Match-V5 格式，每场已含 8 名玩家的完整对局详情，
+ * 详情页直接渲染列表项，不需要再请求详情接口。
+ */
+export function lesoTftMatchAnalysis({ serverId, puuid, page = 1, size = 20 }) {
+  return lesoRequest("/league/player/tft_match_analysis", {
+    method: "POST",
+    body: { serverId, puuid, page, size },
+  });
+}
+
+const LESO_TFT_PAGE_SIZE = 20;
+const LESO_TFT_MATCH_CACHE = new Map();
+
+/** 云顶列表已包含完整对局详情，按 game_id 缓存在内存，详情页直接取用 */
+export function getLesoTftMatch(gameId) {
+  if (gameId === undefined || gameId === null) return null;
+  return LESO_TFT_MATCH_CACHE.get(String(gameId)) || null;
+}
+
+/** 刷新恢复：把 localStorage 中的 match 数组写回内存 Cache */
+export function restoreLesoTftMatchCache(matches) {
+  if (!Array.isArray(matches)) return;
+  matches.forEach(m => {
+    if (m && m.id) LESO_TFT_MATCH_CACHE.set(String(m.id), m);
+  });
+}
+
+function lesoTftFormatTime(seconds) {
+  const date = new Date(Number(seconds) * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = value => String(value).padStart(2, "0");
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}`;
+}
+
+/** 总览接口里的云顶段位（排位 / 狂暴 / 双人） */
+function lesoTftRankList(overview) {
+  const queues = overview?.ranked?.queues || {};
+  return Object.entries(LESO_TFT_QUEUE_TYPE).map(([queueType, type]) => {
+    const rank = queues[queueType] || {};
+    return {
+      queueType,
+      type,
+      label: LESO_TFT_MODE_LABEL[type],
+      tier: lesoTftRankText(rank),
+      rank: rank.rank || "",
+      leaguePoints: Number(rank.leaguePoints) || 0,
+      wins: Number(rank.wins) || 0,
+      losses: Number(rank.losses) || 0,
+      highestTier: lesoTftRankText({
+        tier: rank.highestTier,
+        rank: rank.highestRank,
+      }),
+      highestRank: rank.highestRank || "",
+      highestLabel: LESO_TFT_MODE_LABEL[type],
+    };
+  });
+}
+
+/**
+ * 查询云顶战绩并转换成 yundingQuery / YundingRecordCard 使用的数据结构。
+ */
+export async function lesoFetchYundingRecord({
+  gameName,
+  tagLine,
+  areaId,
+  count = 10,
+} = {}) {
+  const { puuid, serverId } = await lesoResolveSummoner({ gameName, tagLine });
+  if (!puuid || !serverId) throw new Error("未找到该召唤师");
+
+  // 段位/头像/等级来自总览接口，失败不影响战绩主链路
+  let overview = null;
+  try {
+    overview = await lesoOverview({ serverId, puuid });
+  } catch (error) {
+    console.log("搜联盟云顶总览查询失败", error);
+  }
+
+  const total = Math.max(1, Number(count) || 10);
+  const matches = [];
+  const seen = new Set();
+  for (let page = 1; matches.length < total; page += 1) {
+    const list = await lesoTftMatchAnalysis({
+      serverId,
+      puuid,
+      page,
+      size: LESO_TFT_PAGE_SIZE,
+    });
+    const rows = Array.isArray(list) ? list : [];
+    if (!rows.length) break;
+    rows.forEach(item => {
+      const normalized = normalizeLesoTftMatch(item, puuid);
+      if (!normalized || seen.has(String(normalized.id))) return;
+      seen.add(String(normalized.id));
+      matches.push(normalized);
+    });
+    if (rows.length < LESO_TFT_PAGE_SIZE) break;
+  }
+
+  // 分页可能因新对局插入而乱序，按开局时间倒序后再截取
+  matches.sort((a, b) => (b.gameCreation || 0) - (a.gameCreation || 0));
+  const sliced = matches.slice(0, total);
+  if (!sliced.length) throw new Error("未查询到云顶战绩");
+
+  const ranks = lesoTftRankList(overview);
+  const rankByType = new Map();
+  ranks.forEach(rank => {
+    if (rank.type) rankByType.set(rank.type, rank);
+  });
+
+  const groups = new Map();
+  LESO_TFT_MATCH_CACHE.clear();
+  const data = sliced.map(match => {
+    LESO_TFT_MATCH_CACHE.set(String(match.id), match);
+    const type = match.modeType;
+    let group = groups.get(type);
+    if (!group) {
+      group = { type, total: 0, wins: 0, top1: 0, top3: 0 };
+      groups.set(type, group);
+    }
+    const placement = Number(match.placement) || 0;
+    group.total += 1;
+    if (placement > 0 && placement <= 4) group.wins += 1;
+    if (placement === 1) group.top1 += 1;
+    if (placement > 0 && placement <= 3) group.top3 += 1;
+    return {
+      game_id: match.id,
+      ranking: placement,
+      // 评级只到 7（D），第 8 名按最低评级展示
+      game_score: Math.min(placement || 7, 7),
+      game_match_type: type,
+      end_time: Math.floor(
+        (Number(match.gameCreation) + Number(match.gameDuration) * 1000) / 1000
+      ),
+      set_number: match.setNumber,
+    };
+  });
+
+  const mapOneInfoList = [...groups.values()].map(group => {
+    const rank = rankByType.get(group.type);
+    const tier = rank?.tier || "";
+    return {
+      type: LESO_TFT_MODE_LABEL[group.type] || "云顶对弈",
+      tier,
+      winPoint:
+        tier && tier !== "未定级" ? Number(rank?.leaguePoints) || 0 : undefined,
+      total: group.total,
+      wins: group.wins,
+      top1Rate: ((group.top1 / group.total) * 100).toFixed(1),
+      topThreeRate: ((group.top3 / group.total) * 100).toFixed(1),
+    };
+  });
+
+  const totalGames = data.length;
+  const wins = mapOneInfoList.reduce((sum, item) => sum + item.wins, 0);
+  const losses = totalGames - wins;
+  const rate = totalGames ? ((wins / totalGames) * 100).toFixed(2) : "0.00";
+  const highestRank = ranks.find(
+    rank => rank.highestTier && rank.highestTier !== "未定级"
+  );
+  const base = overview?.base || {};
+  const nameInfoNew = tagLine ? `${gameName}#${tagLine}` : gameName;
+
+  return {
+    __lesoTft: true,
+    puuid,
+    serverId,
+    areaId,
+    name: gameName,
+    tagLine,
+    nameInfoNew,
+    iconId: base.profileIconId ?? "",
+    level: base.level ?? "",
+    message: "",
+    totalGames,
+    wins,
+    losses,
+    rate,
+    mvp: 0,
+    svp: 0,
+    blackoutTimes: 0,
+    startTime: lesoTftFormatTime(data[data.length - 1].end_time),
+    endTime: lesoTftFormatTime(data[0].end_time),
+    data,
+    battleInfo: {
+      nameInfoNew,
+      mapOneInfoList,
+      seasonInfoMap: {
+        totalGames,
+        totalRate: `${rate}%`,
+        maxTier: highestRank?.highestTier || "",
+        maxQueue: highestRank?.highestLabel || "",
+      },
+    },
+  };
 }

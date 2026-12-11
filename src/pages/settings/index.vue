@@ -552,6 +552,13 @@
                 :loading="wuwanWebTesting"
                 @click="testWuwanWebLogin"
               ></uv-button>
+              <uv-button
+                size="small"
+                type="warning"
+                text="签到"
+                :loading="wuwanWebCheckinLoading"
+                @click="wuwanWebCheckinAll"
+              ></uv-button>
               <!-- #ifdef MP-WEIXIN -->
               <uv-button
                 size="small"
@@ -678,6 +685,7 @@ import {
   addWuwanWebAccount,
   removeWuwanWebAccount,
   wuwanWebLogin,
+  wuwanWebCheckin,
   getWuwanWebBaseUrl,
   setWuwanWebBaseUrl,
 } from "@/api/wuwanWeb";
@@ -1092,6 +1100,7 @@ function clearHaitunMiniAppSecretInput() {
 const wuwanWebAccountInput = ref("");
 const wuwanWebPasswordInput = ref("");
 const wuwanWebTesting = ref(false);
+const wuwanWebCheckinLoading = ref(false);
 const wuwanWebAccountRows = ref([]);
 const wuwanWebPoolVisible = ref(false);
 const wuwanWebBaseInput = ref("");
@@ -1150,6 +1159,12 @@ async function testWuwanWebLogin() {
   try {
     const result = await wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
     if (result?.needCaptcha) {
+      // H5 端用户主动取消滑块 → 轻提示，可重新点击
+      if (result.userCancelled) {
+        uni.showToast({ title: result.message || "滑块验证已取消", icon: "none" });
+        return;
+      }
+      // APP / 小程序端不支持极验 SDK，或滑块加载失败 → 展示风控提示
       const level = result.riskLevel ? `（风险等级：${result.riskLevel}）` : "";
       uni.showModal({
         title: "被风控拦截",
@@ -1181,6 +1196,63 @@ async function testWuwanWebLogin() {
     wuwanWebTesting.value = false;
     buildWuwanWebRows();
   }
+}
+
+// 每日签到（吾玩战绩网页端）：遍历账号池逐个签到
+async function wuwanWebCheckinAll() {
+  const accountPool = getWuwanWebAccountPool();
+  if (!accountPool.length) {
+    uni.showToast({ title: "请先添加吾玩战绩账号", icon: "none" });
+    return;
+  }
+
+  const originalAccount = getWuwanWebCurrentAccount();
+  const results = [];
+  let hasFailure = false;
+
+  wuwanWebCheckinLoading.value = true;
+  uni.showLoading({ title: `签到 1/${accountPool.length}...` });
+  try {
+    for (let index = 0; index < accountPool.length; index += 1) {
+      const account = accountPool[index];
+      uni.showLoading({
+        title: `签到 ${index + 1}/${accountPool.length}...`,
+      });
+      if (!setWuwanWebCurrentAccount(account)) {
+        hasFailure = true;
+        results.push(`${account}：失败，账号不存在`);
+        continue;
+      }
+      try {
+        const res = await wuwanWebCheckin();
+        const alreadyCheckedIn =
+          res?.data?.alreadyCheckedIn ||
+          /已签到|已领取|重复签到/.test(String(res?.message || res?.data?.message || ""));
+        const msg = alreadyCheckedIn ? "今日已签到" : "签到成功";
+        results.push(`${account}：${msg}`);
+      } catch (error) {
+        hasFailure = true;
+        const errMsg = error?.message || "签到失败";
+        // 403 且提示「请前往个人中心签到领取赞助时长」表示当前是签到墙，不是签到接口本身报错
+        if (error?.code === "WUWAN_FORBIDDEN") {
+          results.push(`${account}：${errMsg}`);
+        } else {
+          results.push(`${account}：失败，${errMsg}`);
+        }
+      }
+    }
+  } finally {
+    if (originalAccount) setWuwanWebCurrentAccount(originalAccount);
+    wuwanWebCheckinLoading.value = false;
+    uni.hideLoading();
+    buildWuwanWebRows();
+  }
+
+  uni.showModal({
+    title: hasFailure ? "签到完成（部分失败）" : "全部签到完成",
+    content: results.join("\n"),
+    showCancel: false,
+  });
 }
 
 

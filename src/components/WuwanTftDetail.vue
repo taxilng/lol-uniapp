@@ -35,7 +35,7 @@
           :key="trait.id"
           class="flex items-center bg-slate-100 rounded px-2 py-1"
         >
-          <img class="w-5 h-5 mr-1" :src="trait.icon" alt="" />
+          <img v-if="trait.icon" class="w-5 h-5 mr-1" :src="trait.icon" alt="" />
           <text class="text-xs">{{ trait.name }}</text>
           <text class="text-xs text-blue-500 ml-1">{{ trait.units }}</text>
         </view>
@@ -47,7 +47,7 @@
           class="w-14 mr-2 mb-2"
         >
           <view class="relative">
-            <img class="w-14 h-14 rounded" :src="unit.icon" alt="" />
+            <img v-if="unit.icon" class="w-14 h-14 rounded" :src="unit.icon" alt="" />
             <text
               v-if="unit.starLevel"
               class="absolute bottom-0 right-0 text-xs text-yellow-300 px-1 rounded"
@@ -60,11 +60,18 @@
           <view class="flex justify-center flex-wrap">
             <img
               v-for="(item, itemIndex) in unit.items || []"
+              v-show="item.icon"
               :key="itemIndex"
               class="w-4 h-4 rounded m-0.5"
               :src="item.icon"
               alt=""
             />
+            <text
+              v-if="unit.items?.length && !unit.items.some(item => item.icon)"
+              class="text-xs text-gray-500"
+            >
+              {{ unit.items.map(item => item.name).join(" / ") }}
+            </text>
           </view>
         </view>
       </view>
@@ -81,6 +88,7 @@
         <view class="flex items-center justify-between">
           <view class="flex items-center min-w-0">
             <img
+              v-if="player.littleLegend?.icon"
               class="w-8 h-8 rounded-full mr-2 shrink-0"
               :src="player.littleLegend?.icon"
               alt=""
@@ -116,7 +124,7 @@
             :key="trait.id"
             class="flex items-center bg-slate-50 rounded px-1"
           >
-            <img class="w-4 h-4 mr-0.5" :src="trait.icon" alt="" />
+            <img v-if="trait.icon" class="w-4 h-4 mr-0.5" :src="trait.icon" alt="" />
             <text class="text-xs">{{ trait.name }}</text>
             <text class="text-xs text-blue-500 ml-0.5">{{ trait.units }}</text>
           </view>
@@ -128,7 +136,7 @@
             class="w-10 mr-1 mb-1"
           >
             <view class="relative">
-              <img class="w-10 h-10 rounded" :src="unit.icon" alt="" />
+              <img v-if="unit.icon" class="w-10 h-10 rounded" :src="unit.icon" alt="" />
               <text
                 v-if="unit.starLevel"
                 class="absolute bottom-0 right-0 text-xs text-yellow-300 px-0.5 rounded"
@@ -140,11 +148,18 @@
             <view class="flex justify-center flex-wrap">
               <img
                 v-for="(item, itemIndex) in unit.items || []"
+                v-show="item.icon"
                 :key="itemIndex"
                 class="w-3 h-3 rounded m-0.5"
                 :src="item.icon"
                 alt=""
               />
+              <text
+                v-if="unit.items?.length && !unit.items.some(item => item.icon)"
+                class="text-xs text-gray-500"
+              >
+                {{ unit.items.map(item => item.name).join(" / ") }}
+              </text>
             </view>
           </view>
         </view>

@@ -2,7 +2,7 @@
   <view
     class="max-w-screen-md mx-auto overflow-y-auto bg-slate-50 h-full flex flex-col"
   >
-    <WuwanTftDetail v-if="isWuwanTft" :match="wuwanMatch" />
+    <WuwanTftDetail v-if="isTftDetail" :match="wuwanMatch" />
     <template v-else>
     <template v-if="!userHistoryDetails.game_id">
       <uv-button
@@ -121,7 +121,8 @@
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from "vue";
+import { ref, watch } from "vue";
+import { onLoad } from "@dcloudio/uni-app";
 import LolAvartar from "@/components/LolAvartar.vue";
 import ChessHeroAvatar from "@/components/ChessHeroAvatar.vue";
 import ChessImages from "@/components/ChessImages.vue";
@@ -348,7 +349,7 @@ function getGameLevel(eloScore) {
 }
 
 const userHistoryDetails = ref({});
-const isWuwanTft = ref(false);
+const isTftDetail = ref(false);
 const wuwanMatch = ref(null);
 
 function getHistoryDetails() {
@@ -434,12 +435,43 @@ function handleShare() {
   );
 }
 
-onMounted(() => {
+onLoad(options => {
+  // 优先从 Pinia store 取数据（正常跳转场景）
   const gameDetails = historyStore.historyDetailObj ?? {};
-  const detail = historyStore.historyDetail ?? {};
-  // 地址6：列表数据已包含完整对局详情，直接渲染，不再请求详情接口
-  if (detail.__wuwanTft && detail.match) {
-    isWuwanTft.value = true;
+  let detail = historyStore.historyDetail ?? {};
+  // store 为空时从 localStorage 恢复（刷新场景）
+  if (!detail || Object.keys(detail).length === 0) {
+    try {
+      const cached = uni.getStorageSync("yundingDetailCache");
+      if (cached) {
+        detail = JSON.parse(cached);
+        // 同步回 store
+        historyStore.setHistoryDetail(detail);
+      }
+    } catch (e) {
+      console.log("恢复详情缓存失败", e);
+    }
+  }
+  // 同样恢复列表数据到 store，便于列表页返回时使用
+  if (!historyStore.historyList || Object.keys(historyStore.historyList).length === 0) {
+    try {
+      const listCached = uni.getStorageSync("yundingListCache");
+      if (listCached) {
+        historyStore.setHistoryList(JSON.parse(listCached));
+      }
+    } catch (e) {
+      console.log("恢复列表缓存失败", e);
+    }
+  }
+  // 地址4/地址5/地址6/地址7/地址8：列表数据已包含完整对局详情，直接渲染，不再请求详情接口
+  if (
+    (detail.__wuwanTft ||
+      detail.__czjTft ||
+      detail.__lesoTft ||
+      detail.__haitunTft) &&
+    detail.match
+  ) {
+    isTftDetail.value = true;
     wuwanMatch.value = detail.match;
     loading.value = false;
     return;

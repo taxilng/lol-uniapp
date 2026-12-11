@@ -214,6 +214,7 @@ import {
   replaceStrings,
 } from "@/utils/auth";
 import { userHistoryStore } from "@/stores/userHistory";
+import { slimYundingList } from "@/utils/yundingCache";
 import HeroAvatar from "@/components/HeroAvatar.vue";
 // import useRewardedVideoAd from "@/useHooks/use_rewarded_video_ad";
 // const { initVideoAd, showVideoAd } = useRewardedVideoAd();
@@ -400,8 +401,10 @@ function handleOpenHistory() {
   uni.setStorageSync("showTips", 1);
   showTips.value = 1;
   historyStore.setHistoryList(recordData.value);
+  // 持久化列表数据到 localStorage（精简后只保留页面用到的字段）
+  uni.setStorageSync("yundingListCache", JSON.stringify(slimYundingList(recordData.value)));
   navigateToWithLimit({
-    url: "/pages/history/yundingIndex",
+    url: "/pages/history/yundingIndex?source=card",
   });
 }
 // function handleOpenHistory() {

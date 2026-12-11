@@ -27,6 +27,9 @@ import {
   getInteractionSignals,
   initInteractionTracker,
 } from "@/utils/wuwanInteraction";
+// #ifdef H5
+import { showGeetestCaptcha } from "@/utils/geetestLoader";
+// #endif
 import { areaMap } from "@/utils/area";
 import {
   buildWuwanMatchStatistics,
@@ -99,6 +102,8 @@ const DEFAULT_ACCOUNT_POOL = [
 const LOGIN_PATH = "/api/login";
 const CAPTCHA_CHALLENGE = "/api/captcha/challenge";
 const CAPTCHA_VERIFY = "/api/captcha/verify";
+/** 极验 v4 captcha_id（从官网前端抓取，所有客户端共用） */
+const GEETEST_CAPTCHA_ID = "938480eede3d31765601fae97189c171";
 
 /* ------------------------------------------------------------------ */
 /* 账号池                                                              */
@@ -535,11 +540,11 @@ async function passPassiveCaptcha(scene = "login") {
   if (!info?.challengeId) {
     throw new Error(challenge?.data?.message || "验证码初始化失败");
   }
+
+  // 服务端风控判定高风险时返回 kind=slider，需要弹出极验滑块让用户手动完成。
+  console.log("[wuwan] challenge info:", JSON.stringify(info)?.slice(0, 800));
   if (info.kind && info.kind !== "nocaptcha") {
-    const error = new Error("服务端要求滑块验证");
-    error.code = "CAPTCHA_SLIDER";
-    error.riskLevel = info.riskLevel;
-    throw error;
+    return passSliderCaptcha(scene, info, clientHeader);
   }
 
   const pow = info.payload?.pow || {};
@@ -571,6 +576,77 @@ async function passPassiveCaptcha(scene = "login") {
   return verdict;
 }
 
+/**
+ * 极验滑块验证（高风险时服务端把无感验证升级为极验滑块）。
+ *
+ * 官网抓包确认的流程：
+ *   1. challenge 返回 kind="geetest" + captchaId + challengeId（无 sessionKey）
+ *   2. 用 captchaId 初始化极验 v4 SDK，弹出滑块让用户手动完成
+ *   3. 极验返回 { lot_number, pass_token, gen_time, captcha_output }
+ *   4. 极验参数直接和 scene、challengeId 平级放在 verify 请求体里（不嵌套、不二次加密、无 stage 字段）
+ *   5. verify 返回 { passed, ticket, score }
+ *   6. 登录时通过 x-captcha-ticket 头带上 ticket
+ *
+ * 仅 H5 端支持（需要 DOM + 极验 SDK）。
+ * APP / 小程序端不支持极验 SDK，直接抛 CAPTCHA_SLIDER 错误。
+ */
+async function passSliderCaptcha(scene, challengeInfo, clientHeader) {
+  // #ifdef H5
+  // 弹出极验滑块，等用户手动完成
+  let geetestResult;
+  try {
+    geetestResult = await showGeetestCaptcha(challengeInfo.captchaId || GEETEST_CAPTCHA_ID);
+  } catch (error) {
+    const wrapped = new Error(error?.message || "滑块验证失败");
+    wrapped.code = "CAPTCHA_SLIDER";
+    wrapped.riskLevel = challengeInfo.riskLevel || "high";
+    wrapped.userCancelled = /关闭|cancel/i.test(error?.message || "");
+    throw wrapped;
+  }
+
+  // 官网抓包确认的 verify 请求体格式：
+  // 极验参数直接和 scene、challengeId 平级放在 data 顶层，不嵌套、不二次加密、无 stage 字段。
+  // buildEnvelope 会把整个 body 通过 hybrid-v2 envelope 加密发给服务端。
+  const verifyBody = {
+    scene,
+    challengeId: challengeInfo.challengeId,
+    lot_number: geetestResult.lot_number,
+    captcha_output: geetestResult.captcha_output,
+    pass_token: geetestResult.pass_token,
+    gen_time: geetestResult.gen_time,
+  };
+
+  console.log("[wuwan] slider verify request body:", JSON.stringify(verifyBody));
+  let verified;
+  try {
+    verified = await rawRequest(
+      "POST",
+      CAPTCHA_VERIFY,
+      verifyBody,
+      { headers: clientHeader }
+    );
+  } catch (reqError) {
+    console.log("[wuwan] slider verify rawRequest threw:", reqError?.message, reqError?.code, reqError?.httpStatus, JSON.stringify(reqError?.responseData || {}));
+    throw reqError;
+  }
+  const verdict = verified?.data?.data || verified?.data;
+  console.log("[wuwan] slider verify response:", JSON.stringify(verified)?.slice(0, 800));
+  console.log("[wuwan] slider verify verdict:", JSON.stringify(verdict)?.slice(0, 500));
+  if (!verdict?.passed || !verdict?.ticket) {
+    throw new Error(verdict?.message || verified?.data?.message || "滑块验证未通过");
+  }
+  return verdict;
+  // #endif
+
+  // #ifndef H5
+  // APP / 小程序：没有 DOM 无法加载极验 SDK，仍然抛 CAPTCHA_SLIDER
+  const error = new Error("服务端要求滑块验证");
+  error.code = "CAPTCHA_SLIDER";
+  error.riskLevel = challengeInfo.riskLevel || "high";
+  throw error;
+  // #endif
+}
+
 function buildLoginBody(username, password) {
   return { username, email: "", code: "", password, confirmPassword: "" };
 }
@@ -598,6 +674,16 @@ export async function wuwanWebLogin({ account, password } = {}) {
       ticket = verdict.ticket;
     } catch (error) {
       if (error?.code === "CAPTCHA_SLIDER") {
+        // H5 端：用户主动取消滑块 → 提示已取消，可重试
+        if (error.userCancelled) {
+          return {
+            success: false,
+            needCaptcha: true,
+            userCancelled: true,
+            message: "滑块验证已取消，请重新点击测试登录",
+          };
+        }
+        // APP / 小程序端不支持极验 SDK，或滑块加载失败
         // 风险等级由官网按「出口网络」判定：本地宽带直连一般 low，
         // 走代理/VPN、机房或共享 NAT 出口基本都会被判 high 并升级滑块。
         return {
@@ -633,6 +719,27 @@ function ensureLogin() {
   if (!pool.length) throw new Error("请先在设置页添加吾玩战绩账号");
   if (readToken()) return Promise.resolve();
   return wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
+}
+
+/* ------------------------------------------------------------------ */
+/* 每日签到                                                            */
+/* ------------------------------------------------------------------ */
+
+const CHECKIN_PATH = "/api/user/check-in";
+
+/**
+ * 每日签到（吾玩战绩网页端）。
+ *
+ * 官网 API 路径：/api/user/check-in，走 hybrid 加密协议 POST，
+ * 需要携带登录 token（由 wuwanWebRequest 自动处理）。
+ *
+ * 签到前确保当前账号已登录，返回服务端原始响应。
+ * 服务端会区分「签到成功」和「今日已签到」两种情况，
+ * 调用方按需展示。
+ */
+export async function wuwanWebCheckin() {
+  const payload = await wuwanWebRequest("POST", CHECKIN_PATH);
+  return payload;
 }
 
 /* ------------------------------------------------------------------ */
