@@ -149,7 +149,9 @@ import {
   addUserList,
   addSelectedUserList,
   yundingDataProcessing,
+  getBatchBaseUrlName,
 } from "@/utils/auth";
+import { wuwanFetchYundingRecord } from "@/api/wuwanAdapter";
 import YundingRecordCard from "./YundingRecordCard.vue";
 import PasswordVerifiers from "./PasswordVerifiers.vue";
 import { userHistoryStore } from "@/stores/userHistory";
@@ -432,6 +434,36 @@ async function getHistoryOne() {
   //   console.log("密码错误22");
   //   return;
   // }
+  // 地址6（吾玩战绩）：走云顶专用接口
+  if (getBatchBaseUrlName() === "地址6") {
+    const nicknameArr = String(userInfo.value.nickname || "").split("#");
+    if (nicknameArr.length < 2) {
+      uni.showToast({
+        title: "加上尾标(#12345)",
+        icon: "error",
+      });
+      return;
+    }
+    loading.value = true;
+    try {
+      recordData.value = await wuwanFetchYundingRecord({
+        gameName: nicknameArr[0],
+        tagLine: nicknameArr[1],
+        areaId: userInfo.value.areaId,
+        count: userInfo.value.num,
+      });
+      handleAfterSuccess();
+    } catch (error) {
+      console.log("云顶战绩查询失败", error);
+      uni.showToast({
+        title: error?.message || "查询数据失败，请重试",
+        icon: "error",
+      });
+    } finally {
+      loading.value = false;
+    }
+    return;
+  }
   const sign = getSign();
   loading.value = true;
   searchPlayerAll({

@@ -46,14 +46,17 @@ const PROXIES = [
   },
   {
     prefix: "/czj",
-    // chazhanji.cn 曾短暂对沙箱出口 IP 的 POST 断连，现已恢复；
-    // 自有代理直连，不再依赖第三方站点中转。
+    // chazhanji.cn 会对机房来源 IP 重置 API 请求（主页正常），
+    // 直连失败后自动切到 lolop 的 Netlify 边缘函数中转。
     target: "https://chazhanji.cn",
     stripPrefix: true,
     headers: {
       origin: "https://chazhanji.cn",
       referer: "https://chazhanji.cn/",
     },
+    fallbacks: [{ target: "https://lolop.netlify.app/czj", headers: {} }],
+    attempts: 2,
+    switchOnStatus: true,
   },
   {
     prefix: "/wuwan-api",
@@ -66,11 +69,20 @@ const PROXIES = [
   },
   {
     prefix: "/bspapp",
+    // 云函数 user-center 对机房来源 IP 会卡到平台 4000ms 上限被杀，
+    // 返回 HTTP 500 + errCode 50008，需要切到边缘函数中转。
     target: "https://fund-api-url.rabt.top/http/user-center",
     stripPrefix: true,
     headers: {},
     cors: true,
     rewriteCookie: true,
+    fallbacks: [
+      { target: "https://lolop.netlify.app/bspapp", headers: {} },
+      { target: "https://fundsforweb.netlify.app/bspapp", headers: {} },
+    ],
+    attempts: 1,
+    switchOnStatus: true,
+    failureBodyPattern: /"errCode"\s*:\s*"50008"/,
   },
   {
     prefix: "/ape",
@@ -526,10 +538,7 @@ async function handleHaitunRoute(req, res) {
   return false;
 }
 
-function proxyRequest(req, res, rule) {
-  const sub = req.url.slice(rule.prefix.length) || "/";
-  const targetUrl = new URL(rule.target + sub);
-
+function buildProxyHeaders(req, targetUrl, extra) {
   const headers = {
     // 固定 identity，避免处理上游 gzip 解压问题
     "accept-encoding": "identity",
@@ -550,50 +559,114 @@ function proxyRequest(req, res, rule) {
   delete headers.referer;
   headers["accept-encoding"] = "identity";
   headers.host = targetUrl.host;
-  Object.assign(headers, rule.headers);
+  Object.assign(headers, extra || {});
+  return headers;
+}
 
-  const hasBody = !["GET", "HEAD", "OPTIONS"].includes(req.method);
-  const upstreamReq = https.request(
-    targetUrl,
-    { method: req.method, headers, timeout: 15000 },
-    upstreamRes => {
-      const outHeaders = { ...upstreamRes.headers };
-      // 上游未压缩（identity），删掉压缩相关头避免客户端误解
-      delete outHeaders["content-encoding"];
-      delete outHeaders["content-length"];
-      delete outHeaders["transfer-encoding"];
-      if (rule.rewriteCookie && outHeaders["set-cookie"]) {
-        const cookies = [].concat(outHeaders["set-cookie"]).map(c =>
-          c.replace(/;\s*domain=[^;]+/gi, "").replace(/;\s*path=[^;]+/gi, "; Path=/")
-        );
-        outHeaders["set-cookie"] = cookies;
-      }
-      if (rule.cors) {
-        outHeaders["access-control-allow-origin"] =
-          req.headers.origin || "*";
-        outHeaders["access-control-allow-credentials"] = "true";
-        outHeaders["access-control-allow-methods"] = "GET, POST, OPTIONS";
-        outHeaders["access-control-allow-headers"] =
-          "content-type, authorization";
-      }
-      res.writeHead(upstreamRes.statusCode || 502, outHeaders);
-      upstreamRes.pipe(res);
-    }
-  );
-
-  upstreamReq.on("timeout", () => upstreamReq.destroy(new Error("upstream timeout")));
-  upstreamReq.on("error", err => {
-    if (!res.headersSent) {
-      res.writeHead(504, { "content-type": "application/json; charset=utf-8" });
-    }
-    res.end(JSON.stringify({ code: 504, message: "代理请求失败: " + err.message, data: null }));
+function readAll(stream) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    stream.on("data", chunk => chunks.push(chunk));
+    stream.on("end", () => resolve(Buffer.concat(chunks)));
+    stream.on("error", reject);
   });
+}
 
-  if (hasBody) {
-    req.pipe(upstreamReq);
-  } else {
+function requestOnce(req, rule, candidate, body) {
+  return new Promise((resolve, reject) => {
+    const sub = req.url.slice(rule.prefix.length) || "/";
+    const targetUrl = new URL(candidate.target + sub);
+    const headers = buildProxyHeaders(req, targetUrl, candidate.headers || rule.headers);
+    const upstreamReq = https.request(
+      targetUrl,
+      { method: req.method, headers, timeout: 15000 },
+      upstreamRes => resolve({ upstreamRes, targetUrl })
+    );
+    upstreamReq.on("timeout", () =>
+      upstreamReq.destroy(new Error("upstream timeout"))
+    );
+    upstreamReq.on("error", reject);
+    if (body && body.length) upstreamReq.write(body);
     upstreamReq.end();
+  });
+}
+
+function relayResponse(upstreamRes, res, rule, req, buffered) {
+  const outHeaders = { ...upstreamRes.headers };
+  // 上游未压缩（identity），删掉压缩相关头避免客户端误解
+  delete outHeaders["content-encoding"];
+  delete outHeaders["content-length"];
+  delete outHeaders["transfer-encoding"];
+  if (rule.rewriteCookie && outHeaders["set-cookie"]) {
+    const cookies = [].concat(outHeaders["set-cookie"]).map(c =>
+      c.replace(/;\s*domain=[^;]+/gi, "").replace(/;\s*path=[^;]+/gi, "; Path=/")
+    );
+    outHeaders["set-cookie"] = cookies;
   }
+  if (rule.cors) {
+    outHeaders["access-control-allow-origin"] = req.headers.origin || "*";
+    outHeaders["access-control-allow-credentials"] = "true";
+    outHeaders["access-control-allow-methods"] = "GET, POST, OPTIONS";
+    outHeaders["access-control-allow-headers"] = "content-type, authorization";
+  }
+  res.writeHead(upstreamRes.statusCode || 502, outHeaders);
+  if (buffered) res.end(buffered);
+  else upstreamRes.pipe(res);
+}
+
+// 依次尝试 target 与 fallbacks；连接失败或网关错误（可选 50008 平台超时）时切下一个上游
+async function proxyRequest(req, res, rule) {
+  const candidates = [
+    { target: rule.target, headers: rule.headers || {} },
+    ...(rule.fallbacks || []),
+  ];
+  const attempts = Number(rule.attempts) || 1;
+  const hasBody = !["GET", "HEAD", "OPTIONS"].includes(req.method);
+  // 需要重试时请求体必须可重放，先整体收下来
+  const body = hasBody ? await readAll(req) : null;
+
+  let lastError = null;
+  let lastStatus = 0;
+  for (const candidate of candidates) {
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      try {
+        const { upstreamRes, targetUrl } = await requestOnce(req, rule, candidate, body);
+        const status = upstreamRes.statusCode || 502;
+        if (rule.switchOnStatus && [502, 503, 504].includes(status)) {
+          lastStatus = status;
+          upstreamRes.resume();
+          console.log(`proxy ${req.method} ${targetUrl.pathname} gateway ${status}`);
+          continue;
+        }
+        if (rule.failureBodyPattern && status >= 400) {
+          const buffered = await readAll(upstreamRes);
+          if (rule.failureBodyPattern.test(buffered.toString("utf8"))) {
+            lastStatus = status;
+            console.log(`proxy ${req.method} ${targetUrl.pathname} platform-fail ${status}`);
+            continue;
+          }
+          return relayResponse(upstreamRes, res, rule, req, buffered);
+        }
+        return relayResponse(upstreamRes, res, rule, req);
+      } catch (error) {
+        lastError = error;
+        console.log(`proxy ${req.method} ${rule.prefix} error ${error && error.message}`);
+      }
+    }
+  }
+
+  if (!res.headersSent) {
+    res.writeHead(504, { "content-type": "application/json; charset=utf-8" });
+  }
+  res.end(
+    JSON.stringify({
+      code: 504,
+      message:
+        "代理请求失败: " +
+        (lastError ? lastError.message : "上游返回 " + lastStatus),
+      data: null,
+    })
+  );
 }
 
 function serveStatic(req, res) {
@@ -638,7 +711,21 @@ const server = http.createServer(async (req, res) => {
   }
   if (await handleHaitunRoute(req, res)) return;
   const rule = PROXIES.find(r => req.url === r.prefix || req.url.startsWith(r.prefix + "/"));
-  if (rule) return proxyRequest(req, res, rule);
+  if (rule) {
+    proxyRequest(req, res, rule).catch(error => {
+      if (!res.headersSent) {
+        res.writeHead(504, { "content-type": "application/json; charset=utf-8" });
+      }
+      res.end(
+        JSON.stringify({
+          code: 504,
+          message: "代理请求失败: " + (error && error.message),
+          data: null,
+        })
+      );
+    });
+    return;
+  }
   serveStatic(req, res);
 });
 

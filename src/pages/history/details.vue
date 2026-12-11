@@ -867,40 +867,41 @@ onMounted(() => {
     userHistoryDetails1.value = { ...userHistoryDetails };
   }
 
-  // 地址8概要对局（列表只查 /haitun-history）：点开详情时再查一次
-  // /haitun-detail 补全 10 人数据；失败则保留概要视图（缺失字段已隐藏）。
-  if (
+  // 地址7/8概要对局（列表只查概览接口）：点开详情时再补全 10 人数据；
+  // 失败则保留概要视图（缺失字段已隐藏）。
+  const needEnrichDetail =
     userHistoryDetails1.value.summaryOnly &&
     userHistoryDetails1.value.gameId &&
-    (userHistory.value?.puuid || userHistory.value?.nameInfoNew)
-  ) {
-    loading.value = true;
-    haitunHistoryEnrichMatchDetail(
-      userHistoryDetails1.value,
-      userHistory.value
-    )
-      .then(full => {
-        if (full && !full.summaryOnly) {
-          userHistoryDetails1.value = full;
-        }
-      })
-      .catch(error => {
-        console.log("补全对局详情失败", error);
-      })
-      .finally(() => {
-        loading.value = false;
-      });
-  }
-
+    (userHistory.value?.puuid || userHistory.value?.nameInfoNew);
   // 地址7海克斯模式（海克斯大乱斗/斗魂竞技场）：gameInfo 不带海克斯，
-  // 进详情后按 puuid 逐玩家查概要补全 10 人海克斯（内部有缓存与并发控制）
-  if (
+  // 补全详情后按 puuid 逐玩家查概要补全 10 人海克斯（内部有缓存与并发控制）
+  const needAugmentEnrich =
     getBatchBaseUrlName() === "地址7" &&
-    isHaitunAugmentMode(userHistoryDetails1.value.queueId)
-  ) {
-    haitunEnrichMatchAugments(userHistoryDetails1.value).then(() => {
-      // 触发 participants 重新渲染
-      userHistoryDetails1.value = { ...userHistoryDetails1.value };
+    isHaitunAugmentMode(userHistoryDetails1.value.queueId);
+
+  if (needEnrichDetail || needAugmentEnrich) {
+    loading.value = true;
+    (async () => {
+      if (needEnrichDetail) {
+        try {
+          const full = await haitunHistoryEnrichMatchDetail(
+            userHistoryDetails1.value,
+            userHistory.value
+          );
+          if (full && !full.summaryOnly) {
+            userHistoryDetails1.value = full;
+          }
+        } catch (error) {
+          console.log("补全对局详情失败", error);
+        }
+      }
+      if (needAugmentEnrich) {
+        await haitunEnrichMatchAugments(userHistoryDetails1.value);
+        // 触发 participants 重新渲染
+        userHistoryDetails1.value = { ...userHistoryDetails1.value };
+      }
+    })().finally(() => {
+      loading.value = false;
     });
   }
 });

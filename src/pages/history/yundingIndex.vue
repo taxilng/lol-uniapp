@@ -107,6 +107,7 @@ import {
   replaceStrings,
 } from "@/utils/auth";
 import { searchPlayerAll } from "@/axios/api";
+import { getWuwanTftMatch } from "@/api/wuwanAdapter";
 import { areaMap, levelConfig, platformMap } from "@/utils/area.js";
 import screenshot from "@/utils/screenshot";
 import { userHistoryStore } from "@/stores/userHistory";
@@ -118,6 +119,19 @@ const shareLoading = ref(false);
 // console.log(recordData.value);
 
 function handleOpenHistoryDetail(item) {
+  if (recordData.value.__wuwanTft) {
+    const match = getWuwanTftMatch(item.game_id);
+    if (!match) {
+      uni.showToast({ title: "详情已释放，请回首页重新查询", icon: "none" });
+      return;
+    }
+    historyStore.setHistoryList(recordData.value);
+    historyStore.setHistoryDetail({ __wuwanTft: true, match });
+    navigateToWithLimit({
+      url: "/pages/history/yundingDetails",
+    });
+    return;
+  }
   historyStore.setHistoryDetail(item);
   navigateToWithLimit({
     url: "/pages/history/yundingDetails",
@@ -162,6 +176,10 @@ function renderImg(messageDetail) {
 const loading = ref(false);
 
 function updateRecord() {
+  if (recordData.value.__wuwanTft) {
+    uni.showToast({ title: "地址6请回首页重新查询", icon: "none" });
+    return;
+  }
   const userHistory = historyStore.historyList ?? {};
   const { name: areaName } = areaMap[userHistory.areaId];
   loading.value = true;

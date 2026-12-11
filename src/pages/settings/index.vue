@@ -389,6 +389,7 @@
           </view>
         </view>
 
+        <!-- #ifndef H5 -->
         <!-- 查战绩账号池（峡谷查个分） -->
         <view class="pool-block">
           <view
@@ -466,6 +467,7 @@
             </view>
           </view>
         </view>
+        <!-- #endif -->
 
         <view class="pool-block">
           <view
@@ -627,7 +629,7 @@
     ></uv-picker>
     <uv-picker
       ref="pickerRef4"
-      :columns="[baseUrlList]"
+      :columns="[addressColumns]"
       keyName="label"
       @confirm="modeconfirm4"
     ></uv-picker>
@@ -1010,21 +1012,39 @@ function initDefaultPage() {
 
 // 接口地址
 const pickerRef4 = ref();
+// 接口地址下拉项：带原始下标，H5 需要隐藏地址5 且不能让后面的下标错位
+// （存储的 baseUrl 是 baseUrlList 的下标）
+const addressColumns = baseUrlList
+  .map((item, index) => ({ ...item, index }))
+  // #ifdef H5
+  // 地址5（峡谷查分）依赖 APP 环境，H5 直接隐藏
+  .filter(item => item.name !== "地址5")
+  // #endif
+  ;
 function openRolePick4() {
   pickerRef4.value.open();
 }
 function modeconfirm4(e) {
   // console.log("接口地址", e);
-  uni.setStorageSync("baseUrl", String(e?.indexs?.[0]));
+  const item = e?.value?.[0];
+  uni.setStorageSync("baseUrl", String(item?.index ?? e?.indexs?.[0]));
   // 回显带简称（label），纯展示；存储与判断仍用下标/地址名
-  baseUrl.value = e?.value?.[0]?.label ?? e?.value?.[0]?.name;
+  baseUrl.value = item?.label ?? item?.name;
   EventBus.emit("updateBaseUrl");
   getStorageStr();
 }
 
 const baseUrl = ref("地址1");
 function initBaseUrl() {
-  const idx = uni.getStorageSync("baseUrl");
+  let idx = uni.getStorageSync("baseUrl");
+  // #ifdef H5
+  // 地址5 在 H5 隐藏：已选中它的旧存储回落到地址1
+  if (baseUrlList?.[idx]?.name === "地址5") {
+    idx = 0;
+    uni.setStorageSync("baseUrl", "0");
+    EventBus.emit("updateBaseUrl");
+  }
+  // #endif
   baseUrl.value =
     baseUrlList?.[idx]?.label ?? baseUrlList?.[idx]?.name ?? "地址1";
 }

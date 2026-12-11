@@ -2,6 +2,8 @@
   <view
     class="max-w-screen-md mx-auto overflow-y-auto bg-slate-50 h-full flex flex-col"
   >
+    <WuwanTftDetail v-if="isWuwanTft" :match="wuwanMatch" />
+    <template v-else>
     <template v-if="!userHistoryDetails.game_id">
       <uv-button
         size="small"
@@ -114,6 +116,7 @@
         </view>
       </view>
     </view>
+    </template>
   </view>
 </template>
 
@@ -122,6 +125,7 @@ import { onMounted, ref, watch } from "vue";
 import LolAvartar from "@/components/LolAvartar.vue";
 import ChessHeroAvatar from "@/components/ChessHeroAvatar.vue";
 import ChessImages from "@/components/ChessImages.vue";
+import WuwanTftDetail from "@/components/WuwanTftDetail.vue";
 import {
   getYunDingDetailOneInfo,
   getYunDingDetailInfo,
@@ -344,6 +348,8 @@ function getGameLevel(eloScore) {
 }
 
 const userHistoryDetails = ref({});
+const isWuwanTft = ref(false);
+const wuwanMatch = ref(null);
 
 function getHistoryDetails() {
   getSimpleDetails();
@@ -431,6 +437,13 @@ function handleShare() {
 onMounted(() => {
   const gameDetails = historyStore.historyDetailObj ?? {};
   const detail = historyStore.historyDetail ?? {};
+  // 地址6：列表数据已包含完整对局详情，直接渲染，不再请求详情接口
+  if (detail.__wuwanTft && detail.match) {
+    isWuwanTft.value = true;
+    wuwanMatch.value = detail.match;
+    loading.value = false;
+    return;
+  }
   userHistory.value = historyStore.historyList ?? {};
   console.log("出发了吗", detail, userHistory.value);
   loading.value = false;

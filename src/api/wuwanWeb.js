@@ -92,6 +92,10 @@ function wuwanBase() {
 }
 const POOL_KEY = "wuwanWebAccountPool";
 const INDEX_KEY = "wuwanWebAccountIndex";
+// 预置账号池：写死在代码里，首次运行时写入本地存储，设置页可继续增删
+const DEFAULT_ACCOUNT_POOL = [
+  { account: "fengxue1", password: "taxi138610" },
+];
 const LOGIN_PATH = "/api/login";
 const CAPTCHA_CHALLENGE = "/api/captcha/challenge";
 const CAPTCHA_VERIFY = "/api/captcha/verify";
@@ -103,8 +107,17 @@ const CAPTCHA_VERIFY = "/api/captcha/verify";
 function readPool() {
   try {
     const raw = uni.getStorageSync(POOL_KEY);
+    // 本地还没有账号池：把预置账号写入本地存储
+    if (raw === "" || raw === null || raw === undefined) {
+      uni.setStorageSync(POOL_KEY, JSON.stringify(DEFAULT_ACCOUNT_POOL));
+      return DEFAULT_ACCOUNT_POOL.map((item) => ({ ...item }));
+    }
     const list = typeof raw === "string" && raw ? JSON.parse(raw) : raw;
-    if (!Array.isArray(list)) return [];
+    // 账号池为空时同样回填预置账号，保证开箱即用
+    if (!Array.isArray(list) || !list.length) {
+      uni.setStorageSync(POOL_KEY, JSON.stringify(DEFAULT_ACCOUNT_POOL));
+      return DEFAULT_ACCOUNT_POOL.map((item) => ({ ...item }));
+    }
     const map = new Map();
     list.forEach((item) => {
       const account = String(typeof item === "string" ? item : item?.account ?? "").trim();
@@ -786,6 +799,72 @@ export async function wuwanWebFetchPlayerFull({
           skinList: assetCounts.skins || [],
         }
       : undefined,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* 云顶之弈（TFT）                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 拉取云顶之弈玩家资料/段位/战绩。
+ * 接口与 LoL 同一套 hybrid 协议，只是路径换成 /api/tft/summoner/*。
+ */
+export async function wuwanWebFetchTftPlayerFull({
+  gameName,
+  tagLine,
+  areaId,
+  count = 10,
+}) {
+  const regionKey = regionKeyOf(areaId);
+  const name = tagLine ? `${gameName}#${tagLine}` : gameName;
+  const preview = await wuwanWebRequest("POST", "/api/summoner/preview", {
+    name,
+    region: regionKey,
+  });
+  const summoner = unwrap(preview, "summoner") ?? {};
+  const puuid = summoner?.puuid || summoner?.id;
+  if (!puuid) throw new Error(summoner?.error || summoner?.message || "未找到该召唤师");
+  const region =
+    summoner?.regionKey || summoner?.region_key || summoner?.region || regionKey;
+
+  const basePayload = {
+    region,
+    region_key: region,
+    regionKey: region,
+    puuid,
+    usePuuid: true,
+  };
+  const url = `/api/tft/summoner/${encodeURIComponent(puuid)}`;
+  const total = Math.max(1, Number(count) || 10);
+
+  const [profile, ranks] = await Promise.all([
+    wuwanWebRequest("POST", `${url}/profile`, basePayload),
+    wuwanWebRequest("POST", `${url}/ranks`, basePayload),
+  ]);
+
+  const matches = [];
+  const pageSize = 10;
+  for (let page = 0; matches.length < total; page += 1) {
+    const res = await wuwanWebRequest("POST", `${url}/matches`, {
+      ...basePayload,
+      page,
+      startIndex: page * pageSize,
+      count: pageSize,
+      pageSize,
+    });
+    const pageData = res?.data && typeof res.data === "object" ? res.data : res;
+    const list = Array.isArray(pageData?.matches) ? pageData.matches : [];
+    matches.push(...list);
+    if (!list.length || !pageData?.hasMore) break;
+  }
+
+  return {
+    puuid,
+    serverId: region,
+    profile: profile?.data || profile,
+    ranks: ranks?.data?.ranks || ranks?.ranks || [],
+    matches: matches.slice(0, total),
   };
 }
 

@@ -410,9 +410,10 @@ export function handlerso1Data(source) {
     const gameStartTimestamp =
       source.list[source.list.length - 1].gameStartTimestamp;
     const startTime = parseTime(gameStartTimestamp);
-    let effectiveCompetition = source.list.filter(
-      v => v.gameDuration > 180 || !v.gameDuration
-    );
+    // 重开局/过短对局：列表照常展示，只是不计入胜负/胜率/组队/表现等统计
+    const isRemakeMode = v => String(v?.gameMode || "").trim() === "重开局模式";
+    // 列表展示口径：全部对局都展示（含重开局、<180 秒的对局）
+    let effectiveCompetition = [...source.list];
     // 按照日期过滤数据
     if (source.dataRange?.before) {
       effectiveCompetition = effectiveCompetition.filter(v => {
@@ -441,9 +442,13 @@ export function handlerso1Data(source) {
           ].includes(v.queueId)
       );
     }
+    // 统计口径：重开局 + 时长 <180 秒的对局只展示、不参与统计
+    const countedCompetition = effectiveCompetition.filter(
+      v => !isRemakeMode(v) && (v.gameDuration > 180 || !v.gameDuration)
+    );
     // 组队（几黑）统计：同模式同队共同出现 ≥2 场的队友视为组队
     const premadeCoCount = {};
-    effectiveCompetition.forEach(v => {
+    countedCompetition.forEach(v => {
       const yourIdx = v.participants.findIndex(
         x => x.puuid === source.baseInfo?.puuid
       );
@@ -461,6 +466,8 @@ export function handlerso1Data(source) {
     const list = effectiveCompetition.map(v => {
       baseInfo.platformId = v.platformId;
       baseInfo.areaId = platform2areaId[v.platformId];
+      // 重开局只展示，不参与任何统计累计
+      const counted = !isRemakeMode(v);
       const yours = v.participants.find(
         x => x.puuid === source.baseInfo?.puuid
       );
@@ -500,71 +507,75 @@ export function handlerso1Data(source) {
           };
         })
         .filter(x => x.puuid !== source.baseInfo?.puuid);
-      if (yourMatchPlayersList.length) {
-        yourMatchPlayers.forEach(v => {
-          const has = yourMatchPlayersList.findIndex(x => x.puuid === v.puuid);
-          if (has === -1) {
-            yourMatchPlayersList.push(v);
-          } else {
-            yourMatchPlayersList[has].totalGames += 1;
-            yourMatchPlayersList[has].totalWins +=
-              (v.isYourTeam && v.win) || (!v.isYourTeam && !v.win) ? 1 : 0;
-            if (v.isYourTeam) {
-              yourMatchPlayersList[has].teamSession += 1;
-              yourMatchPlayersList[has].teamWins = v.win
-                ? yourMatchPlayersList[has].teamWins + 1
-                : yourMatchPlayersList[has].teamWins;
+      if (counted) {
+        if (yourMatchPlayersList.length) {
+          yourMatchPlayers.forEach(v => {
+            const has = yourMatchPlayersList.findIndex(x => x.puuid === v.puuid);
+            if (has === -1) {
+              yourMatchPlayersList.push(v);
             } else {
-              yourMatchPlayersList[has].opponentSession += 1;
-              yourMatchPlayersList[has].opponentWins = v.win
-                ? yourMatchPlayersList[has].opponentWins
-                : yourMatchPlayersList[has].opponentWins + 1;
+              yourMatchPlayersList[has].totalGames += 1;
+              yourMatchPlayersList[has].totalWins +=
+                (v.isYourTeam && v.win) || (!v.isYourTeam && !v.win) ? 1 : 0;
+              if (v.isYourTeam) {
+                yourMatchPlayersList[has].teamSession += 1;
+                yourMatchPlayersList[has].teamWins = v.win
+                  ? yourMatchPlayersList[has].teamWins + 1
+                  : yourMatchPlayersList[has].teamWins;
+              } else {
+                yourMatchPlayersList[has].opponentSession += 1;
+                yourMatchPlayersList[has].opponentWins = v.win
+                  ? yourMatchPlayersList[has].opponentWins
+                  : yourMatchPlayersList[has].opponentWins + 1;
+              }
             }
-          }
-        });
-      } else {
-        yourMatchPlayersList.push(...yourMatchPlayers);
+          });
+        } else {
+          yourMatchPlayersList.push(...yourMatchPlayers);
+        }
       }
       // console.log(
       //   "你的队友",
       //   yourMatchPlayersList.filter(v => v.totalGames > 1)
       // );
 
-      baseInfo = {
-        ...baseInfo,
-        wins: yours.win ? baseInfo.wins + 1 : baseInfo.wins,
-        losses: yours.win ? baseInfo.losses : baseInfo.losses + 1,
-        netVictoryField: yours.win
-          ? baseInfo.netVictoryField + 1
-          : baseInfo.netVictoryField - 1,
-        kills: baseInfo.kills + yours.kills,
-        deaths: baseInfo.deaths + yours.deaths,
-        assists: baseInfo.assists + yours.assists,
-        mvp:
-          baseInfo.mvp !== undefined && yours.wasMvp
-            ? baseInfo.mvp + 1
-            : baseInfo.mvp,
-        svp:
-          baseInfo.svp !== undefined && yours.wasSvp
-            ? baseInfo.svp + 1
-            : baseInfo.svp,
-        healMax:
-          baseInfo.healMax !== undefined && yours.healMax
-            ? baseInfo.healMax + 1
-            : baseInfo.healMax,
-        godLike:
-          baseInfo.godLike !== undefined && yours.godLike
-            ? baseInfo.godLike + 1
-            : baseInfo.godLike,
-        tripleKills:
-          baseInfo.tripleKills !== undefined
-            ? baseInfo.tripleKills + (Number(yours.tripleKills) || 0)
-            : baseInfo.tripleKills,
-        quadraKills:
-          baseInfo.quadraKills !== undefined
-            ? baseInfo.quadraKills + (Number(yours.quadraKills) || 0)
-            : baseInfo.quadraKills,
-      };
+      if (counted) {
+        baseInfo = {
+          ...baseInfo,
+          wins: yours.win ? baseInfo.wins + 1 : baseInfo.wins,
+          losses: yours.win ? baseInfo.losses : baseInfo.losses + 1,
+          netVictoryField: yours.win
+            ? baseInfo.netVictoryField + 1
+            : baseInfo.netVictoryField - 1,
+          kills: baseInfo.kills + yours.kills,
+          deaths: baseInfo.deaths + yours.deaths,
+          assists: baseInfo.assists + yours.assists,
+          mvp:
+            baseInfo.mvp !== undefined && yours.wasMvp
+              ? baseInfo.mvp + 1
+              : baseInfo.mvp,
+          svp:
+            baseInfo.svp !== undefined && yours.wasSvp
+              ? baseInfo.svp + 1
+              : baseInfo.svp,
+          healMax:
+            baseInfo.healMax !== undefined && yours.healMax
+              ? baseInfo.healMax + 1
+              : baseInfo.healMax,
+          godLike:
+            baseInfo.godLike !== undefined && yours.godLike
+              ? baseInfo.godLike + 1
+              : baseInfo.godLike,
+          tripleKills:
+            baseInfo.tripleKills !== undefined
+              ? baseInfo.tripleKills + (Number(yours.tripleKills) || 0)
+              : baseInfo.tripleKills,
+          quadraKills:
+            baseInfo.quadraKills !== undefined
+              ? baseInfo.quadraKills + (Number(yours.quadraKills) || 0)
+              : baseInfo.quadraKills,
+        };
+      }
       // 伤害最高index
       let damageMaxIndex = 0;
       // 承伤最高index
@@ -696,18 +707,20 @@ export function handlerso1Data(source) {
             ).toFixed(0)}%`
           : "";
       // 计算总的助攻次数，火盾次数
-      baseInfo = {
-        ...baseInfo,
-        damageMax: mys?.damageMax ? baseInfo.damageMax + 1 : baseInfo.damageMax,
-        defenseMax: mys?.defenseMax
-          ? baseInfo.defenseMax + 1
-          : baseInfo.defenseMax,
-        killsMax: mys?.killsMax ? baseInfo.killsMax + 1 : baseInfo.killsMax,
-        assistsMax: mys?.assistsMax
-          ? baseInfo.assistsMax + 1
-          : baseInfo.assistsMax,
-        pentaKills: mys?.pentaKills + baseInfo.pentaKills,
-      };
+      if (counted) {
+        baseInfo = {
+          ...baseInfo,
+          damageMax: mys?.damageMax ? baseInfo.damageMax + 1 : baseInfo.damageMax,
+          defenseMax: mys?.defenseMax
+            ? baseInfo.defenseMax + 1
+            : baseInfo.defenseMax,
+          killsMax: mys?.killsMax ? baseInfo.killsMax + 1 : baseInfo.killsMax,
+          assistsMax: mys?.assistsMax
+            ? baseInfo.assistsMax + 1
+            : baseInfo.assistsMax,
+          pentaKills: mys?.pentaKills + baseInfo.pentaKills,
+        };
+      }
       return {
         ...pick(v, [
           "gameStartTimestamp",
@@ -720,8 +733,12 @@ export function handlerso1Data(source) {
           "gameId",
           "gameCreation",
           "gameModeId",
+          // 地址8接口直接返回游戏模式文案（如「重开局模式」），列表直接展示
+          "gameMode",
           "championBattleUrl",
           "summaryOnly",
+          // 概要来源：public=地址7(gameInfo)、official=地址8(/api/detail)
+          "summarySource",
         ]),
         haitunAreaId: v.haitunAreaId ?? source?.haitunAreaId,
         premadeSize,
@@ -761,7 +778,8 @@ export function handlerso1Data(source) {
         participants,
       };
     });
-    baseInfo.totalGames = list.length;
+    // 总场次/胜率等统计只算计入的对局（重开局不计）
+    baseInfo.totalGames = countedCompetition.length;
     if (baseInfo.totalGames) {
       baseInfo.rate = ((baseInfo.wins / baseInfo.totalGames) * 100).toFixed(2);
       baseInfo.avgkills = +(baseInfo.kills / baseInfo.totalGames).toFixed(0);

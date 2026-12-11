@@ -38,6 +38,9 @@
           <text class="font-semibold text-indigo-600">{{
             career.lol.mvpSvpCount || "-"
           }}</text>
+          <text v-if="mvpSvpRate" class="ml-1 text-slate-400">{{
+            mvpSvpRate
+          }}</text>
         </text>
         <text v-if="career.lol.gameMode">{{ career.lol.gameMode }}</text>
       </view>
@@ -134,4 +137,13 @@ const hasTft = computed(
       props.career.tft.recentRank
     ),
 );
+
+// MVP/SVP 占比：MVP+SVP 数量 / 总场次，四舍五入到整数百分比（如 48/323 → 15%）
+const mvpSvpRate = computed(() => {
+  const countText = props.career?.lol?.mvpSvpCount;
+  const total = Number(props.career?.lol?.totalGames);
+  const count = Number(countText);
+  if (!countText || !Number.isFinite(count) || !total) return "";
+  return `${Math.round((count / total) * 100)}%`;
+});
 </script>
