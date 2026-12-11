@@ -13,8 +13,12 @@
  *     CommunityDragon — /game/assets/characters/{id_lower}/hud/{id_lower}_square.png
  *   棋子（棱彩音乐盛典 DA_18_* / DA_*18）：
  *     game.gtimg.cn — /images/lol/act/img/champion/{ChampionName}.png
- *     这些棋子本质是 LOL 原版英雄/野怪在 Set18 回归赛季中的复刻，
+ *     这些棋子本质是 LOL 原版英雄在 Set18 回归赛季中的复刻，
  *     CommunityDragon 不收录，但腾讯 game.gtimg.cn 的 champion 图标库完整覆盖。
+ *   野怪（回归赛季的 Riftbeast 系列：红Buff / 石甲虫 / 暗影狼 / 远古巨龙等）：
+ *     CommunityDragon — /game/assets/characters/tft18_{name}/{tft18_name}_square.png
+ *     少数单位（红锐喙雀、各类 mini）的方形图在 hud/ 子目录里。
+ *     这类单位不是可玩英雄，gtimg champion 库没有头像，只能用 CommunityDragon。
  *   装备：Data Dragon — https://ddragon.leagueoflegends.com/cdn/{ver}/img/tft-item/{id}.png
  *         ✓ TFT_Item_* / TFT16_Item_* / TFT5_Item_* 等均可用
  *   羁绊：暂无公开 CDN（CommunityDragon / Data Dragon 均不提供 TFT trait 图标）
@@ -72,7 +76,8 @@ const DA_CHAMPION_MAP = {
   Gromp18_AP: null,             // 巨型魔沼蛙（野怪）
   Lux18_Base: "Lux",            // 基础拉克丝
 
-  // 非英雄棋子（野怪/特殊单位）— 无 champion 头像
+  // 非英雄棋子（野怪/特殊单位）— gtimg 无 champion 头像，
+  // 实际图片由上方 DA_MONSTER_MAP 走 CommunityDragon 提供
   ElderDragon: null,            // 远古巨龙
   Brambleback: null,            // 红Buff（荆棘背甲兽）
   Cinderling: null,             // 石甲虫
@@ -87,6 +92,30 @@ const DA_CHAMPION_MAP = {
   Alune: "Aphelios",            // 月皎女神（非可玩英雄，用厄斐琉斯头像替代）
   Yunara: "Yunara",             // 新英雄，已在 gtimg 上
   Aphelios: "Aphelios",         // 厄斐琉斯
+};
+
+/**
+ * DA_18 野怪/非英雄单位 → CommunityDragon tft18_* 角色目录
+ *
+ * 这些单位在 Set18 回归赛季中作为「瑞兽」野怪登场，不是可玩英雄，
+ * 腾讯 gtimg 的 champion 图标库里没有它们，但 CommunityDragon 完整收录了
+ * 每个角色的方形头像（{folder}_square.png）。
+ *
+ * hud: true 表示该单位的方形图放在角色的 hud/ 子目录（实测只有红锐喙雀如此）。
+ */
+const DA_MONSTER_MAP = {
+  Sentry: { folder: "tft18_sentry" },            // 峡谷哨兵
+  Cinderling: { folder: "tft18_cinderling" },    // 石甲虫
+  Brambleback: { folder: "tft18_brambleback" },  // 红Buff
+  Murkwolf: { folder: "tft18_murkwolf" },        // 暗影狼
+  ElderDragon: { folder: "tft18_elderdragon" },  // 远古巨龙
+  Sentinel: { folder: "tft18_sentinel" },        // 石像鬼
+  Krug: { folder: "tft18_krug" },                // 石甲虫（大）
+  Gromp: { folder: "tft18_gromp" },              // 魔沼蛙
+  Gromp18_AP: { folder: "tft18_gromp" },         // 魔沼蛙（AP 变体）
+  Scuttlecrab: { folder: "tft18_scuttlecrab" },  // 峡谷蟹
+  CrimsonRaptor: { folder: "tft18_raptor", hud: true }, // 红锐喙雀
+  Kobuko: { folder: "tft18_kobuko" },            // 河道蟹
 };
 
 /**
@@ -155,8 +184,16 @@ export function tftUnitIconUrl(characterId) {
   if (/^DA[_]/i.test(id)) {
     const key = parseDaChampionKey(id);
     if (!key) return "";
+
+    // 野怪走 CommunityDragon 的角色方形头像
+    const monster = DA_MONSTER_MAP[key];
+    if (monster) {
+      const dir = monster.hud ? "hud/" : "";
+      return `${CDN_BASE}/assets/characters/${monster.folder}/${dir}${monster.folder}_square.png`;
+    }
+
     const championName = DA_CHAMPION_MAP[key];
-    if (!championName) return ""; // null = 野怪/无头像
+    if (!championName) return ""; // null = 暂无头像
     return `${GT_CHAMPION_BASE}/${championName}.png`;
   }
 
