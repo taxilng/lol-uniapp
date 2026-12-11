@@ -521,10 +521,11 @@ async function rawRequest(method, path, body = null, { auth = false, headers: ex
  *   3. verify 返回 ticket，登录时通过 x-captcha-ticket 头带上
  * challenge / verify 都需要 x-captcha-client 头，否则服务端报「缺少有效的验证凭据」。
  */
-async function passPassiveCaptcha(scene = "login") {
+async function passPassiveCaptcha(scene = "login", { auth = false } = {}) {
   if (typeof document !== "undefined") initInteractionTracker();
   const clientId = getCaptchaClientId();
   const clientHeader = { "x-captcha-client": clientId };
+  const reqOpts = { headers: clientHeader, auth };
 
   const challenge = await rawRequest(
     "POST",
@@ -534,7 +535,7 @@ async function passPassiveCaptcha(scene = "login") {
       fingerprint: collectFingerprint(),
       evidence: getInteractionEvidence(),
     },
-    { headers: clientHeader }
+    reqOpts
   );
   const info = challenge?.data?.data || challenge?.data;
   if (!info?.challengeId) {
@@ -544,7 +545,7 @@ async function passPassiveCaptcha(scene = "login") {
   // 服务端风控判定高风险时返回 kind=slider，需要弹出极验滑块让用户手动完成。
   console.log("[wuwan] challenge info:", JSON.stringify(info)?.slice(0, 800));
   if (info.kind && info.kind !== "nocaptcha") {
-    return passSliderCaptcha(scene, info, clientHeader);
+    return passSliderCaptcha(scene, info, clientHeader, { auth });
   }
 
   const pow = info.payload?.pow || {};
@@ -567,7 +568,7 @@ async function passPassiveCaptcha(scene = "login") {
       stage: "passive",
       encrypted,
     },
-    { headers: clientHeader }
+    reqOpts
   );
   const verdict = verified?.data?.data || verified?.data;
   if (!verdict?.passed || !verdict?.ticket) {
@@ -590,7 +591,7 @@ async function passPassiveCaptcha(scene = "login") {
  * 仅 H5 端支持（需要 DOM + 极验 SDK）。
  * APP / 小程序端不支持极验 SDK，直接抛 CAPTCHA_SLIDER 错误。
  */
-async function passSliderCaptcha(scene, challengeInfo, clientHeader) {
+async function passSliderCaptcha(scene, challengeInfo, clientHeader, { auth = false } = {}) {
   // #ifdef H5
   // 弹出极验滑块，等用户手动完成
   let geetestResult;
@@ -623,7 +624,7 @@ async function passSliderCaptcha(scene, challengeInfo, clientHeader) {
       "POST",
       CAPTCHA_VERIFY,
       verifyBody,
-      { headers: clientHeader }
+      { headers: clientHeader, auth }
     );
   } catch (reqError) {
     console.log("[wuwan] slider verify rawRequest threw:", reqError?.message, reqError?.code, reqError?.httpStatus, JSON.stringify(reqError?.responseData || {}));
@@ -733,13 +734,63 @@ const CHECKIN_PATH = "/api/user/check-in";
  * 官网 API 路径：/api/user/check-in，走 hybrid 加密协议 POST，
  * 需要携带登录 token（由 wuwanWebRequest 自动处理）。
  *
- * 签到前确保当前账号已登录，返回服务端原始响应。
- * 服务端会区分「签到成功」和「今日已签到」两种情况，
- * 调用方按需展示。
+ * 签到和登录一样可能被要求完成安全验证（CAPTCHA_REQUIRED）：
+ *   1. 先尝试签到 → 如果返回 CAPTCHA_REQUIRED，带着 auth token 走 passPassiveCaptcha
+ *   2. 拿到 ticket 后带上 x-captcha-ticket 头重新签到（不需要重新登录）
+ *
+ * 注意：签到验证码的 challenge 请求也需要携带 authorization 头（官网抓包确认），
+ * 所以不能 resetSession（那会清掉 token），passPassiveCaptcha 也要带 auth 调用。
+ *
+ * 返回 { success, needCaptcha, message, data }。
  */
 export async function wuwanWebCheckin() {
-  const payload = await wuwanWebRequest("POST", CHECKIN_PATH);
-  return payload;
+  await ensureLogin();
+  let { status, data } = await rawRequest("POST", CHECKIN_PATH, null, { auth: true });
+
+  // token 过期：清除旧 token 后重新登录，再重试签到
+  if (status === 401 || data?.code === "UNAUTHORIZED" || /Token已失效|未授权/i.test(data?.error || data?.message || "")) {
+    resetSession();
+    await wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
+    ({ status, data } = await rawRequest("POST", CHECKIN_PATH, null, { auth: true }));
+  }
+
+  // 签到被要求安全验证：带着 auth token 走 challenge → verify → 带 ticket 重试
+  if (getLoginResponseCode(data) === "CAPTCHA_REQUIRED") {
+    let ticket = "";
+    try {
+      const verdict = await passPassiveCaptcha("checkIn", { auth: true });
+      ticket = verdict.ticket;
+    } catch (error) {
+      if (error?.code === "CAPTCHA_SLIDER") {
+        if (error.userCancelled) {
+          return {
+            success: false,
+            needCaptcha: true,
+            userCancelled: true,
+            message: "滑块验证已取消，请重新点击签到",
+          };
+        }
+        return {
+          success: false,
+          needCaptcha: true,
+          riskLevel: error.riskLevel || "high",
+          message: error.message,
+        };
+      }
+      throw error;
+    }
+    // 拿到 ticket 后直接带 ticket 重新签到（不需要重新登录，token 仍在）
+    ({ status, data } = await rawRequest("POST", CHECKIN_PATH, null, {
+      auth: true,
+      headers: { "x-captcha-ticket": ticket },
+    }));
+  }
+
+  if (getLoginResponseCode(data) === "CAPTCHA_REQUIRED") {
+    return { success: false, needCaptcha: true, message: "安全验证未通过" };
+  }
+
+  return data;
 }
 
 /* ------------------------------------------------------------------ */

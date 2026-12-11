@@ -489,7 +489,7 @@
               <view class="account-table-row account-table-head">
                 <text class="flex-1">账号</text>
                 <text class="flex-1">状态</text>
-                <text class="w-20 text-center">操作</text>
+                <text class="w-28 text-center">操作</text>
               </view>
               <view
                 v-for="acc in wuwanWebAccountRows"
@@ -500,7 +500,15 @@
               >
                 <text class="flex-1 account-name">{{ acc.name }}</text>
                 <text class="flex-1 account-muted">{{ acc.status }}</text>
-                <view class="w-20 flex justify-center" @click.stop>
+                <view class="w-28 flex justify-center gap-1" @click.stop>
+                  <uv-button
+                    size="small"
+                    :plain="true"
+                    type="warning"
+                    text="签到"
+                    :loading="acc.checkinLoading"
+                    @click="checkinWuwanWebAccount(acc)"
+                  ></uv-button>
                   <uv-button
                     size="small"
                     :plain="true"
@@ -551,13 +559,6 @@
                 text="测试登录"
                 :loading="wuwanWebTesting"
                 @click="testWuwanWebLogin"
-              ></uv-button>
-              <uv-button
-                size="small"
-                type="warning"
-                text="签到"
-                :loading="wuwanWebCheckinLoading"
-                @click="wuwanWebCheckinAll"
               ></uv-button>
               <!-- #ifdef MP-WEIXIN -->
               <uv-button
@@ -1100,7 +1101,7 @@ function clearHaitunMiniAppSecretInput() {
 const wuwanWebAccountInput = ref("");
 const wuwanWebPasswordInput = ref("");
 const wuwanWebTesting = ref(false);
-const wuwanWebCheckinLoading = ref(false);
+const wuwanWebCheckinAccount = ref("");
 const wuwanWebAccountRows = ref([]);
 const wuwanWebPoolVisible = ref(false);
 const wuwanWebBaseInput = ref("");
@@ -1113,10 +1114,12 @@ function saveWuwanWebBase() {
 function buildWuwanWebRows() {
   const current = getWuwanWebCurrentAccount();
   const loggedIn = hasWuwanWebAuthToken();
+  const checking = wuwanWebCheckinAccount.value;
   wuwanWebAccountRows.value = getWuwanWebAccountPool().map(name => ({
     name,
     current: name === current,
     status: name === current && loggedIn ? "已登录" : name === current ? "当前" : "待切换",
+    checkinLoading: name === checking,
   }));
 }
 
@@ -1198,61 +1201,69 @@ async function testWuwanWebLogin() {
   }
 }
 
-// 每日签到（吾玩战绩网页端）：遍历账号池逐个签到
-async function wuwanWebCheckinAll() {
-  const accountPool = getWuwanWebAccountPool();
-  if (!accountPool.length) {
-    uni.showToast({ title: "请先添加吾玩战绩账号", icon: "none" });
-    return;
-  }
+// 每日签到（吾玩战绩网页端）：单个账号签到
+async function checkinWuwanWebAccount(acc) {
+  const targetAccount = acc?.name;
+  if (!targetAccount) return;
+  if (wuwanWebCheckinAccount.value) return; // 防止重复点击
 
-  const originalAccount = getWuwanWebCurrentAccount();
-  const results = [];
-  let hasFailure = false;
-
-  wuwanWebCheckinLoading.value = true;
-  uni.showLoading({ title: `签到 1/${accountPool.length}...` });
+  wuwanWebCheckinAccount.value = targetAccount;
+  buildWuwanWebRows();
   try {
-    for (let index = 0; index < accountPool.length; index += 1) {
-      const account = accountPool[index];
-      uni.showLoading({
-        title: `签到 ${index + 1}/${accountPool.length}...`,
-      });
-      if (!setWuwanWebCurrentAccount(account)) {
-        hasFailure = true;
-        results.push(`${account}：失败，账号不存在`);
-        continue;
-      }
-      try {
-        const res = await wuwanWebCheckin();
-        const alreadyCheckedIn =
-          res?.data?.alreadyCheckedIn ||
-          /已签到|已领取|重复签到/.test(String(res?.message || res?.data?.message || ""));
-        const msg = alreadyCheckedIn ? "今日已签到" : "签到成功";
-        results.push(`${account}：${msg}`);
-      } catch (error) {
-        hasFailure = true;
-        const errMsg = error?.message || "签到失败";
-        // 403 且提示「请前往个人中心签到领取赞助时长」表示当前是签到墙，不是签到接口本身报错
-        if (error?.code === "WUWAN_FORBIDDEN") {
-          results.push(`${account}：${errMsg}`);
-        } else {
-          results.push(`${account}：失败，${errMsg}`);
+    // 切换到目标账号并签到
+    const originalAccount = getWuwanWebCurrentAccount();
+    if (targetAccount !== originalAccount) {
+      setWuwanWebCurrentAccount(targetAccount);
+    }
+    try {
+      const res = await wuwanWebCheckin();
+      // 被风控拦截，需要滑块验证
+      if (res?.needCaptcha) {
+        if (res.userCancelled) {
+          uni.showToast({ title: res.message || "滑块验证已取消", icon: "none" });
+          return;
         }
+        const level = res.riskLevel ? `（风险等级：${res.riskLevel}）` : "";
+        uni.showModal({
+          title: "被风控拦截",
+          content:
+            `服务端判定当前网络环境风险较高${level}，把无感验证升级成了滑块验证。` +
+            "常见于开启代理/VPN、机房或共享出口 IP 的情况。请关闭代理、用本地宽带直连后重试；" +
+            "若宽带 IP 已被临时风控，可重启光猫换 IP，或改用手机热点。",
+          showCancel: false,
+        });
+        return;
+      }
+      const alreadyCheckedIn =
+        res?.data?.alreadyCheckedIn ||
+        /已签到|已领取|重复签到/.test(
+          String(res?.message || res?.data?.message || "")
+        );
+      uni.showToast({
+        title: alreadyCheckedIn ? "今日已签到" : "签到成功",
+        icon: "success",
+      });
+    } catch (error) {
+      const errMsg = error?.message || "签到失败";
+      if (errMsg.length > 18) {
+        uni.showModal({
+          title: "签到失败",
+          content: errMsg,
+          showCancel: false,
+        });
+      } else {
+        uni.showToast({ title: errMsg, icon: "none" });
+      }
+    } finally {
+      // 恢复原来的当前账号
+      if (targetAccount !== originalAccount && originalAccount) {
+        setWuwanWebCurrentAccount(originalAccount);
       }
     }
   } finally {
-    if (originalAccount) setWuwanWebCurrentAccount(originalAccount);
-    wuwanWebCheckinLoading.value = false;
-    uni.hideLoading();
+    wuwanWebCheckinAccount.value = "";
     buildWuwanWebRows();
   }
-
-  uni.showModal({
-    title: hasFailure ? "签到完成（部分失败）" : "全部签到完成",
-    content: results.join("\n"),
-    showCancel: false,
-  });
 }
 
 
