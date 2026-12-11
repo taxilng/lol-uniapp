@@ -35,6 +35,7 @@ import {
   buildWuwanMatchStatistics,
   normalizeWuwanMatch,
 } from "@/utils/wuwanMatch";
+import { tftFillUnitIconName } from "@/utils/tftIconUrl";
 
 /**
  * H5 走同源 /wuwan-api 反向代理（开发为 Vite 代理，生产为站点运行时代理），
@@ -1017,12 +1018,32 @@ export async function wuwanWebFetchTftPlayerFull({
     if (!list.length || !pageData?.hasMore) break;
   }
 
+  // 补全 DA_18 回归赛季棋子的 icon 和中文名（吾玩接口对这类棋子返回空 icon 和英文 name）
+  const normalizedMatches = matches.slice(0, total).map(match => {
+    if (!match || typeof match !== "object") return match;
+    const fixUnits = units =>
+      Array.isArray(units)
+        ? units.map(unit => {
+            if (!unit || typeof unit !== "object") return unit;
+            const filled = tftFillUnitIconName(unit);
+            return { ...unit, icon: unit.icon || filled.icon, name: filled.name || unit.name };
+          })
+        : units;
+    const participants = Array.isArray(match.participants)
+      ? match.participants.map(player => ({
+          ...player,
+          units: fixUnits(player?.units),
+        }))
+      : match.participants;
+    return { ...match, participants, units: fixUnits(match.units) };
+  });
+
   return {
     puuid,
     serverId: region,
     profile: profile?.data || profile,
     ranks: ranks?.data?.ranks || ranks?.ranks || [],
-    matches: matches.slice(0, total),
+    matches: normalizedMatches,
   };
 }
 

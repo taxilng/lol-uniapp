@@ -8,7 +8,7 @@
  * 这里统一整理成 WuwanTftDetail（地址5/6 共用）能渲染的结构。
  */
 
-import { tftUnitIconUrl, tftTraitIconUrl, tftItemIconUrl } from "@/utils/tftIconUrl";
+import { tftUnitIconUrl, tftUnitCnName, tftTraitIconUrl, tftItemIconUrl } from "@/utils/tftIconUrl";
 
 /** 云顶队列 → 页面 game_match_type（对齐 levelConfig.yunding_mod） */
 export const LESO_TFT_QUEUE_TYPE = {
@@ -89,9 +89,11 @@ function normalizeUnit(raw) {
   const unit = raw && typeof raw === "object" ? raw : { character_id: raw };
   const id = String(unit.character_id || unit.characterId || unit.name || "");
   const items = Array.isArray(unit.itemNames) ? unit.itemNames : [];
+  // DA_18 回归赛季棋子优先用中文名
+  const cnName = tftUnitCnName(id);
   return {
     id,
-    name: lesoTftPrettyName(unit.name || id),
+    name: cnName || lesoTftPrettyName(unit.name || id),
     icon: tftUnitIconUrl(id),
     starLevel: Math.max(1, Number(unit.tier ?? unit.starLevel) || 1),
     items: items.map(item => {

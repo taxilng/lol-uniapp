@@ -26,21 +26,121 @@ let LESO_BASE = "/leso";
 LESO_BASE = "https://r1.lolso1.com";
 // #endif
 
-// 搜联盟账号池：fx1 ~ fx10，密码统一 123456
-// 当前使用的账号下标持久化到本地，供后续额度用尽时自动切换到下一个账号
-export const LESO_ACCOUNT_POOL = Array.from({ length: 20 }, (_, i) => `fx${i + 1}`);
+// 搜联盟账号池：默认预置 fx1 ~ fx20，密码统一 123456
+// 首次运行时写入本地存储，设置页可继续增删
+const LESO_POOL_KEY = "lesoAccountPool";
 const LESO_ACCOUNT_INDEX_KEY = "lesoAccountIndex";
 const LESO_SESSION_COOKIE_KEY = "lesoSessionCookie";
 const LESO_LOGIN_PATH = "/user/login";
 
+// 预置默认账号池（fx1 ~ fx20，密码 123456）
+const DEFAULT_LESO_POOL = Array.from({ length: 20 }, (_, i) => ({
+  account: `fx${i + 1}`,
+  password: "123456",
+}));
+
+// 兼容旧代码的常量：首次调用时返回默认账号名数组
+export const LESO_ACCOUNT_POOL = DEFAULT_LESO_POOL.map((item) => item.account);
+
+function readLesoPool() {
+  try {
+    const raw = uni.getStorageSync(LESO_POOL_KEY);
+    if (raw === "" || raw === null || raw === undefined) {
+      uni.setStorageSync(LESO_POOL_KEY, JSON.stringify(DEFAULT_LESO_POOL));
+      return DEFAULT_LESO_POOL.map((item) => ({ ...item }));
+    }
+    const list = typeof raw === "string" && raw ? JSON.parse(raw) : raw;
+    if (!Array.isArray(list) || !list.length) {
+      uni.setStorageSync(LESO_POOL_KEY, JSON.stringify(DEFAULT_LESO_POOL));
+      return DEFAULT_LESO_POOL.map((item) => ({ ...item }));
+    }
+    // 兼容旧格式（纯字符串数组）和新格式（{ account, password }）
+    const map = new Map();
+    list.forEach((item) => {
+      const account = String(typeof item === "string" ? item : item?.account ?? "").trim();
+      if (!account) return;
+      const password = String(typeof item === "string" ? "123456" : item?.password ?? "123456");
+      if (!map.has(account)) map.set(account, { account, password });
+    });
+    return [...map.values()];
+  } catch (error) {
+    console.log("读取搜联盟账号池失败", error);
+    return DEFAULT_LESO_POOL.map((item) => ({ ...item }));
+  }
+}
+
+// 获取账号池（返回账号名数组，兼容旧代码直接用 LESO_ACCOUNT_POOL 的场景）
+export function getLesoAccountPool() {
+  return readLesoPool().map((item) => item.account);
+}
+
+// 获取账号密码
+export function getLesoAccountPassword(account) {
+  const entry = readLesoPool().find((item) => item.account === account);
+  return entry?.password || "123456";
+}
+
+// 设置账号池（整体替换）
+export function setLesoAccountPool(list) {
+  const previous = getLesoCurrentAccount();
+  const entries = [];
+  const seen = new Set();
+  (list || []).forEach((item) => {
+    const account = String(typeof item === "string" ? item : item?.account ?? "").trim();
+    if (!account || seen.has(account)) return;
+    seen.add(account);
+    const password = String(typeof item === "string" ? "123456" : item?.password ?? "123456");
+    entries.push({ account, password });
+  });
+  uni.setStorageSync(LESO_POOL_KEY, JSON.stringify(entries));
+  const idx = entries.findIndex((item) => item.account === previous);
+  uni.setStorageSync(LESO_ACCOUNT_INDEX_KEY, idx >= 0 ? idx : 0);
+  // 更新兼容常量
+  LESO_ACCOUNT_POOL.length = 0;
+  LESO_ACCOUNT_POOL.push(...entries.map((item) => item.account));
+  return entries.map((item) => item.account);
+}
+
+// 添加账号（已存在则更新密码）
+export function addLesoAccount(account, password) {
+  const name = String(account || "").trim();
+  const pwd = String(password || "");
+  if (!name) throw new Error("请输入账号");
+  if (!pwd) throw new Error("请输入密码");
+  const entries = readLesoPool();
+  const idx = entries.findIndex((item) => item.account === name);
+  if (idx >= 0) entries[idx] = { account: name, password: pwd };
+  else entries.push({ account: name, password: pwd });
+  setLesoAccountPool(entries);
+  return true;
+}
+
+// 删除账号
+export function removeLesoAccount(account) {
+  const entries = readLesoPool().filter((item) => item.account !== account);
+  setLesoAccountPool(entries);
+}
+
+// 当前使用的账号下标
 export function getLesoAccountIndex() {
+  const pool = getLesoAccountPool();
   const idx = Number(uni.getStorageSync(LESO_ACCOUNT_INDEX_KEY));
-  return idx >= 0 && idx < LESO_ACCOUNT_POOL.length ? idx : 0;
+  return idx >= 0 && idx < pool.length ? idx : 0;
 }
 
 // 当前使用的账号（默认 fx1）
 export function getLesoCurrentAccount() {
-  return LESO_ACCOUNT_POOL[getLesoAccountIndex()];
+  const pool = getLesoAccountPool();
+  return pool[getLesoAccountIndex()] || pool[0];
+}
+
+// 设置当前账号
+export function setLesoCurrentAccount(account) {
+  const pool = getLesoAccountPool();
+  const idx = pool.indexOf(account);
+  if (idx < 0) return false;
+  uni.setStorageSync(LESO_ACCOUNT_INDEX_KEY, idx);
+  return true;
 }
 
 // 账号池状态：记录哪些账号登录过、哪些额度已用完（持久化到本地）
@@ -70,11 +170,15 @@ export function getLesoAccountStatus() {
 // 手动选择账号池中某个账号登录（设置页点击账号行），并查询其剩余额度
 // 注意：重复登录会顶掉旧会话，登录后当前会话即为该账号
 export async function lesoSelectPoolAccount(account) {
-  const idx = LESO_ACCOUNT_POOL.indexOf(account);
+  const pool = getLesoAccountPool();
+  const idx = pool.indexOf(account);
   if (idx < 0) {
     throw new Error("账号不在账号池中");
   }
   uni.setStorageSync(LESO_ACCOUNT_INDEX_KEY, idx);
+  // 动态账号池下需要刷新兼容常量
+  LESO_ACCOUNT_POOL.length = 0;
+  LESO_ACCOUNT_POOL.push(...pool);
   await ensureLesoLogin();
   const sub = await lesoMySubscription();
   const quota = sub?.[0]?.freeQuota;
@@ -134,16 +238,17 @@ async function lesoRawRequest(
 
 let loginPromise = null;
 
-// 自动登录：用账号池中当前账号登录搜联盟（密码统一 123456）
+// 自动登录：用账号池中当前账号登录搜联盟
 // 并发请求共享同一个登录过程，避免重复登录互相顶掉会话
 function ensureLesoLogin() {
   if (!loginPromise) {
     const account = getLesoCurrentAccount();
+    const password = getLesoAccountPassword(account);
     loginPromise = lesoRawRequest("/user/login", {
       method: "POST",
       body: {
         account,
-        password: "123456",
+        password,
         rememberMe: true,
       },
     })
@@ -175,7 +280,8 @@ function switchToNextAccount(failedAccount) {
     return switchingPromise ?? Promise.resolve();
   }
   if (!switchingPromise) {
-    const nextIdx = (getLesoAccountIndex() + 1) % LESO_ACCOUNT_POOL.length;
+    const pool = getLesoAccountPool();
+    const nextIdx = (getLesoAccountIndex() + 1) % pool.length;
     uni.setStorageSync(LESO_ACCOUNT_INDEX_KEY, nextIdx);
     console.log("搜联盟额度用尽，切换账号：", getLesoCurrentAccount());
     switchingPromise = ensureLesoLogin().finally(() => {
@@ -200,9 +306,10 @@ async function lesoRequest(pathWithQuery, { method = "GET", body } = {}) {
 
   let resData = {};
   let accountAttempts = 0;
+  const pool = getLesoAccountPool();
   for (
     let attempt = 0;
-    attempt < LESO_ACCOUNT_POOL.length;
+    attempt < pool.length;
     attempt += 1
   ) {
     const requestAccount = getLesoCurrentAccount();
@@ -224,7 +331,7 @@ async function lesoRequest(pathWithQuery, { method = "GET", body } = {}) {
 
     if (resData.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED") {
       setAccountStatus(requestAccount, { exhausted: true });
-      if (attempt < LESO_ACCOUNT_POOL.length - 1) {
+      if (attempt < pool.length - 1) {
         await switchToNextAccount(requestAccount);
         continue;
       }
@@ -234,9 +341,9 @@ async function lesoRequest(pathWithQuery, { method = "GET", body } = {}) {
 
   const triedAllAccounts =
     resData.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED" &&
-    accountAttempts >= LESO_ACCOUNT_POOL.length;
+    accountAttempts >= pool.length;
   const message = triedAllAccounts
-    ? `已尝试 ${LESO_ACCOUNT_POOL.length} 个账号，均无可用查询额度。${resData.message ?? ""}`
+    ? `已尝试 ${pool.length} 个账号，均无可用查询额度。${resData.message ?? ""}`
     : resData.message || "搜联盟接口请求失败";
   const err = new Error(message);
   err.errCode = resData.errCode;

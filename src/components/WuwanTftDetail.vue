@@ -47,11 +47,11 @@
           class="w-14 mr-2 mb-2"
         >
           <view class="relative">
-            <img v-if="unit.icon" class="w-14 h-14 rounded" :src="unit.icon" alt="" />
+            <img v-if="unit.icon" class="w-14 h-14 rounded" :src="unit.icon" alt="" :style="{ border: `2px solid ${costBorderColor(unit.cost)}` }" />
             <text
               v-if="unit.starLevel"
-              class="absolute bottom-0 right-0 text-xs text-yellow-300 px-1 rounded"
-              style="background: rgba(0, 0, 0, 0.6); font-size: 10px"
+              class="absolute bottom-0 text-xs text-yellow-300 px-1 rounded whitespace-nowrap"
+              style="background: rgba(0, 0, 0, 0.6); font-size: 10px; left: 50%; transform: translateX(-50%)"
             >
               {{ starText(unit.starLevel) }}
             </text>
@@ -66,12 +66,6 @@
               :src="item.icon"
               alt=""
             />
-            <text
-              v-if="unit.items?.length && !unit.items.some(item => item.icon)"
-              class="text-xs text-gray-500"
-            >
-              {{ unit.items.map(item => item.name).join(" / ") }}
-            </text>
           </view>
         </view>
       </view>
@@ -136,12 +130,12 @@
             class="w-10 mr-1 mb-1"
           >
             <view class="relative">
-              <img v-if="unit.icon" class="w-10 h-10 rounded" :src="unit.icon" alt="" />
-              <text
-                v-if="unit.starLevel"
-                class="absolute bottom-0 right-0 text-xs text-yellow-300 px-0.5 rounded"
-                style="background: rgba(0, 0, 0, 0.6); font-size: 9px"
-              >
+              <img v-if="unit.icon" class="w-10 h-10 rounded" :src="unit.icon" alt="" :style="{ border: `2px solid ${costBorderColor(unit.cost)}` }" />
+            <text
+              v-if="unit.starLevel"
+              class="absolute bottom-0 text-xs text-yellow-300 px-0.5 rounded whitespace-nowrap"
+              style="background: rgba(0, 0, 0, 0.6); font-size: 9px; left: 50%; transform: translateX(-50%)"
+            >
                 {{ starText(unit.starLevel) }}
               </text>
             </view>
@@ -154,12 +148,6 @@
                 :src="item.icon"
                 alt=""
               />
-              <text
-                v-if="unit.items?.length && !unit.items.some(item => item.icon)"
-                class="text-xs text-gray-500"
-              >
-                {{ unit.items.map(item => item.name).join(" / ") }}
-              </text>
             </view>
           </view>
         </view>
@@ -197,6 +185,19 @@ function rankColor(placement) {
 function starText(star) {
   const count = Math.max(0, Number(star) || 0);
   return "★".repeat(count);
+}
+
+/** TFT 棋子费用 → 边框颜色 */
+const COST_BORDER = {
+  1: "#9ca3af",
+  2: "#22c55e",
+  3: "#3b82f6",
+  4: "#a855f7",
+  5: "#f59e0b",
+};
+
+function costBorderColor(cost) {
+  return COST_BORDER[Number(cost)] || "#d1d5db";
 }
 
 const sortedPlayers = computed(() =>

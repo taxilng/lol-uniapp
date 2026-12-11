@@ -3,7 +3,7 @@ import {
   getMiniProgramSessionCookie,
   saveMiniProgramSessionCookie,
 } from "@/utils/miniProgramCookie";
-import { tftUnitIconUrl, tftTraitIconUrl, tftItemIconUrl } from "@/utils/tftIconUrl";
+import { tftUnitIconUrl, tftUnitCnName, tftTraitIconUrl, tftItemIconUrl } from "@/utils/tftIconUrl";
 
 /**
  * chazhanji.cn（峡谷查个分）接口封装
@@ -727,7 +727,7 @@ function tftNormalizeUnit(raw) {
     : [];
   return {
     id,
-    name: tftPrettyName(unit.name || id),
+    name: tftUnitCnName(id) || tftPrettyName(unit.name || id),
     icon: tftUnitIconUrl(id),
     starLevel: Math.max(1, tftNumber(unit.tier, unit.star, unit.stars) || 1),
     items: items.map(item => {
