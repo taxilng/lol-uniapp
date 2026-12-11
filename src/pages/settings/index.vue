@@ -373,6 +373,7 @@
                 <text class="flex-1">账号</text>
                 <text class="flex-1">状态</text>
                 <text class="flex-1">剩余次数</text>
+                <text class="w-20 text-center">操作</text>
               </view>
               <view
                 v-for="acc in lesoAccountRows"
@@ -384,7 +385,42 @@
                 <text class="flex-1 account-name">{{ acc.name }}</text>
                 <text class="flex-1 account-muted">{{ acc.status }}</text>
                 <text class="flex-1 account-quota">{{ acc.quotaText }}</text>
+                <view class="w-20 flex justify-center" @click.stop>
+                  <uv-button
+                    size="small"
+                    :plain="true"
+                    type="error"
+                    text="删除"
+                    @click="deleteLesoAccount(acc)"
+                  ></uv-button>
+                </view>
               </view>
+              <view v-if="!lesoAccountRows.length" class="empty-state">
+                暂无账号，请在下方添加
+              </view>
+            </view>
+            <view class="form-stack pool-form">
+              <uv-input
+                v-model="lesoAccountInput"
+                placeholder="请输入账号"
+                border="bottom"
+                clearable
+              ></uv-input>
+              <uv-input
+                v-model="lesoPasswordInput"
+                type="password"
+                placeholder="请输入密码"
+                border="bottom"
+                clearable
+              ></uv-input>
+            </view>
+            <view class="action-row">
+              <uv-button
+                size="small"
+                type="primary"
+                text="保存"
+                @click="saveLesoAccount"
+              ></uv-button>
             </view>
           </view>
         </view>
@@ -489,7 +525,7 @@
               <view class="account-table-row account-table-head">
                 <text class="flex-1">账号</text>
                 <text class="flex-1">状态</text>
-                <text class="w-20 text-center">操作</text>
+                <text class="w-28 text-center">操作</text>
               </view>
               <view
                 v-for="acc in wuwanWebAccountRows"
@@ -500,7 +536,15 @@
               >
                 <text class="flex-1 account-name">{{ acc.name }}</text>
                 <text class="flex-1 account-muted">{{ acc.status }}</text>
-                <view class="w-20 flex justify-center" @click.stop>
+                <view class="w-28 flex justify-center gap-1" @click.stop>
+                  <uv-button
+                    size="small"
+                    :plain="true"
+                    type="warning"
+                    text="签到"
+                    :loading="acc.checkinLoading"
+                    @click="checkinWuwanWebAccount(acc)"
+                  ></uv-button>
                   <uv-button
                     size="small"
                     :plain="true"
@@ -655,9 +699,12 @@ import { EventBus } from "@/utils/event-bus.js";
 import { getBspapp } from "@/axios/api.js";
 import {
   lesoSelectPoolAccount,
-  LESO_ACCOUNT_POOL,
+  getLesoAccountPool,
   getLesoAccountIndex,
   getLesoAccountStatus,
+  addLesoAccount,
+  removeLesoAccount,
+  setLesoCurrentAccount,
 } from "@/api/leso";
 import {
   czjMe,
@@ -678,6 +725,7 @@ import {
   addWuwanWebAccount,
   removeWuwanWebAccount,
   wuwanWebLogin,
+  wuwanWebCheckin,
   getWuwanWebBaseUrl,
   setWuwanWebBaseUrl,
 } from "@/api/wuwanWeb";
@@ -749,10 +797,14 @@ function clearAll() {
 // 搜联盟账号池使用情况表格（登录过/已用完，高亮当前账号）
 const lesoPoolVisible = ref(false);
 const lesoAccountRows = ref([]);
+const lesoAccountInput = ref("");
+const lesoPasswordInput = ref("");
+
 function refreshLesoAccounts() {
   const status = getLesoAccountStatus();
   const curIdx = getLesoAccountIndex();
-  lesoAccountRows.value = LESO_ACCOUNT_POOL.map((name, idx) => {
+  const pool = getLesoAccountPool();
+  lesoAccountRows.value = pool.map((name, idx) => {
     const quota = status[name]?.quota;
     const current = idx === curIdx;
     // 同一时间只有一个账号真正处于登录态，其余登录过的账号标记为「待切换」
@@ -768,6 +820,45 @@ function refreshLesoAccounts() {
       status: statusText,
       quotaText: quota ? `${quota.remaining}/${quota.total}` : "--",
     };
+  });
+}
+
+// 保存新账号
+function saveLesoAccount() {
+  const account = lesoAccountInput.value.trim();
+  const password = lesoPasswordInput.value;
+  if (!account) {
+    uni.showToast({ title: "请输入账号", icon: "none" });
+    return;
+  }
+  if (!password.trim()) {
+    uni.showToast({ title: "请输入密码", icon: "none" });
+    return;
+  }
+  try {
+    addLesoAccount(account, password);
+    lesoAccountInput.value = "";
+    lesoPasswordInput.value = "";
+    refreshLesoAccounts();
+    getStorageStr();
+    uni.showToast({ title: "保存成功", icon: "success" });
+  } catch (error) {
+    uni.showToast({ title: error?.message || "保存失败", icon: "none" });
+  }
+}
+
+// 删除账号
+function deleteLesoAccount(acc) {
+  uni.showModal({
+    title: "删除账号",
+    content: `确定删除账号 ${acc.name} 吗？`,
+    success: ({ confirm }) => {
+      if (!confirm) return;
+      removeLesoAccount(acc.name);
+      refreshLesoAccounts();
+      getStorageStr();
+      uni.showToast({ title: "删除成功", icon: "success" });
+    },
   });
 }
 
@@ -796,8 +887,9 @@ async function onAccountClick(acc) {
 
 // 点击标题：遍历账号池，逐个登录并查询剩余额度（每查完一个立即刷新表格）
 async function onPoolTitleClick() {
+  const pool = getLesoAccountPool();
   let failCount = 0;
-  for (const name of LESO_ACCOUNT_POOL) {
+  for (const name of pool) {
     uni.showLoading({ title: `查询 ${name}...` });
     try {
       await lesoSelectPoolAccount(name);
@@ -1092,6 +1184,7 @@ function clearHaitunMiniAppSecretInput() {
 const wuwanWebAccountInput = ref("");
 const wuwanWebPasswordInput = ref("");
 const wuwanWebTesting = ref(false);
+const wuwanWebCheckinAccount = ref("");
 const wuwanWebAccountRows = ref([]);
 const wuwanWebPoolVisible = ref(false);
 const wuwanWebBaseInput = ref("");
@@ -1104,10 +1197,12 @@ function saveWuwanWebBase() {
 function buildWuwanWebRows() {
   const current = getWuwanWebCurrentAccount();
   const loggedIn = hasWuwanWebAuthToken();
+  const checking = wuwanWebCheckinAccount.value;
   wuwanWebAccountRows.value = getWuwanWebAccountPool().map(name => ({
     name,
     current: name === current,
     status: name === current && loggedIn ? "已登录" : name === current ? "当前" : "待切换",
+    checkinLoading: name === checking,
   }));
 }
 
@@ -1150,6 +1245,12 @@ async function testWuwanWebLogin() {
   try {
     const result = await wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
     if (result?.needCaptcha) {
+      // H5 端用户主动取消滑块 → 轻提示，可重新点击
+      if (result.userCancelled) {
+        uni.showToast({ title: result.message || "滑块验证已取消", icon: "none" });
+        return;
+      }
+      // APP / 小程序端不支持极验 SDK，或滑块加载失败 → 展示风控提示
       const level = result.riskLevel ? `（风险等级：${result.riskLevel}）` : "";
       uni.showModal({
         title: "被风控拦截",
@@ -1179,6 +1280,71 @@ async function testWuwanWebLogin() {
     else uni.showToast({ title: message, icon: "none" });
   } finally {
     wuwanWebTesting.value = false;
+    buildWuwanWebRows();
+  }
+}
+
+// 每日签到（吾玩战绩网页端）：单个账号签到
+async function checkinWuwanWebAccount(acc) {
+  const targetAccount = acc?.name;
+  if (!targetAccount) return;
+  if (wuwanWebCheckinAccount.value) return; // 防止重复点击
+
+  wuwanWebCheckinAccount.value = targetAccount;
+  buildWuwanWebRows();
+  try {
+    // 切换到目标账号并签到
+    const originalAccount = getWuwanWebCurrentAccount();
+    if (targetAccount !== originalAccount) {
+      setWuwanWebCurrentAccount(targetAccount);
+    }
+    try {
+      const res = await wuwanWebCheckin();
+      // 被风控拦截，需要滑块验证
+      if (res?.needCaptcha) {
+        if (res.userCancelled) {
+          uni.showToast({ title: res.message || "滑块验证已取消", icon: "none" });
+          return;
+        }
+        const level = res.riskLevel ? `（风险等级：${res.riskLevel}）` : "";
+        uni.showModal({
+          title: "被风控拦截",
+          content:
+            `服务端判定当前网络环境风险较高${level}，把无感验证升级成了滑块验证。` +
+            "常见于开启代理/VPN、机房或共享出口 IP 的情况。请关闭代理、用本地宽带直连后重试；" +
+            "若宽带 IP 已被临时风控，可重启光猫换 IP，或改用手机热点。",
+          showCancel: false,
+        });
+        return;
+      }
+      const alreadyCheckedIn =
+        res?.data?.alreadyCheckedIn ||
+        /已签到|已领取|重复签到/.test(
+          String(res?.message || res?.data?.message || "")
+        );
+      uni.showToast({
+        title: alreadyCheckedIn ? "今日已签到" : "签到成功",
+        icon: "success",
+      });
+    } catch (error) {
+      const errMsg = error?.message || "签到失败";
+      if (errMsg.length > 18) {
+        uni.showModal({
+          title: "签到失败",
+          content: errMsg,
+          showCancel: false,
+        });
+      } else {
+        uni.showToast({ title: errMsg, icon: "none" });
+      }
+    } finally {
+      // 恢复原来的当前账号
+      if (targetAccount !== originalAccount && originalAccount) {
+        setWuwanWebCurrentAccount(originalAccount);
+      }
+    }
+  } finally {
+    wuwanWebCheckinAccount.value = "";
     buildWuwanWebRows();
   }
 }
@@ -1320,6 +1486,8 @@ function buildStorageSnapshot() {
     batchVisibleUserList: uni.getStorageSync("batchVisibleUserList"),
     mergeList: uni.getStorageSync("mergeList"),
     czjAccountPool: uni.getStorageSync("czjAccountPool"),
+    lesoAccountPool: uni.getStorageSync("lesoAccountPool"),
+    lesoAccountIndex: uni.getStorageSync("lesoAccountIndex"),
     wuwanWebBaseUrl: uni.getStorageSync("wuwanWebBaseUrl"),
     wuwanWebAccountPool: uni.getStorageSync("wuwanWebAccountPool"),
     wuwanWebAccountIndex: uni.getStorageSync("wuwanWebAccountIndex"),
@@ -1362,6 +1530,7 @@ function importStorage() {
     applyStorageSnapshot(storageObj);
     EventBus.emit("updateOption");
     init();
+    refreshLesoAccounts();
     refreshWuwanWebSettings({ resetSession: true });
     uni.showToast({
       title: "导入成功",
@@ -1653,6 +1822,7 @@ function syncRegister() {
 // 登录
 function syncLoginIN() {
   loading.value = true;
+  let loginOk = false;
   getBspapp({
     action: "login",
     params: {
@@ -1671,6 +1841,9 @@ function syncLoginIN() {
         syncUsernameLogged.value = data?.userInfo?.username;
         uni.setStorageSync("syncToken", data?.token);
         uni.setStorageSync("syncUserName", data?.userInfo?.username);
+        // 登录成功后自动触发一次云端同步
+        loginOk = true;
+        synchronous();
       } else {
         showBspappError(res, "登录失败");
       }
@@ -1679,7 +1852,8 @@ function syncLoginIN() {
       showBspappError(error, "登录失败");
     })
     .finally(() => {
-      loading.value = false;
+      // 同步函数会自行管理 loading，仅在未触发同步时重置
+      if (!loginOk) loading.value = false;
     });
 }
 
@@ -1734,6 +1908,7 @@ function synchronous() {
             EventBus.emit("updateOption");
             init();
             buildCzjRows(getCzjCurrentAccount(), false);
+            refreshLesoAccounts();
             refreshWuwanWebSettings({ resetSession: true });
             uni.showToast({
               title: "同步成功",

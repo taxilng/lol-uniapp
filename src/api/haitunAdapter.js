@@ -1914,3 +1914,386 @@ export async function haitunEnrichMatchAugments(match) {
   });
   return match;
 }
+
+/* ------------------------------------------------------------------ */
+/* 云顶之弈（TFT）                                                     */
+/*                                                                    */
+/* 云函数 lol-zhangmeng-api 的云顶接口（与 /api/history 同一套鉴权）：*/
+/*   POST /api/tft_history { userId, scene: tftScene, page, size,     */
+/*                          startIdx }                                */
+/*     → { code, data: [对局概要], nextBaton }                        */
+/*     概要含名次 / 模式 / 自己的棋子与装备，不含等级金币和另外7人。  */
+/*   POST /api/tft_detail { userId, scene, exploitId: gameId }        */
+/*     → { code, data: { players[8], duration, gameMatchTypeName } }  */
+/*                                                                    */
+/* 地址7/地址8 共用：微信直连模式直接调云函数，否则走站点代理        */
+/* /haitun-tft-history、/haitun-tft-detail。                          */
+/* ------------------------------------------------------------------ */
+
+const HAITUN_TFT_MATCH_CACHE = new Map();
+const HAITUN_TFT_DEFAULT_SIZE = 10;
+const HAITUN_TFT_MODE_LABEL = {
+  1: "匹配赛",
+  2: "排位赛",
+  3: "狂暴赛",
+  4: "双人模式",
+  5: "双人排位",
+  6: "恭喜发财",
+};
+
+/** 云顶列表与详情都已在内存里缓存，详情页按 game_id 取用 */
+export function getHaitunTftMatch(gameId) {
+  if (gameId === undefined || gameId === null) return null;
+  return HAITUN_TFT_MATCH_CACHE.get(String(gameId)) || null;
+}
+
+/** 刷新恢复：把 localStorage 中的 match 数组写回内存 Cache */
+export function restoreHaitunTftMatchCache(matches) {
+  if (!Array.isArray(matches)) return;
+  matches.forEach(m => {
+    if (m && m.id) HAITUN_TFT_MATCH_CACHE.set(String(m.id), m);
+  });
+}
+
+/** 云顶模式文案 → 页面 game_match_type（对齐 levelConfig.yunding_mod） */
+function haitunTftModeType(modeText) {
+  const text = String(modeText || "");
+  if (text.includes("恭喜发财")) return 6;
+  if (text.includes("狂暴") || text.includes("极速")) return 3;
+  if (text.includes("双人")) return 5;
+  if (text.includes("匹配")) return 1;
+  return 2;
+}
+
+function haitunTftUnits(pieceList) {
+  return (Array.isArray(pieceList) ? pieceList : []).map(piece => ({
+    id: String(piece?.heroName || ""),
+    name: String(piece?.heroName || ""),
+    icon: String(piece?.picture || ""),
+    starLevel: Math.max(1, Number(piece?.starNum) || 1),
+    items: (Array.isArray(piece?.equips) ? piece.equips : []).map(equip => ({
+      id: String(equip?.equipName || ""),
+      name: String(equip?.equipName || ""),
+      icon: String(equip?.equipImg || ""),
+    })),
+  }));
+}
+
+// 云函数一个玩家：{ ranking, nickname, pieceList, gameRankList, statisticalData, headIcon }
+function haitunTftParticipant(player, ctx = {}) {
+  const { gameName, tagLine } = splitRiotId(player?.nickname);
+  const stat = player?.statisticalData || {};
+  const placement = Number(player?.ranking) || 0;
+  // 概要里的 survival_round 可能是 "0"（未加载详情），不能当回合数展示
+  const rawRound = String(stat?.survival_round ?? "").trim();
+  const lastRound = rawRound && rawRound !== "0" ? rawRound : "";
+  return {
+    puuid: String(player?.scene || ""),
+    name: gameName,
+    tagLine,
+    placement,
+    level: Number(stat?.level) || 0,
+    goldLeft: Number(stat?.remaining_gold_coins) || 0,
+    damage: Number(stat?.damage_to_players) || 0,
+    playersEliminated: Number(stat?.knockout_player_num) || 0,
+    lastRound,
+    // 云函数不返回羁绊，详情页隐藏羁绊区块即可
+    traits: [],
+    units: haitunTftUnits(player?.pieceList),
+    rank: player?.gameRankList?.[0] || null,
+    isMe: Boolean(player?.isSelf) ||
+      Boolean(ctx.nameInfoNew && player?.nickname === ctx.nameInfoNew),
+    elimination: {
+      text:
+        placement === 1
+          ? "最终获胜"
+          : lastRound
+          ? `${lastRound} 回合出局`
+          : "",
+    },
+  };
+}
+
+// 概要 + 详情 → WuwanTftDetail 需要的单场结构
+function buildHaitunTftMatch(item, detail, ctx = {}) {
+  const players = Array.isArray(detail?.players) ? detail.players : [];
+  const participants = players.length
+    ? players.map(player => haitunTftParticipant(player, ctx))
+    : [
+        haitunTftParticipant(
+          {
+            ranking: item?.tftRanking,
+            nickname: ctx.nameInfoNew,
+            pieceList: item?.tftPieceList,
+            statisticalData: item?.tftStatisticalData,
+            gameRankList: item?.tftGameRankList,
+          },
+          ctx
+        ),
+      ];
+  // 云函数的 isSelf 经常为 false（玩家改过名时身份对不上），这里再用概要里的
+  // 本人名次反查，避免把第一名当成"我"
+  const myRanking = Number(item?.tftRanking) || 0;
+  const me =
+    participants.find(player => player.isMe) ||
+    (myRanking
+      ? participants.find(player => player.placement === myRanking)
+      : null) ||
+    participants[0];
+  if (me) me.isMe = true;
+  const placement = myRanking || me?.placement || 0;
+  const modeText = String(
+    detail?.gameMatchTypeName || item?.gameModeText || item?.gameMode || ""
+  );
+  const modeType = haitunTftModeType(modeText);
+  const gameCreation = Number(item?.gameCreation) || 0;
+  const gameDuration = Number(detail?.duration ?? item?.gameDuration) || 0;
+  const lastRound = String(me?.lastRound || "");
+  return {
+    id: String(item?.gameId ?? ""),
+    puuid: me?.puuid || "",
+    placement,
+    level: me?.level || 0,
+    goldLeft: me?.goldLeft || 0,
+    totalDamageToPlayers: me?.damage || 0,
+    playersEliminated: me?.playersEliminated || 0,
+    gameCreation,
+    gameDuration,
+    gameEndTimestamp: gameCreation + gameDuration * 1000,
+    queueId: Number(item?.gameModeId) || 0,
+    modeType,
+    // 概要用 gameModeText（如「排位 排位赛」），详情更干净；缺失时按模式给标准名
+    modeName:
+      String(detail?.gameMatchTypeName || "") || HAITUN_TFT_MODE_LABEL[modeType],
+    setNumber: Number(item?.gameSet) || 0,
+    elimination: {
+      text:
+        placement === 1
+          ? "最终获胜"
+          : lastRound
+          ? `${lastRound} 回合出局`
+          : "",
+    },
+    participants,
+    me,
+    raw: item,
+  };
+}
+
+async function haitunTftHistoryPage({
+  gameName,
+  tagLine,
+  size = HAITUN_TFT_DEFAULT_SIZE,
+}) {
+  const safeSize = Math.min(
+    Math.max(1, Number(size) || HAITUN_TFT_DEFAULT_SIZE),
+    50
+  );
+  if (WECHAT_DIRECT_ENABLED) {
+    const identity = await wxCloudResolveIdentity({ gameName, tagLine });
+    if (!identity) throw new Error("未找到该召唤师");
+    const result = await invokeWechatCloudFunction({
+      path: "/api/tft_history",
+      httpMethod: "POST",
+      userId: identity.userId,
+      scene: identity.tftScene || identity.scene,
+      page: 0,
+      size: safeSize,
+      startIdx: 0,
+    });
+    if (!result) throw new Error("获取云顶战绩失败");
+    const data = unwrapWechatCloudResult(result, "获取云顶战绩失败");
+    return { list: Array.isArray(data) ? data : [], identity };
+  }
+  const response = await haitunBackendPost("/haitun-tft-history", {
+    gameName,
+    tagLine,
+    size: safeSize,
+  });
+  return {
+    list: Array.isArray(response?.data) ? response.data : [],
+    identity: null,
+  };
+}
+
+async function haitunTftDetail({ gameName, tagLine, gameId }) {
+  if (WECHAT_DIRECT_ENABLED) {
+    const identity = await wxCloudResolveIdentity({ gameName, tagLine });
+    if (!identity) return null;
+    const result = await invokeWechatCloudFunction({
+      path: "/api/tft_detail",
+      httpMethod: "POST",
+      userId: identity.userId,
+      scene: identity.tftScene || identity.scene,
+      exploitId: String(gameId),
+    });
+    if (!result) return null;
+    return unwrapWechatCloudResult(result, "获取云顶对局详情失败");
+  }
+  const response = await haitunBackendPost("/haitun-tft-detail", {
+    gameName,
+    tagLine,
+    gameId,
+  });
+  return response?.data ?? null;
+}
+
+/**
+ * 地址7/地址8 云顶战绩：查询概要列表 → 并发补 8 人对局详情 → 整理成
+ * yundingQuery / YundingRecordCard 使用的结构（与地址4/5/6 同构）。
+ */
+export async function haitunFetchYundingRecord({
+  gameName,
+  tagLine,
+  areaId,
+  count = 10,
+} = {}) {
+  const requested = Math.max(1, Number(count) || HAITUN_TFT_DEFAULT_SIZE);
+  const { list } = await haitunTftHistoryPage({
+    gameName,
+    tagLine,
+    size: Math.min(requested, 50),
+  });
+
+  const seen = new Set();
+  const rows = [];
+  list.forEach(item => {
+    const id = String(item?.gameId ?? "");
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    rows.push(item);
+  });
+  if (!rows.length) throw new Error("未查询到云顶战绩");
+  rows.sort((a, b) => (Number(b?.gameCreation) || 0) - (Number(a?.gameCreation) || 0));
+  const sliced = rows.slice(0, requested);
+
+  // 详情只用于补全 8 人阵容/等级/金币，单场失败不影响整页
+  const details = await mapWithConcurrency(sliced, 4, async item => {
+    try {
+      return await haitunTftDetail({
+        gameName,
+        tagLine,
+        gameId: item.gameId,
+      });
+    } catch (error) {
+      return null;
+    }
+  });
+
+  const nameInfoNew = tagLine ? `${gameName}#${tagLine}` : gameName;
+  const ctx = { nameInfoNew };
+  HAITUN_TFT_MATCH_CACHE.clear();
+  const matches = sliced.map((item, index) => {
+    const match = buildHaitunTftMatch(item, details[index], ctx);
+    HAITUN_TFT_MATCH_CACHE.set(String(match.id), match);
+    return match;
+  });
+
+  // 按模式分组统计 + 段位（取各模式最近一局的 gameRankList）
+  const groups = new Map();
+  const rankByType = new Map();
+  const data = matches.map(match => {
+    const type = match.modeType;
+    let group = groups.get(type);
+    if (!group) {
+      group = { type, total: 0, wins: 0, top1: 0, top3: 0 };
+      groups.set(type, group);
+    }
+    const placement = Number(match.placement) || 0;
+    group.total += 1;
+    if (placement > 0 && placement <= 4) group.wins += 1;
+    if (placement === 1) group.top1 += 1;
+    if (placement > 0 && placement <= 3) group.top3 += 1;
+    const rank = match.me?.rank;
+    if (!rankByType.has(type) && rank?.full_rank_title) {
+      rankByType.set(type, rank);
+    }
+    return {
+      game_id: match.id,
+      ranking: placement,
+      // 评级只到 7（D），第 8 名按最低评级展示
+      game_score: Math.min(placement || 7, 7),
+      game_match_type: type,
+      end_time: Math.floor(
+        (Number(match.gameCreation) + Number(match.gameDuration) * 1000) /
+          1000
+      ),
+      set_number: match.setNumber,
+    };
+  });
+
+  const mapOneInfoList = [...groups.values()].map(group => {
+    const rank = rankByType.get(group.type);
+    const tier = rank?.full_rank_title || "";
+    return {
+      type: HAITUN_TFT_MODE_LABEL[group.type] || "云顶对弈",
+      tier,
+      winPoint:
+        tier && !tier.includes("暂无")
+          ? Number(rank?.league_points) || 0
+          : undefined,
+      total: group.total,
+      wins: group.wins,
+      top1Rate: ((group.top1 / group.total) * 100).toFixed(1),
+      topThreeRate: ((group.top3 / group.total) * 100).toFixed(1),
+    };
+  });
+
+  // 头像/等级来自公开 search（直连模式下同样可用），失败不影响主链路
+  let summoner = null;
+  try {
+    summoner = await haitunResolveSummoner({ gameName, tagLine, areaId });
+  } catch (error) {
+    console.log("战绩小助手云顶玩家信息查询失败", error);
+  }
+
+  const totalGames = data.length;
+  const wins = mapOneInfoList.reduce((sum, item) => sum + item.wins, 0);
+  const losses = totalGames - wins;
+  const rate = totalGames ? ((wins / totalGames) * 100).toFixed(2) : "0.00";
+  const ranked = mapOneInfoList.filter(
+    item => item.tier && !item.tier.includes("暂无")
+  );
+
+  return {
+    __haitunTft: true,
+    puuid: summoner?.puuid || "",
+    areaId,
+    haitunAreaId: summoner?.haitunAreaId,
+    name: gameName,
+    tagLine,
+    nameInfoNew,
+    iconId: summoner?.profileIconId ?? "",
+    level: summoner?.summonerLevel ?? summoner?.level ?? "",
+    message: "",
+    totalGames,
+    wins,
+    losses,
+    rate,
+    mvp: 0,
+    svp: 0,
+    blackoutTimes: 0,
+    startTime: tftFormatSeconds(data[data.length - 1]?.end_time),
+    endTime: tftFormatSeconds(data[0]?.end_time),
+    data,
+    battleInfo: {
+      nameInfoNew,
+      mapOneInfoList,
+      seasonInfoMap: {
+        totalGames,
+        totalRate: `${rate}%`,
+        maxTier: ranked[0]?.tier || "",
+        maxQueue: ranked[0]?.type || "",
+      },
+    },
+  };
+}
+
+function tftFormatSeconds(seconds) {
+  const date = new Date(Number(seconds) * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = value => String(value).padStart(2, "0");
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}`;
+}

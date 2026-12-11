@@ -35,7 +35,7 @@
           :key="trait.id"
           class="flex items-center bg-slate-100 rounded px-2 py-1"
         >
-          <img class="w-5 h-5 mr-1" :src="trait.icon" alt="" />
+          <img v-if="trait.icon" class="w-5 h-5 mr-1" :src="trait.icon" alt="" />
           <text class="text-xs">{{ trait.name }}</text>
           <text class="text-xs text-blue-500 ml-1">{{ trait.units }}</text>
         </view>
@@ -47,11 +47,11 @@
           class="w-14 mr-2 mb-2"
         >
           <view class="relative">
-            <img class="w-14 h-14 rounded" :src="unit.icon" alt="" />
+            <img v-if="unit.icon" class="w-14 h-14 rounded" :src="unit.icon" alt="" :style="{ border: `2px solid ${costBorderColor(unit.cost)}` }" />
             <text
               v-if="unit.starLevel"
-              class="absolute bottom-0 right-0 text-xs text-yellow-300 px-1 rounded"
-              style="background: rgba(0, 0, 0, 0.6); font-size: 10px"
+              class="absolute bottom-0 text-xs text-yellow-300 px-1 rounded whitespace-nowrap"
+              style="background: rgba(0, 0, 0, 0.6); font-size: 10px; left: 50%; transform: translateX(-50%)"
             >
               {{ starText(unit.starLevel) }}
             </text>
@@ -60,6 +60,7 @@
           <view class="flex justify-center flex-wrap">
             <img
               v-for="(item, itemIndex) in unit.items || []"
+              v-show="item.icon"
               :key="itemIndex"
               class="w-4 h-4 rounded m-0.5"
               :src="item.icon"
@@ -81,6 +82,7 @@
         <view class="flex items-center justify-between">
           <view class="flex items-center min-w-0">
             <img
+              v-if="player.littleLegend?.icon"
               class="w-8 h-8 rounded-full mr-2 shrink-0"
               :src="player.littleLegend?.icon"
               alt=""
@@ -116,7 +118,7 @@
             :key="trait.id"
             class="flex items-center bg-slate-50 rounded px-1"
           >
-            <img class="w-4 h-4 mr-0.5" :src="trait.icon" alt="" />
+            <img v-if="trait.icon" class="w-4 h-4 mr-0.5" :src="trait.icon" alt="" />
             <text class="text-xs">{{ trait.name }}</text>
             <text class="text-xs text-blue-500 ml-0.5">{{ trait.units }}</text>
           </view>
@@ -128,18 +130,19 @@
             class="w-10 mr-1 mb-1"
           >
             <view class="relative">
-              <img class="w-10 h-10 rounded" :src="unit.icon" alt="" />
-              <text
-                v-if="unit.starLevel"
-                class="absolute bottom-0 right-0 text-xs text-yellow-300 px-0.5 rounded"
-                style="background: rgba(0, 0, 0, 0.6); font-size: 9px"
-              >
+              <img v-if="unit.icon" class="w-10 h-10 rounded" :src="unit.icon" alt="" :style="{ border: `2px solid ${costBorderColor(unit.cost)}` }" />
+            <text
+              v-if="unit.starLevel"
+              class="absolute bottom-0 text-xs text-yellow-300 px-0.5 rounded whitespace-nowrap"
+              style="background: rgba(0, 0, 0, 0.6); font-size: 9px; left: 50%; transform: translateX(-50%)"
+            >
                 {{ starText(unit.starLevel) }}
               </text>
             </view>
             <view class="flex justify-center flex-wrap">
               <img
                 v-for="(item, itemIndex) in unit.items || []"
+                v-show="item.icon"
                 :key="itemIndex"
                 class="w-3 h-3 rounded m-0.5"
                 :src="item.icon"
@@ -182,6 +185,19 @@ function rankColor(placement) {
 function starText(star) {
   const count = Math.max(0, Number(star) || 0);
   return "★".repeat(count);
+}
+
+/** TFT 棋子费用 → 边框颜色 */
+const COST_BORDER = {
+  1: "#9ca3af",
+  2: "#22c55e",
+  3: "#3b82f6",
+  4: "#a855f7",
+  5: "#f59e0b",
+};
+
+function costBorderColor(cost) {
+  return COST_BORDER[Number(cost)] || "#d1d5db";
 }
 
 const sortedPlayers = computed(() =>

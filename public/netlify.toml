@@ -24,6 +24,14 @@
   function = "haitun-history"
   path = "/haitun-profile"
 
+[[edge_functions]]
+  function = "haitun-history"
+  path = "/haitun-tft-history"
+
+[[edge_functions]]
+  function = "haitun-history"
+  path = "/haitun-tft-detail"
+
 # 纯透传代理（上游不校验 Origin/Referer，redirect 代理即可）
 [[redirects]]
   from = "/leso/*"

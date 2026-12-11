@@ -151,10 +151,14 @@ import {
   yundingDataProcessing,
   getBatchBaseUrlName,
 } from "@/utils/auth";
-import { wuwanFetchYundingRecord } from "@/api/wuwanAdapter";
+import { wuwanFetchYundingRecord, getWuwanTftMatch } from "@/api/wuwanAdapter";
+import { haitunFetchYundingRecord, getHaitunTftMatch } from "@/api/haitunAdapter";
+import { czjFetchYundingRecord, getCzjTftMatch } from "@/api/czj";
+import { lesoFetchYundingRecord, getLesoTftMatch } from "@/api/leso";
 import YundingRecordCard from "./YundingRecordCard.vue";
 import PasswordVerifiers from "./PasswordVerifiers.vue";
 import { userHistoryStore } from "@/stores/userHistory";
+import { saveAllTftMatches } from "@/utils/yundingCache";
 const historyStore = userHistoryStore();
 
 const areaList = Object.values(areaMap);
@@ -434,8 +438,10 @@ async function getHistoryOne() {
   //   console.log("密码错误22");
   //   return;
   // }
-  // 地址6（吾玩战绩）：走云顶专用接口
-  if (getBatchBaseUrlName() === "地址6") {
+  // 地址4（搜联盟）/ 地址5（峡谷查个分）/ 地址6（吾玩战绩）/ 地址7、地址8（战绩小助手）：
+  // 走各自的云顶专用接口
+  const tftBaseName = getBatchBaseUrlName();
+  if (["地址4", "地址5", "地址6", "地址7", "地址8"].includes(tftBaseName)) {
     const nicknameArr = String(userInfo.value.nickname || "").split("#");
     if (nicknameArr.length < 2) {
       uni.showToast({
@@ -446,7 +452,15 @@ async function getHistoryOne() {
     }
     loading.value = true;
     try {
-      recordData.value = await wuwanFetchYundingRecord({
+      const fetchRecord =
+        tftBaseName === "地址5"
+          ? czjFetchYundingRecord
+          : tftBaseName === "地址6"
+          ? wuwanFetchYundingRecord
+          : tftBaseName === "地址7" || tftBaseName === "地址8"
+          ? haitunFetchYundingRecord
+          : lesoFetchYundingRecord;
+      recordData.value = await fetchRecord({
         gameName: nicknameArr[0],
         tagLine: nicknameArr[1],
         areaId: userInfo.value.areaId,
@@ -543,6 +557,22 @@ function handleAfterSuccess() {
   }
   console.log(recordData, "recordData");
   uni.setStorageSync("YundingRecord", JSON.stringify(recordData.value));
+
+  // TFT 来源：把所有 match 存到 localStorage，列表页刷新后可恢复到适配器内存 Cache
+  if (recordData.value?.data?.length) {
+    const tftGet =
+      recordData.value.__lesoTft ? getLesoTftMatch
+      : recordData.value.__czjTft ? getCzjTftMatch
+      : recordData.value.__wuwanTft ? getWuwanTftMatch
+      : recordData.value.__haitunTft ? getHaitunTftMatch
+      : null;
+    if (tftGet) {
+      const allMatches = recordData.value.data
+        .map(d => tftGet(d.game_id))
+        .filter(Boolean);
+      saveAllTftMatches(allMatches);
+    }
+  }
 }
 
 function handOtherData(data) {

@@ -29,6 +29,14 @@ export function getWuwanTftMatch(gameId) {
   return tftMatchCache.get(String(gameId)) || null;
 }
 
+/** 刷新恢复：把 localStorage 中的 match 数组写回内存 Cache */
+export function restoreWuwanTftMatchCache(matches) {
+  if (!Array.isArray(matches)) return;
+  matches.forEach(m => {
+    if (m && m.id) tftMatchCache.set(String(m.id), m);
+  });
+}
+
 /** 云顶队列 → 页面 game_match_type（对齐 levelConfig.yunding_mod） */
 const TFT_QUEUE_TYPE = {
   RANKED_TFT: 2,

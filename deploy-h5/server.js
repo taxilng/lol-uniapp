@@ -512,6 +512,77 @@ async function handleHaitunDetail(req, res) {
   });
 }
 
+async function handleHaitunTftHistory(req, res) {
+  if (req.method !== "POST") {
+    return sendJson(res, 405, { code: 405, message: "只支持 POST", data: null });
+  }
+  const body = await readJsonBody(req);
+  const gameName = String(body.gameName || "").trim();
+  const tagLine = String(body.tagLine || "").trim();
+  const requestedSize = Math.floor(Number(body.size));
+  const size = Number.isFinite(requestedSize) && requestedSize > 0
+    ? Math.min(requestedSize, 50)
+    : 10;
+  const identity = await resolveSummonerIdentity(gameName, tagLine);
+  const result = await invokeWechatCloudFunction({
+    path: "/api/tft_history",
+    httpMethod: "POST",
+    userId: identity.userId,
+    // 云顶历史必须用 tftScene，不是峡谷的 scene
+    scene: identity.tftScene,
+    page: 0,
+    size,
+    startIdx: 0,
+  });
+  if (Number(result?.code) !== 0) {
+    return sendJson(res, 502, {
+      code: result?.code || 502,
+      message: result?.message || result?.msg || "查询云顶战绩失败",
+      data: null,
+    });
+  }
+  const list = Array.isArray(result.data) ? result.data : [];
+  return sendJson(res, 200, {
+    code: 0,
+    data: list,
+    nextBaton: result.nextBaton || "",
+  });
+}
+
+async function handleHaitunTftDetail(req, res) {
+  if (req.method !== "POST") {
+    return sendJson(res, 405, { code: 405, message: "只支持 POST", data: null });
+  }
+  const body = await readJsonBody(req);
+  const gameName = String(body.gameName || "").trim();
+  const tagLine = String(body.tagLine || "").trim();
+  const gameId = String(body.gameId || "").trim();
+  if (!gameId) {
+    return sendJson(res, 400, {
+      code: 400,
+      message: "gameId 不能为空",
+      data: null,
+    });
+  }
+  const identity = await resolveSummonerIdentity(gameName, tagLine);
+  const result = await invokeWechatCloudFunction({
+    path: "/api/tft_detail",
+    httpMethod: "POST",
+    userId: identity.userId,
+    scene: identity.tftScene,
+    // 云顶详情按 exploitId 查询，值就是概要里的 gameId
+    exploitId: gameId,
+  });
+  if (Number(result?.code) !== 0) {
+    return sendJson(res, 502, {
+      code: result?.code || 502,
+      message: result?.message || result?.msg || "查询云顶对局详情失败",
+      data: null,
+    });
+  }
+  return sendJson(res, 200, { code: 0, data: result.data });
+}
+
 async function handleHaitunRoute(req, res) {
   try {
     if (req.url === "/haitun-history") {
@@ -524,6 +595,14 @@ async function handleHaitunRoute(req, res) {
     }
     if (req.url === "/haitun-profile") {
       await handleHaitunProfile(req, res);
+      return true;
+    }
+    if (req.url === "/haitun-tft-history") {
+      await handleHaitunTftHistory(req, res);
+      return true;
+    }
+    if (req.url === "/haitun-tft-detail") {
+      await handleHaitunTftDetail(req, res);
       return true;
     }
   } catch (error) {

@@ -90,7 +90,8 @@
 </template>
 
 <script setup>
-import { ref, onActivated, onMounted } from "vue";
+import { ref, onActivated } from "vue";
+import { onLoad } from "@dcloudio/uni-app";
 import LolAvartar from "@/components/LolAvartar.vue";
 import GameScoreLevel from "@/components/GameScoreLevel.vue";
 import { useRouter } from "vue-router";
@@ -108,9 +109,18 @@ import {
 } from "@/utils/auth";
 import { searchPlayerAll } from "@/axios/api";
 import { getWuwanTftMatch } from "@/api/wuwanAdapter";
+import { getCzjTftMatch } from "@/api/czj";
+import { getLesoTftMatch } from "@/api/leso";
+import { getHaitunTftMatch } from "@/api/haitunAdapter";
 import { areaMap, levelConfig, platformMap } from "@/utils/area.js";
 import screenshot from "@/utils/screenshot";
 import { userHistoryStore } from "@/stores/userHistory";
+import {
+  slimYundingList,
+  slimYundingDetail,
+  saveAllTftMatches,
+  restoreAllTftMatches,
+} from "@/utils/yundingCache";
 const historyStore = userHistoryStore();
 
 const recordData = ref({});
@@ -119,22 +129,47 @@ const shareLoading = ref(false);
 // console.log(recordData.value);
 
 function handleOpenHistoryDetail(item) {
-  if (recordData.value.__wuwanTft) {
-    const match = getWuwanTftMatch(item.game_id);
+  if (
+    recordData.value.__wuwanTft ||
+    recordData.value.__czjTft ||
+    recordData.value.__lesoTft ||
+    recordData.value.__haitunTft
+  ) {
+    const tftSource = recordData.value.__lesoTft
+      ? { flag: "__lesoTft", get: getLesoTftMatch }
+      : recordData.value.__czjTft
+      ? { flag: "__czjTft", get: getCzjTftMatch }
+      : recordData.value.__haitunTft
+      ? { flag: "__haitunTft", get: getHaitunTftMatch }
+      : { flag: "__wuwanTft", get: getWuwanTftMatch };
+    const match = tftSource.get(item.game_id);
     if (!match) {
       uni.showToast({ title: "详情已释放，请回首页重新查询", icon: "none" });
       return;
     }
+    const detailPayload = { [tftSource.flag]: true, match };
     historyStore.setHistoryList(recordData.value);
-    historyStore.setHistoryDetail({ __wuwanTft: true, match });
+    historyStore.setHistoryDetail(detailPayload);
+    // 持久化列表和详情到 localStorage（精简后只保留页面用到的字段）
+    uni.setStorageSync("yundingListCache", JSON.stringify(slimYundingList(recordData.value)));
+    uni.setStorageSync("yundingDetailCache", JSON.stringify(slimYundingDetail(detailPayload)));
+    // 把所有 TFT match 存到 localStorage，刷新后可恢复到适配器内存 Cache
+    const allMatches = recordData.value.data
+      .map(d => tftSource.get(d.game_id))
+      .filter(Boolean);
+    saveAllTftMatches(allMatches);
     navigateToWithLimit({
-      url: "/pages/history/yundingDetails",
+      url: `/pages/history/yundingDetails?matchId=${encodeURIComponent(item.game_id)}`,
     });
     return;
   }
   historyStore.setHistoryDetail(item);
+  historyStore.setHistoryList(recordData.value);
+  // 普通云顶详情也持久化（精简后只保留页面用到的字段）
+  uni.setStorageSync("yundingListCache", JSON.stringify(slimYundingList(recordData.value)));
+  uni.setStorageSync("yundingDetailCache", JSON.stringify(slimYundingDetail(item)));
   navigateToWithLimit({
-    url: "/pages/history/yundingDetails",
+    url: `/pages/history/yundingDetails?matchId=${encodeURIComponent(item.game_id)}`,
   });
 }
 
@@ -160,9 +195,33 @@ function handleOpenCurrentDetailCorn() {
   });
 }
 
-onMounted(() => {
-  const userHistory = historyStore.historyList ?? {};
+onLoad(() => {
+  // 优先从 Pinia store 取数据（正常跳转场景），store 为空时从 localStorage 恢复（刷新场景）
+  let userHistory = historyStore.historyList ?? {};
+  if (!userHistory || !Reflect.has(userHistory, "data")) {
+    try {
+      const cached = uni.getStorageSync("yundingListCache");
+      if (cached) {
+        userHistory = JSON.parse(cached);
+      }
+    } catch (e) {
+      console.log("恢复列表缓存失败", e);
+    }
+  }
   recordData.value = { ...userHistory };
+  // 同步回 store，确保后续详情页也能从 store 取到
+  if (recordData.value?.data?.length) {
+    historyStore.setHistoryList(recordData.value);
+    // TFT 来源：从 localStorage 恢复所有 match 到适配器内存 Cache
+    if (
+      userHistory.__lesoTft ||
+      userHistory.__czjTft ||
+      userHistory.__wuwanTft ||
+      userHistory.__haitunTft
+    ) {
+      restoreAllTftMatches(userHistory);
+    }
+  }
   console.log("能触发吗？", userHistory);
 });
 
@@ -176,8 +235,20 @@ function renderImg(messageDetail) {
 const loading = ref(false);
 
 function updateRecord() {
-  if (recordData.value.__wuwanTft) {
-    uni.showToast({ title: "地址6请回首页重新查询", icon: "none" });
+  if (
+    recordData.value.__wuwanTft ||
+    recordData.value.__czjTft ||
+    recordData.value.__lesoTft
+  ) {
+    const tftBaseName = recordData.value.__lesoTft
+      ? "地址4"
+      : recordData.value.__czjTft
+      ? "地址5"
+      : "地址6";
+    uni.showToast({
+      title: `${tftBaseName}请回首页重新查询`,
+      icon: "none",
+    });
     return;
   }
   const userHistory = historyStore.historyList ?? {};
@@ -224,6 +295,8 @@ function updateRecord() {
       const newData = yundingDataProcessing(res);
       historyStore.setHistoryList(newData);
       recordData.value = newData;
+      // 同步存 localStorage（精简后只保留页面用到的字段）
+      uni.setStorageSync("yundingListCache", JSON.stringify(slimYundingList(newData)));
       console.log("新格式", newData);
       uni.showToast({
         title: "更新战绩成功",

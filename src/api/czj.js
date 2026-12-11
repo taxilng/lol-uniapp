@@ -3,6 +3,7 @@ import {
   getMiniProgramSessionCookie,
   saveMiniProgramSessionCookie,
 } from "@/utils/miniProgramCookie";
+import { tftUnitIconUrl, tftUnitCnName, tftTraitIconUrl, tftItemIconUrl } from "@/utils/tftIconUrl";
 
 /**
  * chazhanji.cn（峡谷查个分）接口封装
@@ -519,5 +520,616 @@ export async function czjFetchPlayerFull({
     matchHistory,
     statistics,
     assets,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* 云顶之弈（TFT）                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 官网 TFT 历史战绩接口：
+ *   POST /api/get_tft_match_page.php { region, puuid, page, limit, queueId? }
+ *   POST /api/get_rank.php          { region, puuid }
+ * 两者与峡谷战绩共用登录会话，查询前同样需要先按 puuid 调一次
+ * /api/get_puuid.php 授权，否则会返回 403「请刷新网页，即可恢复E3」。
+ */
+
+const TFT_MATCH_CACHE = new Map();
+const TFT_PAGE_SIZE = 20;
+
+/** 云顶队列 → 页面 game_match_type（对齐 levelConfig.yunding_mod） */
+const TFT_QUEUE_MODE_TYPE = {
+  RANKED_TFT: 2,
+  RANKED_TFT_TURBO: 3,
+  RANKED_TFT_DOUBLE_UP: 5,
+};
+
+const TFT_MODE_LABEL = {
+  1: "匹配赛",
+  2: "排位赛",
+  3: "狂暴赛",
+  4: "双人模式",
+  5: "双人排位",
+  6: "恭喜发财",
+};
+
+const TFT_TIER_CN = {
+  IRON: "黑铁",
+  BRONZE: "青铜",
+  SILVER: "白银",
+  GOLD: "黄金",
+  PLATINUM: "铂金",
+  EMERALD: "翡翠",
+  DIAMOND: "钻石",
+  MASTER: "大师",
+  GRANDMASTER: "宗师",
+  CHALLENGER: "王者",
+  NONE: "未定级",
+};
+
+const TFT_APEX_TIERS = ["MASTER", "GRANDMASTER", "CHALLENGER"];
+
+export function getCzjTftMatch(gameId) {
+  if (gameId === undefined || gameId === null) return null;
+  return TFT_MATCH_CACHE.get(String(gameId)) || null;
+}
+
+/** 刷新恢复：把 localStorage 中的 match 数组写回内存 Cache */
+export function restoreCzjTftMatchCache(matches) {
+  if (!Array.isArray(matches)) return;
+  matches.forEach(m => {
+    if (m && m.id) TFT_MATCH_CACHE.set(String(m.id), m);
+  });
+}
+
+function tftParseJson(value) {
+  if (!value || typeof value !== "string") return value;
+  const text = value.trim();
+  if (!text.startsWith("{") && !text.startsWith("[")) return value;
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    return value;
+  }
+}
+
+// 接口可能返回 { json: "...", metadata } / { info: {...} } / 直接是 Match-V5
+function tftUnwrapInfo(raw) {
+  const source = tftParseJson(raw) || {};
+  const candidates = [
+    tftParseJson(source.json),
+    tftParseJson(source.info),
+    tftParseJson(source.gameData),
+    tftParseJson(source.game_data),
+    tftParseJson(source.data),
+    source,
+  ];
+  for (const candidate of candidates) {
+    if (!candidate || typeof candidate !== "object") continue;
+    if (Array.isArray(candidate.participants)) return candidate;
+    if (candidate.info && Array.isArray(candidate.info.participants)) {
+      return candidate.info;
+    }
+  }
+  return {};
+}
+
+function tftParticipants(raw, info) {
+  const source = tftParseJson(raw) || {};
+  const candidates = [
+    info?.participants,
+    tftParseJson(source.participants)?.participants,
+    tftParseJson(source.participants),
+    tftParseJson(source.info)?.participants,
+  ];
+  for (const list of candidates) {
+    if (Array.isArray(list)) return list;
+  }
+  return [];
+}
+
+function tftTagList(raw, info) {
+  const source = tftParseJson(raw) || {};
+  const tags =
+    source?.metadata?.tags ?? source?.tags ?? info?.metadata?.tags ?? [];
+  return Array.isArray(tags) ? tags.map(tag => String(tag || "").trim()) : [];
+}
+
+function tftNumber(...values) {
+  for (const value of values) {
+    if (value === undefined || value === null || value === "") continue;
+    const number = Number(value);
+    if (Number.isFinite(number)) return number;
+  }
+  return 0;
+}
+
+function tftText(...values) {
+  for (const value of values) {
+    const text = String(value ?? "").trim();
+    if (text) return text;
+  }
+  return "";
+}
+
+function tftSetNumber(raw, info) {
+  const explicit = tftNumber(
+    info?.tft_set_number,
+    info?.tftSetNumber,
+    info?.set_number,
+    info?.setNumber,
+    tftParseJson(raw)?.tft_set_number,
+    tftParseJson(raw)?.tftSetNumber
+  );
+  if (explicit > 0) return explicit;
+  const tag = tftTagList(raw, info).find(item => /^TFTSet\d+$/i.test(item));
+  const matched = String(tag || "").match(/^TFTSet(\d+)$/i);
+  return matched ? Number(matched[1]) : 0;
+}
+
+function tftQueueId(raw, info) {
+  return tftNumber(
+    info?.queue_id,
+    info?.queueId,
+    tftParseJson(raw)?.queue_id,
+    tftParseJson(raw)?.queueId
+  );
+}
+
+function tftModeType(queueId, modeName) {
+  if (queueId === 1100) return 2;
+  if (queueId === 1090) return 1;
+  if (queueId === 1130 || queueId === 6111) return 3;
+  if (queueId === 1160 || queueId === 1180) return 4;
+  if (queueId === 1210) return 6;
+  const name = String(modeName || "");
+  if (name.includes("排位")) return 2;
+  if (name.includes("狂暴")) return 3;
+  if (name.includes("双人")) return 5;
+  if (name.includes("恭喜发财")) return 6;
+  return 1;
+}
+
+function tftModeName(queueId, modeName) {
+  if (modeName) return modeName;
+  if (queueId === 1090) return "匹配模式";
+  if (queueId === 1100) return "排位赛";
+  if (queueId === 1130) return "狂暴模式";
+  if (queueId === 1160) return "双人作战";
+  if (queueId === 1210) return "恭喜发财";
+  return "云顶之弈";
+}
+
+function tftPrettyName(value) {
+  return String(value || "")
+    .replace(/^TFT\d*_/i, "")
+    .replace(/^TFT_Item_/i, "")
+    .replace(/^TFT_/i, "")
+    .replace(/_/g, " ")
+    .trim();
+}
+
+function tftNormalizeUnit(raw) {
+  const unit = raw && typeof raw === "object" ? raw : { character_id: raw };
+  const id = tftText(
+    unit.character_id,
+    unit.characterId,
+    unit.hero_EN_name,
+    unit.name
+  );
+  const items = Array.isArray(unit.itemNames)
+    ? unit.itemNames
+    : Array.isArray(unit.items)
+    ? unit.items
+    : Array.isArray(unit.item_names)
+    ? unit.item_names
+    : [];
+  return {
+    id,
+    name: tftUnitCnName(id) || tftPrettyName(unit.name || id),
+    icon: tftUnitIconUrl(id),
+    starLevel: Math.max(1, tftNumber(unit.tier, unit.star, unit.stars) || 1),
+    items: items.map(item => {
+      const itemId = typeof item === "object" ? item.name || item.id : item;
+      return {
+        id: itemId,
+        name: tftPrettyName(itemId),
+        icon: tftItemIconUrl(itemId),
+      };
+    }),
+  };
+}
+
+function tftNormalizeTrait(raw) {
+  const trait = raw && typeof raw === "object" ? raw : { name: raw };
+  const id = tftText(trait.id, trait.name);
+  return {
+    id,
+    name: tftText(trait.displayName, trait.name, tftPrettyName(id)),
+    icon: tftTraitIconUrl(id),
+    units: tftNumber(trait.num_units, trait.numUnits, trait.unitCount),
+    style: tftNumber(trait.style, trait.tier_current, trait.tierCurrent),
+    active:
+      tftNumber(trait.style, trait.tier_current, trait.tierCurrent) > 0,
+  };
+}
+
+function tftNormalizeParticipant(raw, puuid) {
+  const source = raw && typeof raw === "object" ? raw : {};
+  const playerPuuid = tftText(source.puuid, source.PUUID, source.player_puuid);
+  const traits = Array.isArray(source.traits)
+    ? source.traits.map(tftNormalizeTrait)
+    : [];
+  const units = Array.isArray(source.units)
+    ? source.units.map(tftNormalizeUnit)
+    : [];
+  return {
+    puuid: playerPuuid,
+    name: tftText(
+      source.riotIdGameName,
+      source.riot_id_game_name,
+      source.gameName,
+      source.summonerName,
+      source.name,
+      playerPuuid ? `玩家 ${playerPuuid.slice(0, 6)}` : "玩家"
+    ),
+    tagLine: tftText(source.riotIdTagline, source.riot_id_tagline, source.tagLine),
+    placement: tftNumber(source.placement, source.rank, source.finishPosition),
+    level: tftNumber(source.level, source.player_level, source.playerLevel),
+    goldLeft: tftNumber(source.gold_left, source.goldLeft),
+    damage: tftNumber(
+      source.total_damage_to_players,
+      source.totalDamageToPlayers,
+      source.damageToPlayers
+    ),
+    playersEliminated: tftNumber(
+      source.players_eliminated,
+      source.playersEliminated
+    ),
+    lastRound: tftText(
+      source.last_round,
+      source.lastRound,
+      source.stage,
+      source.eliminatedRound
+    ),
+    traits: traits
+      .filter(trait => trait.active)
+      .sort(
+        (left, right) =>
+          right.style - left.style || right.units - left.units
+      ),
+    units,
+    raw: source,
+    isMe: Boolean(playerPuuid && playerPuuid === puuid),
+  };
+}
+
+function tftNormalizeMatch(raw, puuid) {
+  const source = tftParseJson(raw) || {};
+  const info = tftUnwrapInfo(source);
+  if (!info || (!info.participants && !source.participants)) return null;
+  const allParticipants = tftParticipants(source, info);
+  if (!allParticipants.length) return null;
+
+  const participants = allParticipants.map(item =>
+    tftNormalizeParticipant(item, puuid)
+  );
+  const me =
+    participants.find(player => player.isMe) ||
+    participants.find(player => player.puuid && player.puuid === puuid) ||
+    participants[0];
+
+  const queueId = tftQueueId(source, info);
+  const rawGameType = tftText(
+    info.tft_game_type,
+    info.tftGameType,
+    info.game_type,
+    info.gameType
+  );
+  const modeName = tftModeName(
+    queueId,
+    /^standard$/i.test(rawGameType) ? "" : rawGameType
+  );
+  const rawCreation = tftNumber(
+    info.game_datetime,
+    info.gameDatetime,
+    info.gameCreation,
+    info.game_creation,
+    source.gameCreation,
+    source.game_datetime
+  );
+  // Match-V5 用毫秒；部分代理会降级成秒，这里统一成毫秒
+  const gameCreation = rawCreation > 0 && rawCreation < 1e11
+    ? rawCreation * 1000
+    : rawCreation;
+  const gameDuration = tftNumber(
+    info.game_length,
+    info.gameLength,
+    info.duration,
+    source.game_length,
+    source.gameLength
+  );
+  const matchId = tftText(
+    source?.metadata?.match_id,
+    source?.metadata?.matchId,
+    source.matchId,
+    info.game_id,
+    info.gameId,
+    `${gameCreation}-${me.puuid || "tft"}`
+  );
+  const modeType = tftModeType(queueId, modeName);
+  const placement = Math.max(0, me.placement);
+  const lastRound = me.lastRound;
+
+  return {
+    id: matchId,
+    puuid,
+    placement,
+    level: me.level,
+    goldLeft: me.goldLeft,
+    totalDamageToPlayers: me.damage,
+    playersEliminated: me.playersEliminated,
+    gameCreation,
+    gameDuration,
+    gameEndTimestamp: gameCreation + gameDuration * 1000,
+    queueId,
+    modeType,
+    modeName,
+    setNumber: tftSetNumber(source, info),
+    elimination: {
+      text: lastRound ? `淘汰 ${lastRound}` : "",
+    },
+    participants,
+    me,
+    raw: source,
+  };
+}
+
+function tftRankEntries(payload) {
+  const queues =
+    payload?.queues ?? payload?.data?.queues ?? payload?.data ?? payload;
+  if (Array.isArray(queues)) return queues;
+  if (!queues || typeof queues !== "object") return [];
+  return Object.entries(queues).map(([queueType, rank]) =>
+    rank && typeof rank === "object" ? { queueType, ...rank } : { queueType }
+  );
+}
+
+function tftRankQueueType(rank) {
+  return tftText(rank?.queueType, rank?.queue_type, rank?.type);
+}
+
+function tftRankTierText(rank) {
+  const tier = String(tftText(rank?.tier, rank?.highestTier)).toUpperCase();
+  if (!tier || tier === "NONE") return "未定级";
+  const tierCn = TFT_TIER_CN[tier] || tier;
+  if (TFT_APEX_TIERS.includes(tier)) return tierCn;
+  const division = tftText(rank?.rank, rank?.division, rank?.highestRank);
+  return division ? `${tierCn} ${division}` : tierCn;
+}
+
+function tftRankLabel(queueType) {
+  if (queueType === "RANKED_TFT_TURBO") return "狂暴模式";
+  if (queueType === "RANKED_TFT_DOUBLE_UP") return "双人作战";
+  return "云顶排位";
+}
+
+function tftFormatTime(seconds) {
+  const date = new Date(Number(seconds) * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = value => String(value).padStart(2, "0");
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}`;
+}
+
+/**
+ * 云顶战绩列表分页。返回 { list, hasMore }，list 内为原始 Match-V5 数据。
+ */
+async function czjTftMatchPage({
+  region,
+  puuid,
+  page = 1,
+  size = TFT_PAGE_SIZE,
+  queueId = 0,
+  authorized = false,
+}) {
+  if (!authorized) {
+    await czjArmQuery({ region, puuid });
+  }
+  const body = { region, puuid, page, limit: size };
+  const numericQueueId = Number(queueId) || 0;
+  if (numericQueueId > 0) body.queueId = numericQueueId;
+
+  const resData = await czjRequestResponse("/api/get_tft_match_page.php", {
+    method: "POST",
+    body,
+  });
+  const payload = resData?.data ?? resData;
+  const list = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload?.games)
+    ? payload.games
+    : Array.isArray(resData?.games)
+    ? resData.games
+    : [];
+  const pageInfo = resData?.page || payload?.page || {};
+  return {
+    list,
+    hasMore: Boolean(pageInfo.hasMore ?? list.length >= size),
+  };
+}
+
+async function czjTftRanks({ region, puuid, authorized = false }) {
+  if (!authorized) {
+    await czjArmQuery({ region, puuid });
+  }
+  const data = await czjRequest("/api/get_rank.php", {
+    method: "POST",
+    body: { region, puuid },
+  });
+  return {
+    queues: tftRankEntries(data),
+    seasons: data?.seasons || {},
+  };
+}
+
+/**
+ * 查询云顶战绩并转换成 yundingQuery / YundingRecordCard 使用的数据结构。
+ * 列表里每场对局已包含完整参与者信息，详情页按 game_id 从内存缓存读取。
+ */
+export async function czjFetchYundingRecord({
+  gameName,
+  tagLine,
+  areaId,
+  count = 10,
+  queueId = 0,
+} = {}) {
+  TFT_MATCH_CACHE.clear();
+  const summoner = await czjResolveSummoner({ gameName, tagLine });
+  const { puuid, serverId } = summoner;
+  if (!puuid || !serverId) {
+    throw new Error("未找到该召唤师");
+  }
+
+  // 授权接口同时返回玩家基础信息；查询授权只需一次，后续分页按顺序拉取
+  const overview = await czjArmQuery({ region: serverId, puuid });
+  const total = Math.max(1, Number(count) || 10);
+  const rawMatches = [];
+  const seen = new Set();
+  for (let page = 1; rawMatches.length < total; page += 1) {
+    const { list, hasMore } = await czjTftMatchPage({
+      region: serverId,
+      puuid,
+      page,
+      size: TFT_PAGE_SIZE,
+      queueId,
+      authorized: true,
+    });
+    if (!list.length) break;
+    list.forEach(item => {
+      const normalized = tftNormalizeMatch(item, puuid);
+      if (!normalized || seen.has(String(normalized.id))) return;
+      seen.add(String(normalized.id));
+      rawMatches.push(normalized);
+    });
+    if (!hasMore) break;
+  }
+
+  const matches = rawMatches.slice(0, total);
+  if (!matches.length) throw new Error("未查询到云顶战绩");
+
+  let ranks = [];
+  try {
+    const rankData = await czjTftRanks({
+      region: serverId,
+      puuid,
+      authorized: true,
+    });
+    ranks = rankData.queues;
+  } catch (error) {
+    // 段位是附加展示项，接口异常不能影响正常战绩查询
+    console.log("峡谷查个分云顶段位查询失败", error);
+  }
+
+  const rankByType = new Map();
+  ranks.forEach(rank => {
+    const queueType = tftRankQueueType(rank);
+    if (queueType) rankByType.set(queueType, rank);
+  });
+
+  const groups = new Map();
+  const data = matches.map(match => {
+    TFT_MATCH_CACHE.set(String(match.id), match);
+    const type = match.modeType;
+    let group = groups.get(type);
+    if (!group) {
+      group = { type, total: 0, wins: 0, top1: 0, top3: 0 };
+      groups.set(type, group);
+    }
+    const placement = Number(match.placement) || 0;
+    group.total += 1;
+    if (placement > 0 && placement <= 4) group.wins += 1;
+    if (placement === 1) group.top1 += 1;
+    if (placement > 0 && placement <= 3) group.top3 += 1;
+    return {
+      game_id: match.id,
+      ranking: placement,
+      // 评级只到 7（D），第 8 名按最低评级展示
+      game_score: Math.min(placement || 7, 7),
+      game_match_type: type,
+      end_time: Math.floor((Number(match.gameEndTimestamp) || 0) / 1000),
+      set_number: match.setNumber,
+    };
+  });
+
+  const mapOneInfoList = [...groups.values()].map(group => {
+    const queueType = Object.keys(TFT_QUEUE_MODE_TYPE).find(
+      key => TFT_QUEUE_MODE_TYPE[key] === group.type
+    );
+    const rank = queueType ? rankByType.get(queueType) : null;
+    const tier = rank ? tftRankTierText(rank) : "未定级";
+    return {
+      type: TFT_MODE_LABEL[group.type] || "云顶对弈",
+      tier,
+      winPoint:
+        tier && tier !== "未定级"
+          ? tftNumber(rank?.leaguePoints, rank?.lp)
+          : undefined,
+      total: group.total,
+      wins: group.wins,
+      top1Rate: ((group.top1 / group.total) * 100).toFixed(1),
+      topThreeRate: ((group.top3 / group.total) * 100).toFixed(1),
+    };
+  });
+
+  const totalGames = data.length;
+  const wins = mapOneInfoList.reduce((sum, item) => sum + item.wins, 0);
+  const losses = totalGames - wins;
+  const rate = totalGames ? ((wins / totalGames) * 100).toFixed(2) : "0.00";
+
+  const highestRankQueue = ["RANKED_TFT", "RANKED_TFT_TURBO", "RANKED_TFT_DOUBLE_UP"]
+    .map(queueType => rankByType.get(queueType))
+    .find(rank => rank && String(rank.tier || "").toUpperCase() !== "NONE");
+  const highestRank = highestRankQueue
+    ? {
+        tier: tftRankTierText(highestRankQueue),
+        label: tftRankLabel(tftRankQueueType(highestRankQueue)),
+      }
+    : null;
+
+  const nameInfoNew = tagLine ? `${gameName}#${tagLine}` : gameName;
+
+  return {
+    __czjTft: true,
+    puuid,
+    areaId,
+    name: gameName,
+    tagLine,
+    nameInfoNew,
+    iconId: overview?.profileIconId ?? overview?.iconId ?? "",
+    level: overview?.level ?? overview?.summonerLevel ?? "",
+    message: "",
+    totalGames,
+    wins,
+    losses,
+    rate,
+    mvp: 0,
+    svp: 0,
+    blackoutTimes: 0,
+    startTime: tftFormatTime(data[data.length - 1].end_time),
+    endTime: tftFormatTime(data[0].end_time),
+    data,
+    battleInfo: {
+      nameInfoNew,
+      mapOneInfoList,
+      seasonInfoMap: {
+        totalGames,
+        totalRate: `${rate}%`,
+        maxTier: highestRank?.tier || "",
+        maxQueue: highestRank?.label || "",
+      },
+    },
   };
 }

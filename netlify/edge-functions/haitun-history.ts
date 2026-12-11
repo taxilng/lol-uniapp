@@ -316,6 +316,63 @@ async function detail(request) {
   return json(200, { code: 0, data: result.data });
 }
 
+async function tftHistory(request) {
+  const body = await request.json();
+  const requestedSize = Math.floor(Number(body.size));
+  const size = Number.isFinite(requestedSize) && requestedSize > 0
+    ? Math.min(requestedSize, 50)
+    : 10;
+  const identity = await resolveIdentity(body.gameName, body.tagLine);
+  const result = await invokeCloud({
+    path: "/api/tft_history",
+    httpMethod: "POST",
+    userId: identity.userId,
+    // 云顶历史必须用 tftScene，不是峡谷的 scene
+    scene: identity.tftScene,
+    page: 0,
+    size,
+    startIdx: 0,
+  });
+  if (Number(result?.code) !== 0) {
+    return json(502, {
+      code: result?.code || 502,
+      message: result?.message || result?.msg || "查询云顶战绩失败",
+      data: null,
+    });
+  }
+  const list = Array.isArray(result.data) ? result.data : [];
+  return json(200, {
+    code: 0,
+    data: list,
+    nextBaton: result.nextBaton || "",
+  });
+}
+
+async function tftDetail(request) {
+  const body = await request.json();
+  const gameId = String(body.gameId || "").trim();
+  if (!gameId) {
+    return json(400, { code: 400, message: "gameId 不能为空", data: null });
+  }
+  const identity = await resolveIdentity(body.gameName, body.tagLine);
+  const result = await invokeCloud({
+    path: "/api/tft_detail",
+    httpMethod: "POST",
+    userId: identity.userId,
+    scene: identity.tftScene,
+    // 云顶详情按 exploitId 查询，值就是概要里的 gameId
+    exploitId: gameId,
+  });
+  if (Number(result?.code) !== 0) {
+    return json(502, {
+      code: result?.code || 502,
+      message: result?.message || result?.msg || "查询云顶对局详情失败",
+      data: null,
+    });
+  }
+  return json(200, { code: 0, data: result.data });
+}
+
 export default async function handler(request) {
   if (request.method === "OPTIONS") {
     return new Response(null, {
@@ -335,6 +392,8 @@ export default async function handler(request) {
     if (pathname === "/haitun-history") return await history(request);
     if (pathname === "/haitun-detail") return await detail(request);
     if (pathname === "/haitun-profile") return await profile(request);
+    if (pathname === "/haitun-tft-history") return await tftHistory(request);
+    if (pathname === "/haitun-tft-detail") return await tftDetail(request);
     return json(404, { code: 404, message: "Not Found", data: null });
   } catch (error) {
     return json(Number(error?.status) || 500, {
@@ -346,5 +405,11 @@ export default async function handler(request) {
 }
 
 export const config = {
-  path: ["/haitun-history", "/haitun-detail", "/haitun-profile"],
+  path: [
+    "/haitun-history",
+    "/haitun-detail",
+    "/haitun-profile",
+    "/haitun-tft-history",
+    "/haitun-tft-detail",
+  ],
 };
