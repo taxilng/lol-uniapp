@@ -15,7 +15,7 @@
  * 账号密码由用户在设置页添加，和搜联盟/查战绩账号池一样只存本机。
  */
 
-import { areaMap } from "@/utils/area";
+import { areaMap, platformMap } from "@/utils/area";
 import {
   buildWuwanMatchStatistics,
   normalizeWuwanMatch,
@@ -155,8 +155,10 @@ export function hasJccToken() {
 /* ------------------------------------------------------------------ */
 
 function buildQuery(query) {
+  // 注意：空字符串要保留（`area=`）——地址9 用空 area 表示「自动搜索大区」，
+  // 若被过滤掉，后端可能拿不到该参数而报错。
   const entries = Object.entries(query || {}).filter(
-    ([, value]) => value !== undefined && value !== null && value !== ""
+    ([, value]) => value !== undefined && value !== null
   );
   if (!entries.length) return "";
   return `?${entries
@@ -299,8 +301,9 @@ async function authedRequest(path, options) {
 /* 战绩查询                                                            */
 /* ------------------------------------------------------------------ */
 
+/** 本地大区映射兜底（翻页时若缓存已失效，用界面选中大区的名字） */
 function areaNameOf(areaId) {
-  return areaMap?.[areaId]?.name || "艾欧尼亚";
+  return areaMap?.[areaId]?.name || "";
 }
 
 function regionKeyOf(areaId) {
@@ -327,9 +330,11 @@ export async function jccMatchPage({
     },
   });
   const seen = new Set();
+  const matchedArea = area || JCC_AREA_CACHE.get(String(puuid)) || "";
+  const serverKey = regionKeyOfAreaName(matchedArea) || regionKeyOf(areaId);
   return (Array.isArray(raw) ? raw : [])
     .map(item => item?.json || item)
-    .map(match => normalizeWuwanMatch(match, regionKeyOf(areaId)))
+    .map(match => normalizeWuwanMatch(match, serverKey))
     .filter(match => {
       if (!match || seen.has(match.gameId)) return false;
       seen.add(match.gameId);
@@ -342,18 +347,35 @@ export async function jccMatchPage({
 /** 解析召唤师 → { puuid, info, area }（大区名用接口回传的，避免灰度大区名不一致） */
 const JCC_AREA_CACHE = new Map();
 
-async function jccResolveSummoner({ gameName, tagLine, areaId }) {
+/**
+ * 地址9 的搜索一律传 `area=`（空字符串），由服务端在全大区内自动匹配。
+ * 站点前端下拉里的「自动搜索」就是这个值：命中后回传 data.area（如「联盟一区」），
+ * 后续战绩/段位请求都用这个大区名。这样不受本地 areaMap 影响，
+ * 界面选什么大区都能查到（含联盟一区~五区这类本地没有映射的合并大区）。
+ */
+async function jccResolveSummoner({ gameName, tagLine }) {
   await ensureLogin();
-  const area = areaNameOf(areaId);
   const info = await authedRequest("/league/getUserInfo", {
-    query: { gameName, tagLine, area },
+    query: { gameName, tagLine, area: "" },
   });
   const puuid = info?.puuid || info?.id;
   if (!puuid) throw new Error(info?.msg || "未找到该召唤师");
-  const playerArea = info?.area || area;
+  const playerArea = info?.area || "";
   // 记住 puuid → 接口回传的大区名，后续分页/翻页不必再解析
-  JCC_AREA_CACHE.set(String(puuid), playerArea);
+  if (playerArea) JCC_AREA_CACHE.set(String(puuid), playerArea);
   return { puuid, info, area: playerArea };
+}
+
+/** 大区名 → 平台 key（HN1/NJ100…），用于战绩 platformId 兜底 */
+function regionKeyOfAreaName(areaName) {
+  const name = String(areaName || "").trim();
+  if (!name) return "";
+  const matched = Object.values(areaMap || {}).find(item => item?.name === name);
+  if (matched?.strid) return matched.strid;
+  const platform = Object.entries(platformMap || {}).find(
+    ([, value]) => value === name
+  );
+  return platform ? platform[0] : "";
 }
 
 /**
@@ -370,9 +392,9 @@ export async function jccFetchPlayerFull({
   const { puuid, info, area: playerArea } = await jccResolveSummoner({
     gameName,
     tagLine,
-    areaId,
   });
-  const serverId = regionKeyOf(areaId);
+  // 服务端自动匹配的大区优先，本地 areaId 只作兜底
+  const serverId = regionKeyOfAreaName(playerArea) || regionKeyOf(areaId);
   const matchCount = Math.max(1, Number(count) || 20);
 
   // 战绩是主链路；段位/资产只用于详情页，失败不影响查询
@@ -559,7 +581,7 @@ export async function jccTftRecordPage({
     query: {
       id: puuid,
       // 优先用接口回传的大区名（合并大区与本地 areaMap 未必一致）
-      area: area || areaNameOf(areaId),
+      area: area || JCC_AREA_CACHE.get(String(puuid)) || areaNameOf(areaId),
       queue: queueId || 0,
       pageNumber: Math.max(1, Number(page) || 1),
       pageSize: Math.max(1, Number(size) || JCC_TFT_PAGE_SIZE),
@@ -582,6 +604,7 @@ export async function jccFetchYundingRecord({
   gameName,
   tagLine,
   areaId,
+  area,
   count = 10,
   page = 0,
   puuid: providedPuuid,
@@ -590,10 +613,14 @@ export async function jccFetchYundingRecord({
   const realPage = Math.max(0, Math.floor(Number(page) || 0));
 
   let puuid = String(providedPuuid || "");
-  let playerArea = areaNameOf(areaId);
+  // 大区：显式传入 > 解析缓存 > 本地映射（冷启动翻页时缓存可能为空）
+  let playerArea =
+    String(area || "") ||
+    JCC_AREA_CACHE.get(puuid) ||
+    areaNameOf(areaId);
   let playerInfo = null;
   if (!puuid) {
-    const resolved = await jccResolveSummoner({ gameName, tagLine, areaId });
+    const resolved = await jccResolveSummoner({ gameName, tagLine });
     puuid = resolved.puuid;
     playerArea = resolved.area;
     playerInfo = resolved.info;

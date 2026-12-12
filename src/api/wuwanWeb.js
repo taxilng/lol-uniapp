@@ -855,9 +855,54 @@ function unwrap(payload, ...keys) {
   return data;
 }
 
+/* ------------------------------------------------------------------ */
+/* 调试日志：地址6（吾玩）请求入参 / 解密后的返回数据                  */
+/* ------------------------------------------------------------------ */
+
+// 默认开启；如需在运行中关掉，调用 setWuwanApiLogEnabled(false)
+let wuwanApiLogEnabled = true;
+const WUWAN_API_LOG_TAG = "[地址6·吾玩]";
+
+export function setWuwanApiLogEnabled(enabled) {
+  wuwanApiLogEnabled = !!enabled;
+}
+
+export function isWuwanApiLogEnabled() {
+  return wuwanApiLogEnabled;
+}
+
+/** H5 默认折叠成一组，展开才看内容；其他端（小程序/App 的 vConsole）用普通 log */
+function logWuwanApi(direction, method, path, label, payload) {
+  if (!wuwanApiLogEnabled) return;
+  const head = `${WUWAN_API_LOG_TAG} ${direction} ${method} ${path}`;
+  try {
+    // #ifdef H5
+    if (typeof console.groupCollapsed === "function") {
+      console.groupCollapsed(`${head} · ${label}`);
+      console.log(payload === undefined ? "(空)" : payload);
+      console.groupEnd();
+      return;
+    }
+    // #endif
+    console.log(`${head} · ${label}`, payload === undefined ? "(空)" : payload);
+  } catch (error) {
+    // 打印失败不影响业务
+  }
+}
+
 export async function wuwanWebRequest(method, path, data = null, _retryCount = 0) {
+  logWuwanApi("→", method, path, "入参", data ?? {});
   await ensureLogin();
-  const { status, data: payload } = await rawRequest(method, path, data, { auth: true });
+  let status = 0;
+  let payload = null;
+  try {
+    ({ status, data: payload } = await rawRequest(method, path, data, { auth: true }));
+  } catch (error) {
+    logWuwanApi("✗", method, path, "请求失败", error?.message || String(error));
+    throw error;
+  }
+  // 解密的业务数据（401 那次也会打印，方便看到 token 过期时的原始返回体）
+  logWuwanApi("←", method, path, `返回${status ? ` HTTP ${status}` : ""}`, payload);
   if (status === 401 || payload?.code === "UNAUTHORIZED") {
     // token 过期：清除旧 token 后重新登录，再重试一次
     // 限制最多重试 1 次，防止 401 → 登录失败 → 401 → 再登录 无限循环
@@ -919,7 +964,14 @@ function collectWuwanMatches(pages, serverId, count) {
   return matchHistory.slice(0, Math.max(1, Number(count) || 20));
 }
 
-export async function wuwanWebMatchPage({
+/**
+ * 峡谷战绩单页（真实分页）。
+ * 实测：page 从 0 开始真正驱动翻页，pageSize/count 按传入值返回（10/15/20/30 均可用，
+ * 单页无上限），startIndex 被服务端忽略，hasMore 可靠。
+ * page 传 0 基页码；size 传每页条数。
+ * @returns {Promise<{matches: Array, hasMore: boolean, page: number, size: number}>}
+ */
+export async function wuwanWebMatchPageWithMeta({
   puuid,
   serverId,
   page = 0,
@@ -927,32 +979,35 @@ export async function wuwanWebMatchPage({
   queueId = 0,
 }) {
   const region = serverId || "HN1";
-  const rawPages = Math.max(1, Math.ceil(Number(size || 20) / 10));
-  const payload = {
-    region,
-    region_key: region,
-    regionKey: region,
-    puuid,
-    usePuuid: true,
-    count: 10,
-    pageSize: 10,
-    queue: queueId > 0 ? String(queueId) : "",
-  };
-  const pages = await Promise.all(
-    Array.from({ length: rawPages }, (_, index) => {
-      const pageIndex = page * rawPages + index;
-      return wuwanWebRequest(
-        "POST",
-        `/api/summoner/${encodeURIComponent(puuid)}/matches`,
-        {
-          ...payload,
-          page: pageIndex,
-          startIndex: pageIndex * 10,
-        }
-      );
-    })
+  const pageIndex = Math.max(0, Number(page) || 0);
+  const pageSize = Math.max(1, Number(size) || 20);
+  const res = await wuwanWebRequest(
+    "POST",
+    `/api/summoner/${encodeURIComponent(puuid)}/matches`,
+    {
+      region,
+      region_key: region,
+      regionKey: region,
+      puuid,
+      usePuuid: true,
+      page: pageIndex,
+      startIndex: pageIndex * pageSize,
+      count: pageSize,
+      pageSize,
+      queue: queueId > 0 ? String(queueId) : "",
+    }
   );
-  return collectWuwanMatches(pages, region, size);
+  const data = res?.data && typeof res.data === "object" ? res.data : res;
+  const matches = collectWuwanMatches([res], region, pageSize);
+  const hasMore =
+    typeof data?.hasMore === "boolean" ? data.hasMore : matches.length >= pageSize;
+  return { matches, hasMore, page: pageIndex, size: pageSize };
+}
+
+/** 只取列表的旧接口，内部走单页真实分页 */
+export async function wuwanWebMatchPage(options = {}) {
+  const { matches } = await wuwanWebMatchPageWithMeta(options);
+  return matches;
 }
 
 /**
@@ -1054,6 +1109,7 @@ export async function wuwanWebFetchTftPlayerFull({
   tagLine,
   areaId,
   count = 10,
+  page = 0,
 }) {
   const regionKey = regionKeyOf(areaId);
   const name = tagLine ? `${gameName}#${tagLine}` : gameName;
@@ -1076,8 +1132,9 @@ export async function wuwanWebFetchTftPlayerFull({
   };
   const url = `/api/tft/summoner/${encodeURIComponent(puuid)}`;
   const total = Math.max(1, Number(count) || 10);
+  const pageIndex = Math.max(0, Number(page) || 0);
 
-  const [profile, ranks, lolRanks] = await Promise.all([
+  const [profile, ranks, lolRanks, matchPage] = await Promise.all([
     wuwanWebRequest("POST", `${url}/profile`, basePayload),
     wuwanWebRequest("POST", `${url}/ranks`, basePayload),
     // 峡谷全队列段位（单双排/灵活组排/云顶等）：云顶 ranks 接口只返回 3 条云顶队列
@@ -1086,23 +1143,23 @@ export async function wuwanWebFetchTftPlayerFull({
       `/api/summoner/${encodeURIComponent(puuid)}/ranks`,
       basePayload
     ).catch(() => null),
+    // 云顶与峡谷同一套分页语义：page 0 基、pageSize 按传入值返回，一次请求取一页
+    wuwanWebRequest("POST", `${url}/matches`, {
+      ...basePayload,
+      page: pageIndex,
+      startIndex: pageIndex * total,
+      count: total,
+      pageSize: total,
+    }),
   ]);
 
-  const matches = [];
-  const pageSize = 10;
-  for (let page = 0; matches.length < total; page += 1) {
-    const res = await wuwanWebRequest("POST", `${url}/matches`, {
-      ...basePayload,
-      page,
-      startIndex: page * pageSize,
-      count: pageSize,
-      pageSize,
-    });
-    const pageData = res?.data && typeof res.data === "object" ? res.data : res;
-    const list = Array.isArray(pageData?.matches) ? pageData.matches : [];
-    matches.push(...list);
-    if (!list.length || !pageData?.hasMore) break;
-  }
+  const tftPageData =
+    matchPage?.data && typeof matchPage.data === "object" ? matchPage.data : matchPage;
+  const matches = Array.isArray(tftPageData?.matches) ? tftPageData.matches : [];
+  const hasMore =
+    typeof tftPageData?.hasMore === "boolean"
+      ? tftPageData.hasMore
+      : matches.length >= total;
 
   // 补全 DA_18 回归赛季棋子的 icon 和中文名（吾玩接口对这类棋子返回空 icon 和英文 name）
   const normalizedMatches = matches.slice(0, total).map(match => {
@@ -1148,6 +1205,8 @@ export async function wuwanWebFetchTftPlayerFull({
     ranks: ranks?.data?.ranks || ranks?.ranks || [],
     lolRanks: lolRanks?.data?.ranks || lolRanks?.ranks || [],
     matches: normalizedMatches,
+    hasMore,
+    page: pageIndex,
   };
 }
 

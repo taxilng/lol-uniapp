@@ -376,7 +376,11 @@ import {
   lesoMatchAnalysis,
 } from "@/api/leso";
 import { czjFetchPlayerFull, czjMatchPage } from "@/api/czj";
-import { wuwanFetchPlayerFull, wuwanMatchPage } from "@/api/wuwanAdapter";
+import {
+  wuwanFetchPlayerFull,
+  wuwanMatchPage,
+  wuwanMatchPageWithMeta,
+} from "@/api/wuwanAdapter";
 import {
   haitunFetchPlayerFull,
   haitunMatchPage,
@@ -540,7 +544,7 @@ function refreshRecords() {
   allCount.value = 10;
   noMoreData.value = false;
   currentPage.value = 1;
-  if (isLesoRealPaging.value) {
+  if (isRealPaging.value) {
     fetchLesoRealPage(1, pageSize.value);
     return;
   }
@@ -852,11 +856,12 @@ const currentPage = ref(1);
 const pageLoading = ref(false);
 const noMoreData = ref(false);
 const pageSizeIndex = computed(() => pageSizeOptions.indexOf(pageSize.value));
-// 地址4（搜联盟）/ 地址9（绩查查）真实分页：接口本身支持 page+size，直接请求指定页并替换列表，
-// 不再「多页拉取后本地拼接」。其余链路沿用「已加载列表内本地切片 + 触底补拉」。
-const isLesoRealPaging = computed(() => {
+// 地址4（搜联盟）/ 地址6（吾玩）/ 地址9（绩查查）真实分页：接口本身支持 page+size，
+// 直接请求指定页并替换列表，不再「多页拉取后本地拼接」。
+// 其余链路沿用「已加载列表内本地切片 + 触底补拉」。
+const isRealPaging = computed(() => {
   const baseName = getBatchBaseUrlName();
-  return baseName === "地址4" || baseName === "地址9";
+  return baseName === "地址4" || baseName === "地址6" || baseName === "地址9";
 });
 const lesoHasMore = ref(true);
 // 首次进入时列表是查询流程按 size=20 预拉的，先本地裁剪到 pageSize 作为第 1 页；
@@ -867,15 +872,15 @@ const activeList = computed(
   () => recordData.value?.list || recordData.value?.effectiveCompetition || []
 );
 const totalPages = computed(() =>
-  isLesoRealPaging.value
+  isRealPaging.value
     ? currentPage.value + (lesoHasMore.value ? 1 : 0)
     : Math.max(1, Math.ceil(activeList.value.length / pageSize.value))
 );
 const pageStart = computed(() =>
-  isLesoRealPaging.value ? 0 : (currentPage.value - 1) * pageSize.value
+  isRealPaging.value ? 0 : (currentPage.value - 1) * pageSize.value
 );
 const pagedList = computed(() => {
-  if (isLesoRealPaging.value) {
+  if (isRealPaging.value) {
     return lesoRealFetched.value
       ? activeList.value
       : activeList.value.slice(0, pageSize.value);
@@ -892,25 +897,41 @@ watch(totalPages, value => {
 });
 
 /**
- * 地址4/9 真实分页：按 page/pageSize 直接向接口请求该页数据并替换列表。
+ * 地址4/6/9 真实分页：按 page/pageSize 直接向接口请求该页数据并替换列表。
  * 只替换 list（保留头像/段位/统计等 base 信息），详情索引按当前页从 0 开始。
+ * 注意：地址6（吾玩）的页码是 0 基，故传 target - 1。
  */
 async function fetchLesoRealPage(target, size) {
   if (pageLoading.value) return;
   const [gameName, tagLine] = (recordData.value.nameInfoNew ?? "").split("#");
   if (!recordData.value.puuid || !gameName) return;
-  const isJcc = getBatchBaseUrlName() === "地址9";
+  const baseName = getBatchBaseUrlName();
+  const isJcc = baseName === "地址9";
+  const isWuwan = baseName === "地址6";
   if (!isJcc && !recordData.value.serverId) return;
   pageLoading.value = true;
   try {
-    const matchList = isJcc
-      ? await jccMatchPage({
-          puuid: recordData.value.puuid,
-          areaId: recordData.value.areaId,
-          page: target,
-          size,
-        })
-      : ((
+    let matchList = [];
+    let hasMore;
+    if (isJcc) {
+      matchList = await jccMatchPage({
+        puuid: recordData.value.puuid,
+        areaId: recordData.value.areaId,
+        page: target,
+        size,
+      });
+    } else if (isWuwan) {
+      const pageResult = await wuwanMatchPageWithMeta({
+        serverId: recordData.value.serverId,
+        puuid: recordData.value.puuid,
+        page: target - 1,
+        size,
+      });
+      matchList = pageResult.matches;
+      hasMore = pageResult.hasMore;
+    } else {
+      matchList =
+        (
           await lesoMatchAnalysis({
             serverId: recordData.value.serverId,
             puuid: recordData.value.puuid,
@@ -918,7 +939,8 @@ async function fetchLesoRealPage(target, size) {
             size,
             tag: -1,
           })
-        )?.matchHistory ?? []);
+        )?.matchHistory ?? [];
+    }
     const transformed = handlerso1Data({
       baseInfo: recordData.value,
       allrequestParams: [{ label: gameName, tagLine }],
@@ -926,7 +948,7 @@ async function fetchLesoRealPage(target, size) {
       assets: recordData.value.assets,
     });
     recordData.value = { ...recordData.value, ...transformed };
-    lesoHasMore.value = matchList.length >= size;
+    lesoHasMore.value = hasMore ?? matchList.length >= size;
     noMoreData.value = !lesoHasMore.value;
     currentPage.value = target;
     lesoRealFetched.value = true;
@@ -976,7 +998,7 @@ async function ensureLoaded(need) {
 
 async function goPage(target) {
   if (pageLoading.value || target < 1) return;
-  if (isLesoRealPaging.value) {
+  if (isRealPaging.value) {
     if (target > currentPage.value && !lesoHasMore.value) {
       uni.showToast({ title: "没有更多战绩了", icon: "none" });
       return;
@@ -1008,7 +1030,7 @@ async function goPage(target) {
 async function onPageSizeChange(event) {
   const size = pageSizeOptions[Number(event.detail.value)];
   if (!size || size === pageSize.value || pageLoading.value) return;
-  if (isLesoRealPaging.value) {
+  if (isRealPaging.value) {
     // 换每页条数 = 用新 size 重新请求第一页
     pageSize.value = size;
     lesoHasMore.value = true;

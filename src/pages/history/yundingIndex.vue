@@ -176,10 +176,10 @@ const pageSizeLabels = computed(() => pageSizeOptions.map(n => `${n} 条`));
 const pageSize = ref(10);
 const currentPage = ref(1);
 const pageSizeIndex = computed(() => pageSizeOptions.indexOf(pageSize.value));
-// 地址4（搜联盟）/ 地址9（绩查查）云顶：接口支持 page+size，按页真实请求并替换列表；
-// 其余来源继续用「已加载列表本地切片 + 按条数补拉」。
+// 地址4（搜联盟）/ 地址6（吾玩）/ 地址9（绩查查）云顶：接口支持 page+size，
+// 按页真实请求并替换列表；其余来源继续用「已加载列表本地切片 + 按条数补拉」。
 const isLesoRealPaging = computed(
-  () => !!recordData.value.__lesoTft || !!recordData.value.__jccTft
+  () => !!recordData.value.__lesoTft || !!recordData.value.__jccTft || !!recordData.value.__wuwanTft
 );
 const lesoHasMore = ref(true);
 // 首次进入的列表按 count 预拉，先本地裁剪到 pageSize；翻页后列表本身就是一页
@@ -270,6 +270,8 @@ async function ensureLoaded(count) {
       gameName: name,
       tagLine,
       areaId,
+      // 地址9：大区用服务端自动匹配的结果，冷启动翻页也能对上
+      area: recordData.value.areaName,
       count,
       // 已解析过 puuid，补拉时不再重复解析召唤师
       puuid: recordData.value.puuid,
@@ -291,7 +293,7 @@ async function ensureLoaded(count) {
 }
 
 /**
- * 地址4 / 地址9 云顶真实分页：按 page/pageSize 请求单页数据并整体替换列表。
+ * 地址4 / 地址6 / 地址9 云顶真实分页：按 page/pageSize 请求单页数据并整体替换列表。
  * 适配器会重建 recordData 的所有派生字段与详情缓存。
  */
 async function fetchLesoTftRealPage(target) {
@@ -300,6 +302,8 @@ async function fetchLesoTftRealPage(target) {
   if (!name || !tagLine) return;
   const fetcher = recordData.value.__jccTft
     ? jccFetchYundingRecord
+    : recordData.value.__wuwanTft
+    ? wuwanFetchYundingRecord
     : lesoFetchYundingRecord;
   pageLoading.value = true;
   try {
@@ -307,6 +311,7 @@ async function fetchLesoTftRealPage(target) {
       gameName: name,
       tagLine,
       areaId,
+      area: recordData.value.areaName,
       count: pageSize.value,
       page: target,
       puuid,

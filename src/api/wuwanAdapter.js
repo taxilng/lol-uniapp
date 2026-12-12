@@ -15,6 +15,7 @@ import { levelConfig } from "@/utils/area";
 export {
   wuwanWebFetchPlayerFull as wuwanFetchPlayerFull,
   wuwanWebMatchPage as wuwanMatchPage,
+  wuwanWebMatchPageWithMeta as wuwanMatchPageWithMeta,
 } from "@/api/wuwanWeb";
 
 /**
@@ -163,18 +164,23 @@ function wuwanRankedQueueList(rankList) {
 
 /**
  * 查询云顶战绩并转换成 yundingQuery / YundingRecordCard 使用的数据结构。
+ * page 与其他来源保持一致用 1 基页码（缺省第 1 页），count 为每页条数，
+ * 内部转换成吾玩的 0 基页码；接口按 pageSize 原样返回条数。
  */
 export async function wuwanFetchYundingRecord({
   gameName,
   tagLine,
   areaId,
   count = 10,
+  page = 1,
 } = {}) {
+  const realPage = Math.max(1, Number(page) || 1);
   const full = await wuwanWebFetchTftPlayerFull({
     gameName,
     tagLine,
     areaId,
     count,
+    page: realPage - 1,
   });
   const matches = Array.isArray(full.matches) ? full.matches : [];
   if (!matches.length) throw new Error("未查询到云顶战绩");
@@ -291,6 +297,8 @@ export async function wuwanFetchYundingRecord({
     __wuwanTft: true,
     puuid: full.puuid,
     areaId,
+    page: realPage,
+    hasMore: full.hasMore !== false,
     name: gameName,
     tagLine,
     nameInfoNew,
