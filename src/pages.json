@@ -95,6 +95,17 @@
           }
         }
       ]
+    },
+    {
+      "root": "pages/geetest",
+      "pages": [
+        {
+          "path": "index",
+          "style": {
+            "navigationBarTitleText": "安全验证"
+          }
+        }
+      ]
     }
   ],
   "globalStyle": {

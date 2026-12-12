@@ -1229,19 +1229,19 @@ async function testWuwanWebLogin() {
   try {
     const result = await wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
     if (result?.needCaptcha) {
-      // H5 端用户主动取消滑块 → 轻提示，可重新点击
+      // 用户主动取消滑块 → 轻提示，可重新点击
       if (result.userCancelled) {
         uni.showToast({ title: result.message || "滑块验证已取消", icon: "none" });
         return;
       }
-      // APP / 小程序端不支持极验 SDK，或滑块加载失败 → 展示风控提示
+      // 滑块验证失败或超时 → 展示提示
       const level = result.riskLevel ? `（风险等级：${result.riskLevel}）` : "";
       uni.showModal({
-        title: "被风控拦截",
+        title: "滑块验证未通过",
         content:
           `服务端判定当前网络环境风险较高${level}，把无感验证升级成了滑块验证。` +
-          "常见于开启代理/VPN、机房或共享出口 IP 的情况。请关闭代理、用本地宽带直连后重试；" +
-          "若宽带 IP 已被临时风控，可重启光猫换 IP，或改用手机热点。",
+          (result.message ? `\n${result.message}` : "") +
+          "\n\n请关闭代理/VPN 后重试；若宽带 IP 已被临时风控，可重启光猫换 IP 或改用手机热点。",
         showCancel: false,
       });
     } else {
@@ -1292,11 +1292,11 @@ async function checkinWuwanWebAccount(acc) {
         }
         const level = res.riskLevel ? `（风险等级：${res.riskLevel}）` : "";
         uni.showModal({
-          title: "被风控拦截",
+          title: "滑块验证未通过",
           content:
             `服务端判定当前网络环境风险较高${level}，把无感验证升级成了滑块验证。` +
-            "常见于开启代理/VPN、机房或共享出口 IP 的情况。请关闭代理、用本地宽带直连后重试；" +
-            "若宽带 IP 已被临时风控，可重启光猫换 IP，或改用手机热点。",
+            (res.message ? `\n${res.message}` : "") +
+            "\n\n请关闭代理/VPN 后重试；若宽带 IP 已被临时风控，可重启光猫换 IP 或改用手机热点。",
           showCancel: false,
         });
         return;

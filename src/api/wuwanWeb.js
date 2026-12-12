@@ -27,9 +27,7 @@ import {
   getInteractionSignals,
   initInteractionTracker,
 } from "@/utils/wuwanInteraction";
-// #ifdef H5
-import { showGeetestCaptcha } from "@/utils/geetestLoader";
-// #endif
+import { showGeetestSlider } from "@/utils/geetestCross";
 import { areaMap } from "@/utils/area";
 import {
   buildWuwanMatchStatistics,
@@ -591,20 +589,19 @@ async function passPassiveCaptcha(scene = "login", { auth = false } = {}) {
  *   5. verify 返回 { passed, ticket, score }
  *   6. 登录时通过 x-captcha-ticket 头带上 ticket
  *
- * 仅 H5 端支持（需要 DOM + 极验 SDK）。
- * APP / 小程序端不支持极验 SDK，直接抛 CAPTCHA_SLIDER 错误。
+ * 三端支持：H5 直调 DOM SDK；APP 通过 renderjs 加载 SDK；
+ * 微信小程序（个人类型）不支持 web-view 和极验插件，遇到滑块时直接报错提示用户换网络。
  */
 async function passSliderCaptcha(scene, challengeInfo, clientHeader, { auth = false } = {}) {
-  // #ifdef H5
-  // 弹出极验滑块，等用户手动完成
+  // 弹出极验滑块，等用户手动完成（三端统一调用）
   let geetestResult;
   try {
-    geetestResult = await showGeetestCaptcha(challengeInfo.captchaId || GEETEST_CAPTCHA_ID);
+    geetestResult = await showGeetestSlider(challengeInfo.captchaId || GEETEST_CAPTCHA_ID);
   } catch (error) {
     const wrapped = new Error(error?.message || "滑块验证失败");
     wrapped.code = "CAPTCHA_SLIDER";
     wrapped.riskLevel = challengeInfo.riskLevel || "high";
-    wrapped.userCancelled = /关闭|cancel/i.test(error?.message || "");
+    wrapped.userCancelled = /关闭|cancel|超时|timeout|小程序暂不支持/i.test(error?.message || "");
     throw wrapped;
   }
 
@@ -640,15 +637,6 @@ async function passSliderCaptcha(scene, challengeInfo, clientHeader, { auth = fa
     throw new Error(verdict?.message || verified?.data?.message || "滑块验证未通过");
   }
   return verdict;
-  // #endif
-
-  // #ifndef H5
-  // APP / 小程序：没有 DOM 无法加载极验 SDK，仍然抛 CAPTCHA_SLIDER
-  const error = new Error("服务端要求滑块验证");
-  error.code = "CAPTCHA_SLIDER";
-  error.riskLevel = challengeInfo.riskLevel || "high";
-  throw error;
-  // #endif
 }
 
 function buildLoginBody(username, password) {
@@ -718,11 +706,56 @@ export async function wuwanWebLogin({ account, password } = {}) {
   return { success: true, token: data.token, username: data.username };
 }
 
-function ensureLogin() {
+/**
+ * 确保已登录。最多重试 2 次：
+ * 微信小程序走代理时第一次握手/登录经常失败（网络波动或代理冷启动），
+ * 第二次通常就能成功。
+ * 注意：验证码导致的失败不重试（重试也没用），只重试网络/握手类失败。
+ */
+async function ensureLogin() {
   const pool = getWuwanWebAccountPool();
   if (!pool.length) throw new Error("请先在设置页添加吾玩战绩账号");
-  if (readToken()) return Promise.resolve();
-  return wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
+  if (readToken()) return;
+
+  const MAX_LOGIN_RETRIES = 2;
+  let lastError = null;
+  let lastResult = null;
+
+  for (let attempt = 0; attempt <= MAX_LOGIN_RETRIES; attempt += 1) {
+    // 上一次失败后清掉握手缓存和冷却窗口，让下一次能重新握手
+    if (attempt > 0) {
+      resetSession();
+      handshakeBlockedUntil = 0;
+      handshakeError = null;
+    }
+
+    let result;
+    try {
+      result = await wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
+    } catch (error) {
+      lastError = error;
+      // 验证码类错误不重试
+      if (error?.code === "CAPTCHA_SLIDER" || error?.code === "CAPTCHA_CANCELLED") throw error;
+      // 其他错误（网络、握手失败等）继续重试
+      continue;
+    }
+
+    if (readToken()) return; // 登录成功，拿到 token 了
+
+    lastResult = result;
+    // 验证码导致的 needCaptcha 不重试
+    if (result?.needCaptcha) {
+      const err = new Error(result.message || "安全验证未通过，无法登录");
+      err.code = result.userCancelled ? "CAPTCHA_CANCELLED" : "CAPTCHA_SLIDER";
+      err.riskLevel = result.riskLevel;
+      throw err;
+    }
+    // 其他失败继续重试
+  }
+
+  // 重试全部失败
+  if (lastError) throw lastError;
+  throw new Error(lastResult?.message || "登录失败，请重试");
 }
 
 /* ------------------------------------------------------------------ */
@@ -753,7 +786,17 @@ export async function wuwanWebCheckin() {
   // token 过期：清除旧 token 后重新登录，再重试签到
   if (status === 401 || data?.code === "UNAUTHORIZED" || /Token已失效|未授权/i.test(data?.error || data?.message || "")) {
     resetSession();
-    await wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
+    const loginResult = await wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
+    // 登录失败（验证码未通过等）直接返回，不要带着空 token 继续签到
+    if (!readToken()) {
+      return {
+        success: false,
+        needCaptcha: loginResult?.needCaptcha,
+        userCancelled: loginResult?.userCancelled,
+        riskLevel: loginResult?.riskLevel,
+        message: loginResult?.message || "重新登录失败，无法签到",
+      };
+    }
     ({ status, data } = await rawRequest("POST", CHECKIN_PATH, null, { auth: true }));
   }
 
@@ -812,12 +855,47 @@ function unwrap(payload, ...keys) {
   return data;
 }
 
-export async function wuwanWebRequest(method, path, data = null) {
+export async function wuwanWebRequest(method, path, data = null, _retryCount = 0) {
   await ensureLogin();
   const { status, data: payload } = await rawRequest(method, path, data, { auth: true });
   if (status === 401 || payload?.code === "UNAUTHORIZED") {
-    await wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
-    return wuwanWebRequest(method, path, data);
+    // token 过期：清除旧 token 后重新登录，再重试一次
+    // 限制最多重试 1 次，防止 401 → 登录失败 → 401 → 再登录 无限循环
+    if (_retryCount >= 1) {
+      const err = new Error("登录已过期，重新登录后仍失败，请检查账号或网络后重试");
+      err.code = "WUWAN_RELOGIN_FAILED";
+      throw err;
+    }
+    resetSession();
+    handshakeBlockedUntil = 0;
+    handshakeError = null;
+    // 重新登录，最多重试 2 次（第一次经常失败，第二次通常成功）
+    let loginOk = false;
+    for (let i = 0; i <= 2 && !loginOk; i += 1) {
+      if (i > 0) {
+        resetSession();
+        handshakeBlockedUntil = 0;
+        handshakeError = null;
+      }
+      const loginResult = await wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
+      if (readToken()) {
+        loginOk = true;
+        break;
+      }
+      // 验证码失败不重试
+      if (loginResult?.needCaptcha) {
+        const err = new Error(loginResult.message || "安全验证未通过，无法登录");
+        err.code = loginResult.userCancelled ? "CAPTCHA_CANCELLED" : "CAPTCHA_SLIDER";
+        err.riskLevel = loginResult.riskLevel;
+        throw err;
+      }
+    }
+    if (!loginOk) {
+      const err = new Error("重新登录失败，请检查账号或网络后重试");
+      err.code = "WUWAN_RELOGIN_FAILED";
+      throw err;
+    }
+    return wuwanWebRequest(method, path, data, _retryCount + 1);
   }
   if (payload?.success === false) throw new Error(payload.message || "查询失败");
   return payload;
