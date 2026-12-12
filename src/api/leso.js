@@ -610,6 +610,68 @@ function lesoTftRankList(overview) {
   });
 }
 
+/** 总览接口里的全部排位队列中文名（不止云顶：单双排/灵活组排等） */
+const LESO_RANK_QUEUE_LABEL = {
+  JADE_RANKED_SOLO_5x5: "单双排",
+  RANKED_SOLO_5x5: "单双排",
+  RANKED_FLEX_SR: "灵活组排",
+  RANKED_FLEX_TT: "灵活组排",
+  RANKED_TFT: "云顶排位",
+  RANKED_TFT_TURBO: "云顶狂暴",
+  RANKED_TFT_DOUBLE_UP: "双人云顶",
+  RANKED_PREMADE_5x5: "五人排位",
+  RANKED_TEAM_5x5: "战队排位",
+};
+
+/** 展示顺序：单双排 → 灵活组排 → 云顶排位 → 双人云顶 → 其他 */
+const LESO_RANK_QUEUE_ORDER = [
+  "JADE_RANKED_SOLO_5x5",
+  "RANKED_SOLO_5x5",
+  "RANKED_FLEX_SR",
+  "RANKED_TFT",
+  "RANKED_TFT_TURBO",
+  "RANKED_TFT_DOUBLE_UP",
+];
+
+/** 排位队列段位：单双排/灵活组排/云顶排位等，没打过的队列不返回 */
+function lesoRankedQueueList(overview) {
+  const queues = overview?.ranked?.queues || {};
+  const list = Object.keys(queues)
+    .sort((a, b) => {
+      const orderA = LESO_RANK_QUEUE_ORDER.indexOf(a);
+      const orderB = LESO_RANK_QUEUE_ORDER.indexOf(b);
+      return (orderA < 0 ? 99 : orderA) - (orderB < 0 ? 99 : orderB);
+    })
+    .map(queueType => {
+      const rank = queues[queueType] || {};
+      const wins = Number(rank.wins) || 0;
+      const losses = Number(rank.losses) || 0;
+      const tierCode = String(rank.tier || "").toUpperCase();
+      const played = wins + losses;
+      // 既没有段位也没有对局记录，说明该队列没打过，不展示
+      if ((!tierCode || tierCode === "NONE") && !played) return null;
+      return {
+        queueType,
+        label: LESO_RANK_QUEUE_LABEL[queueType] || "排位",
+        tier: lesoTftRankText(rank),
+        leaguePoints: Number(rank.leaguePoints) || 0,
+        wins,
+        losses,
+        rate: played ? ((wins / played) * 100).toFixed(0) : "",
+      };
+    })
+    .filter(Boolean);
+  // JADE_RANKED_SOLO_5x5 与 RANKED_SOLO_5x5 都叫"单双排"，同名只保留场次更多的一条
+  const byLabel = new Map();
+  list.forEach(item => {
+    const prev = byLabel.get(item.label);
+    if (!prev || item.wins + item.losses > prev.wins + prev.losses) {
+      byLabel.set(item.label, item);
+    }
+  });
+  return [...byLabel.values()];
+}
+
 /**
  * 查询云顶战绩并转换成 yundingQuery / YundingRecordCard 使用的数据结构。
  */
@@ -725,6 +787,8 @@ export async function lesoFetchYundingRecord({
     nameInfoNew,
     iconId: base.profileIconId ?? "",
     level: base.level ?? "",
+    privacy: base.privacy ?? null,
+    rankedQueues: lesoRankedQueueList(overview),
     message: "",
     totalGames,
     wins,

@@ -282,19 +282,22 @@ const selectHistory = tag => {
 const options1 = ref([...defaultUser]);
 
 onMounted(() => {
-  const singleYundingData = historyStore.singleYundingData ?? {};
-  console.log("singleYundingData", singleYundingData);
-  if (singleYundingData.name) {
-    recordData.value = singleYundingData;
-  } else {
-    const YundingRecord = uni.getStorageSync("YundingRecord");
-    try {
-      if (YundingRecord && JSON.parse(YundingRecord)) {
-        recordData.value = JSON.parse(YundingRecord);
-        // console.log("哇哈哈", recordData.value);
+  // 从云顶详情页点击其他玩家跳转过来：优先按该玩家自动查询，跳过旧缓存展示
+  if (!applyPendingQuery()) {
+    const singleYundingData = historyStore.singleYundingData ?? {};
+    console.log("singleYundingData", singleYundingData);
+    if (singleYundingData.name) {
+      recordData.value = singleYundingData;
+    } else {
+      const YundingRecord = uni.getStorageSync("YundingRecord");
+      try {
+        if (YundingRecord && JSON.parse(YundingRecord)) {
+          recordData.value = JSON.parse(YundingRecord);
+          // console.log("哇哈哈", recordData.value);
+        }
+      } catch (error) {
+        console.log("缓存的单人战绩错误", error);
       }
-    } catch (error) {
-      console.log("缓存的单人战绩错误", error);
     }
   }
 
@@ -307,6 +310,27 @@ onMounted(() => {
     console.log("缓存的历史搜索", error);
   }
 });
+
+// 从详情页点击玩家跳转过来时，读取待查询昵称并自动发起查询
+function applyPendingQuery() {
+  const raw = uni.getStorageSync("pendingYundingQuery");
+  if (!raw) return false;
+  uni.removeStorageSync("pendingYundingQuery");
+  let payload = null;
+  try {
+    payload = typeof raw === "string" ? JSON.parse(raw) : raw;
+  } catch (error) {
+    return false;
+  }
+  if (!payload?.nickname) return false;
+  userInfo.value.nickname = payload.nickname;
+  if (payload.areaId && areaMap[payload.areaId]) {
+    userInfo.value.areaId = payload.areaId;
+    userInfo.value.areaName = areaMap[payload.areaId].name;
+  }
+  nextTick(() => getHistoryOne());
+  return true;
+}
 
 function addUserOptions() {
   // 批量查询增加额外的召唤师

@@ -4,6 +4,7 @@ import {
   saveMiniProgramSessionCookie,
 } from "@/utils/miniProgramCookie";
 import { tftUnitIconUrl, tftUnitCnName, tftTraitIconUrl, tftItemIconUrl } from "@/utils/tftIconUrl";
+import { tftCharacterCnName, tftTraitCnName } from "@/utils/tftCnNames";
 
 /**
  * chazhanji.cn（峡谷查个分）接口封装
@@ -727,7 +728,7 @@ function tftNormalizeUnit(raw) {
     : [];
   return {
     id,
-    name: tftUnitCnName(id) || tftPrettyName(unit.name || id),
+    name: tftUnitCnName(id) || tftCharacterCnName(id) || tftPrettyName(unit.name || id),
     icon: tftUnitIconUrl(id),
     starLevel: Math.max(1, tftNumber(unit.tier, unit.star, unit.stars) || 1),
     items: items.map(item => {
@@ -746,7 +747,7 @@ function tftNormalizeTrait(raw) {
   const id = tftText(trait.id, trait.name);
   return {
     id,
-    name: tftText(trait.displayName, trait.name, tftPrettyName(id)),
+    name: tftTraitCnName(id) || tftText(trait.displayName, trait.name, tftPrettyName(id)),
     icon: tftTraitIconUrl(id),
     units: tftNumber(trait.num_units, trait.numUnits, trait.unitCount),
     style: tftNumber(trait.style, trait.tier_current, trait.tierCurrent),

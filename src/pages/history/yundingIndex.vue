@@ -17,13 +17,20 @@
           <LolAvartar
             :size="40"
             :iconId="recordData.iconId"
-            :loading="loading"
+            :loading="loading || pageLoading"
           />
         </view>
 
         <view class="ml-2 flex-1">
-          <view class="font-medium">
-            <text class="text-base">{{ recordData.nameInfoNew }}</text>
+          <view class="font-medium flex items-center">
+            <uv-tooltip
+              class="text-base"
+              color="#000"
+              size="1rem"
+              :text="recordData.nameInfoNew"
+              overlay
+              direction="bottom"
+            ></uv-tooltip>
             <text class="text-xs ml-2 text-gray-800"
               >V{{ recordData.level }}</text
             >
@@ -32,6 +39,45 @@
             class="message-detail text-xs"
             v-html="renderImg(recordData.messageDetail)"
           ></view>
+        </view>
+      </view>
+
+      <!-- 分页控制：每页条数 + 上一页/下一页 -->
+      <view
+        v-if="recordData.data?.length"
+        class="flex items-center justify-between px-2 py-2 bg-white border-b border-slate-100"
+      >
+        <picker
+          mode="selector"
+          :range="pageSizeLabels"
+          :value="pageSizeIndex"
+          @change="onPageSizeChange"
+        >
+          <view
+            class="flex items-center px-2 py-1 text-xs text-gray-700 border border-gray-300 rounded"
+          >
+            <text>每页 {{ pageSize }} 条</text>
+            <uv-icon name="arrow-down" size="10" class="ml-1"></uv-icon>
+          </view>
+        </picker>
+        <view class="flex items-center">
+          <uv-button
+            size="small"
+            type="primary"
+            :plain="true"
+            text="上一页"
+            :disabled="currentPage <= 1 || pageLoading"
+            @click="prevPage"
+          ></uv-button>
+          <text class="mx-2 text-xs text-gray-500">{{ pageText }}</text>
+          <uv-button
+            size="small"
+            type="primary"
+            :plain="true"
+            text="下一页"
+            :disabled="(currentPage >= totalPages && !hasMore) || pageLoading"
+            @click="nextPage"
+          ></uv-button>
         </view>
       </view>
 
@@ -58,23 +104,18 @@
       <template v-if="recordData.data?.length">
         <view
           class="p-2 m-2 shadow-md rounded-lg overflow-hidden"
-          v-for="(item, index) in recordData.data"
+          v-for="(item, index) in pagedData"
           :key="index"
           @click="handleOpenHistoryDetail(item)"
         >
           <view class="flex items-center cursor-pointer">
             <view class="flex flex-col items-center shrink-0">
-              <GameScoreLevel :iconId="getScore(item.game_score)" :size="80" />
+              <TftPlacementBadge :placement="item.ranking" :size="80" />
             </view>
             <view class="text-sm ml-2">
-              <view class="flex">
-                <view class="text-xs mr-2"
-                  >第{{ getRanking(item.ranking) }}</view
-                >
-                <view class="text-xs">{{
-                  levelConfig.yunding_mod[item.game_match_type]
-                }}</view>
-              </view>
+              <view class="text-xs">{{
+                levelConfig.yunding_mod[item.game_match_type]
+              }}</view>
               <view class="mt-1">
                结束时间 {{ parseTime(`${item.end_time}000`) }}
               </view>
@@ -90,10 +131,11 @@
 </template>
 
 <script setup>
-import { ref, onActivated } from "vue";
+import { ref, computed, watch, onActivated } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import LolAvartar from "@/components/LolAvartar.vue";
 import GameScoreLevel from "@/components/GameScoreLevel.vue";
+import TftPlacementBadge from "@/components/TftPlacementBadge.vue";
 import { useRouter } from "vue-router";
 import {
   getSign,
@@ -101,16 +143,17 @@ import {
   secondsToHms,
   timePassed,
   navigateToWithLimit,
-  getScore,
-  getRanking,
   yundingDataProcessing,
   handlerso1Data,
   replaceStrings,
 } from "@/utils/auth";
 import { searchPlayerAll } from "@/axios/api";
-import { getWuwanTftMatch } from "@/api/wuwanAdapter";
+import {
+  getWuwanTftMatch,
+  wuwanFetchYundingRecord,
+} from "@/api/wuwanAdapter";
 import { getCzjTftMatch } from "@/api/czj";
-import { getLesoTftMatch } from "@/api/leso";
+import { getLesoTftMatch, lesoFetchYundingRecord } from "@/api/leso";
 import { getHaitunTftMatch } from "@/api/haitunAdapter";
 import { areaMap, levelConfig, platformMap } from "@/utils/area.js";
 import screenshot from "@/utils/screenshot";
@@ -125,6 +168,142 @@ const historyStore = userHistoryStore();
 
 const recordData = ref({});
 const router = useRouter();
+
+// 列表分页
+const pageSizeOptions = [10, 15, 20, 30];
+const pageSizeLabels = computed(() => pageSizeOptions.map(n => `${n} 条`));
+const pageSize = ref(10);
+const currentPage = ref(1);
+const pageSizeIndex = computed(() => pageSizeOptions.indexOf(pageSize.value));
+const totalPages = computed(() =>
+  Math.max(1, Math.ceil((recordData.value.data?.length || 0) / pageSize.value))
+);
+const pagedData = computed(() => {
+  const list = recordData.value.data || [];
+  const start = (currentPage.value - 1) * pageSize.value;
+  return list.slice(start, start + pageSize.value);
+});
+
+watch(pageSize, () => {
+  currentPage.value = 1;
+});
+watch(totalPages, value => {
+  if (currentPage.value > value) currentPage.value = value;
+});
+
+/* ---------------- 分页联动查询接口（地址4 搜联盟 / 地址6 吾玩） ---------------- */
+
+// 支持按条数重新拉取的来源：传入 count 即可拿到最近 count 场
+const PAGE_FETCHERS = {
+  __lesoTft: lesoFetchYundingRecord,
+  __wuwanTft: wuwanFetchYundingRecord,
+};
+const PAGE_MATCH_GETTERS = {
+  __lesoTft: getLesoTftMatch,
+  __wuwanTft: getWuwanTftMatch,
+};
+
+const pageLoading = ref(false);
+// 接口是否还可能有更早的战绩（地址4/6 支持翻页拉取，其他来源只在已加载数据内分页）
+const hasMore = ref(false);
+const pageText = computed(() => `第${currentPage.value}页`);
+
+function currentSourceKey() {
+  if (recordData.value.__lesoTft) return "__lesoTft";
+  if (recordData.value.__wuwanTft) return "__wuwanTft";
+  return "";
+}
+
+/** 把重新拉取的列表写回页面 / store / localStorage，并同步 TFT 详情缓存 */
+function applyFetchedRecord(next) {
+  recordData.value = next;
+  historyStore.setHistoryList(next);
+  uni.setStorageSync("YundingRecord", JSON.stringify(next));
+  uni.setStorageSync("yundingListCache", JSON.stringify(slimYundingList(next)));
+  const getter = PAGE_MATCH_GETTERS[currentSourceKey()];
+  if (getter) {
+    const allMatches = (next.data || [])
+      .map(item => getter(item.game_id))
+      .filter(Boolean);
+    saveAllTftMatches(allMatches);
+  }
+}
+
+/**
+ * 保证列表已加载到 count 条
+ * @returns {Promise<boolean>} 是否已加载够 count 条
+ */
+async function ensureLoaded(count) {
+  if ((recordData.value.data?.length || 0) >= count) return true;
+  const key = currentSourceKey();
+  const fetcher = key ? PAGE_FETCHERS[key] : null;
+  if (!fetcher) {
+    hasMore.value = false;
+    return false;
+  }
+  const { name, tagLine, areaId } = recordData.value;
+  if (!name || !tagLine) {
+    hasMore.value = false;
+    return false;
+  }
+  pageLoading.value = true;
+  try {
+    const next = await fetcher({ gameName: name, tagLine, areaId, count });
+    const loaded = next?.data?.length || 0;
+    if (!loaded) {
+      hasMore.value = false;
+      return false;
+    }
+    applyFetchedRecord(next);
+    hasMore.value = loaded >= count;
+    return loaded >= count;
+  } catch (error) {
+    uni.showToast({ title: error?.message || "加载更多战绩失败", icon: "none" });
+    return false;
+  } finally {
+    pageLoading.value = false;
+  }
+}
+
+/** 跳到指定页，数据不足时先调接口补拉 */
+async function goPage(target) {
+  if (pageLoading.value || target < 1) return;
+  const need = target * pageSize.value;
+  if ((recordData.value.data?.length || 0) < need) {
+    if (!hasMore.value) {
+      uni.showToast({ title: "没有更多战绩了", icon: "none" });
+      return;
+    }
+    await ensureLoaded(need);
+    const after = recordData.value.data?.length || 0;
+    const pages = Math.max(1, Math.ceil(after / pageSize.value));
+    if (target > pages) {
+      // 只有确认接口没有更多数据时才提示（网络失败时 hasMore 仍为 true）
+      if (!hasMore.value) {
+        uni.showToast({ title: "没有更多战绩了", icon: "none" });
+      }
+      return;
+    }
+  }
+  currentPage.value = target;
+}
+
+async function onPageSizeChange(event) {
+  const size = pageSizeOptions[Number(event.detail.value)];
+  if (!size || size === pageSize.value || pageLoading.value) return;
+  // 每页条数超过已加载条数时，先按新条数重新拉取
+  if ((recordData.value.data?.length || 0) < size) {
+    await ensureLoaded(size);
+  }
+  pageSize.value = size;
+  currentPage.value = 1;
+}
+function prevPage() {
+  goPage(currentPage.value - 1);
+}
+function nextPage() {
+  goPage(currentPage.value + 1);
+}
 const shareLoading = ref(false);
 // console.log(recordData.value);
 
@@ -209,6 +388,10 @@ onLoad(() => {
     }
   }
   recordData.value = { ...userHistory };
+  // 地址4/6 支持按条数重新调接口补拉，其他来源只在已加载数据内分页
+  hasMore.value = Boolean(
+    recordData.value.__lesoTft || recordData.value.__wuwanTft
+  );
   // 同步回 store，确保后续详情页也能从 store 取到
   if (recordData.value?.data?.length) {
     historyStore.setHistoryList(recordData.value);
@@ -238,17 +421,10 @@ function updateRecord() {
   if (
     recordData.value.__wuwanTft ||
     recordData.value.__czjTft ||
-    recordData.value.__lesoTft
+    recordData.value.__lesoTft ||
+    recordData.value.__haitunTft
   ) {
-    const tftBaseName = recordData.value.__lesoTft
-      ? "地址4"
-      : recordData.value.__czjTft
-      ? "地址5"
-      : "地址6";
-    uni.showToast({
-      title: `${tftBaseName}请回首页重新查询`,
-      icon: "none",
-    });
+    // 云顶战绩不支持在原页面重新拉取，名称处已提供点击复制昵称
     return;
   }
   const userHistory = historyStore.historyList ?? {};

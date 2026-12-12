@@ -25,6 +25,8 @@
  *         返回空串，组件通过 v-if 降级为只显示文字名称
  */
 
+import { TFT19_UNITS } from "@/utils/tftSet19";
+
 const CDN_BASE = "https://raw.communitydragon.org/latest/game";
 
 /** Data Dragon 固定版本（TFT 装备图标跨版本稳定，用 16.18.1 即可） */
@@ -180,6 +182,10 @@ export function tftUnitIconUrl(characterId) {
   const id = String(characterId || "").trim();
   if (!id) return "";
 
+  // S19（棱彩音乐盛典）棋子 — 腾讯官方 TFT 头像
+  const set19Unit = TFT19_UNITS[id];
+  if (set19Unit?.icon) return set19Unit.icon;
+
   // DA_18_* / DA_*18 — 棱彩音乐盛典回归赛季棋子
   if (/^DA[_]/i.test(id)) {
     const key = parseDaChampionKey(id);
@@ -255,7 +261,7 @@ export function tftFillUnitIconName(unit) {
   }
   // name 为空或者是原始 ID 格式（含下划线/大写英文）时，尝试用中文名替换
   if (id && /^DA[_]/i.test(id)) {
-    const cn = tftUnitCnName(id);
+    const cn = tftUnitCnName(id) || TFT19_UNITS[id]?.name || "";
     if (cn) result.name = cn;
   }
 

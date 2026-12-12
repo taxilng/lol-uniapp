@@ -36,6 +36,8 @@ import {
   normalizeWuwanMatch,
 } from "@/utils/wuwanMatch";
 import { tftFillUnitIconName } from "@/utils/tftIconUrl";
+import { tftTraitCnName } from "@/utils/tftCnNames";
+import { fixTftModeName } from "@/utils/tftModeName";
 
 /**
  * H5 走同源 /wuwan-api 反向代理（开发为 Vite 代理，生产为站点运行时代理），
@@ -997,9 +999,15 @@ export async function wuwanWebFetchTftPlayerFull({
   const url = `/api/tft/summoner/${encodeURIComponent(puuid)}`;
   const total = Math.max(1, Number(count) || 10);
 
-  const [profile, ranks] = await Promise.all([
+  const [profile, ranks, lolRanks] = await Promise.all([
     wuwanWebRequest("POST", `${url}/profile`, basePayload),
     wuwanWebRequest("POST", `${url}/ranks`, basePayload),
+    // 峡谷全队列段位（单双排/灵活组排/云顶等）：云顶 ranks 接口只返回 3 条云顶队列
+    wuwanWebRequest(
+      "POST",
+      `/api/summoner/${encodeURIComponent(puuid)}/ranks`,
+      basePayload
+    ).catch(() => null),
   ]);
 
   const matches = [];
@@ -1029,13 +1037,30 @@ export async function wuwanWebFetchTftPlayerFull({
             return { ...unit, icon: unit.icon || filled.icon, name: filled.name || unit.name };
           })
         : units;
+    // 补全羁绊中文名（吾玩接口直接返回 DA_xxx 这类英文 ID）
+    const fixTraits = traits =>
+      Array.isArray(traits)
+        ? traits.map(trait => {
+            if (!trait || typeof trait !== "object") return trait;
+            const cn = tftTraitCnName(trait.name || trait.id);
+            return cn ? { ...trait, name: cn } : trait;
+          })
+        : traits;
     const participants = Array.isArray(match.participants)
       ? match.participants.map(player => ({
           ...player,
+          traits: fixTraits(player?.traits),
           units: fixUnits(player?.units),
         }))
       : match.participants;
-    return { ...match, participants, units: fixUnits(match.units) };
+    return {
+      ...match,
+      // 历史对局的 modeName 会错用当前赛季名，用对局自己的赛季名修正
+      modeName: fixTftModeName(match),
+      participants,
+      traits: fixTraits(match.traits),
+      units: fixUnits(match.units),
+    };
   });
 
   return {
@@ -1043,6 +1068,7 @@ export async function wuwanWebFetchTftPlayerFull({
     serverId: region,
     profile: profile?.data || profile,
     ranks: ranks?.data?.ranks || ranks?.ranks || [],
+    lolRanks: lolRanks?.data?.ranks || lolRanks?.ranks || [],
     matches: normalizedMatches,
   };
 }

@@ -141,6 +141,46 @@
       <view class="w-full bg-gray-400 text-center text-white text-sm p-1">
         排位
       </view>
+
+      <!-- 各队列段位：单双排/灵活组排/云顶排位等，有数据的队列才展示 -->
+      <view
+        v-if="rankedQueues.length"
+        class="grid py-3 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"
+      >
+        <view
+          v-for="item in rankedQueues"
+          :key="item.queueType"
+          class="flex items-center p-2 mx-3 flex-wrap bg-gray-50 text-sm"
+        >
+          <view class="flex items-center w-full">
+            <img class="w-6 h-6 rounded-lg" :src="getDanImg(item)" alt="" />
+            <text class="ml-2">{{ item.label }}</text>
+            <text
+              class="ml-2 text-white px-1 rounded"
+              :style="{ background: getRanks(item.tier) }"
+            >
+              {{ item.tier }}
+            </text>
+          </view>
+
+          <view class="mt-1">
+            <text class="mr-3" v-if="item.tier !== '未定级'">
+              胜点
+              <text class="text-blue-500">{{ item.leaguePoints }}</text>
+            </text>
+            <text class="mr-3">
+              胜/负
+              <text class="text-blue-500">{{ item.wins }}/{{ item.losses }}</text>
+            </text>
+            <text v-if="item.rate">
+              胜率
+              <text class="text-blue-500">{{ item.rate }}</text>
+              %
+            </text>
+          </view>
+        </view>
+      </view>
+
       <!-- 颜色展示 -->
       <!-- <view class="flex p-2">
         <view class="flex items-center mr-2" v-for="(item, index) in ranks" :key="index">
@@ -194,6 +234,65 @@
             </view>
           </view>
         </template>
+      </view>
+
+      <!-- 近十场排名走势（地址6：基于本次拉取的场次，旧 → 新） -->
+      <view v-if="tftSummary.recentTrend?.length" class="px-3 pb-3">
+        <view class="flex items-center justify-between text-sm mb-2">
+          <text class="font-semibold">
+            近{{ tftSummary.recentTrend.length }}场走势
+          </text>
+          <text class="text-xs text-gray-500">
+            平均排名 {{ tftSummary.avgPlacement }}
+          </text>
+        </view>
+        <view class="flex items-end">
+          <view
+            v-for="(item, index) in tftSummary.recentTrend"
+            :key="index"
+            class="flex-1 flex flex-col items-center mx-0.5"
+          >
+            <text class="text-xs mb-1" :style="{ color: trendColor(item.placement) }">
+              {{ item.placement }}
+            </text>
+            <view
+              class="w-full rounded-t"
+              :style="{
+                height: trendHeight(item.placement),
+                background: trendColor(item.placement),
+              }"
+            ></view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 赛季分布（地址6：只能统计本次已拉取的场次） -->
+      <view v-if="tftSummary.setStats?.length" class="px-3 pb-3">
+        <view class="flex items-center justify-between text-sm mb-2">
+          <text class="font-semibold">赛季分布</text>
+          <text class="text-xs text-gray-500">
+            最近 {{ recordData.totalGames }} 场
+          </text>
+        </view>
+        <view
+          v-for="item in tftSummary.setStats"
+          :key="item.key"
+          class="mb-2"
+        >
+          <view class="flex items-center justify-between text-xs">
+            <text class="truncate mr-2">{{ item.label }}</text>
+            <text class="text-blue-500 shrink-0">{{ item.total }}场</text>
+          </view>
+          <view class="flex items-center justify-between text-xs text-gray-500 mt-1">
+            <text>第一名率 {{ item.top1Rate }}%</text>
+            <text>前三率 {{ item.top3Rate }}%</text>
+          </view>
+          <uv-line-progress
+            class="mt-1"
+            :percentage="Number(item.top3Rate)"
+            activeColor="#8b5cf6"
+          ></uv-line-progress>
+        </view>
       </view>
     </view>
   </view>
@@ -271,8 +370,38 @@ const getRanks = tier => {
   return ranks.find(item => item.name === tier?.slice(0, 2))?.color;
 };
 
+// 各队列段位（单双排/灵活组排/云顶排位等），仅带总览队列的数据源有值
+const rankedQueues = computed(() => recordData.value?.rankedQueues || []);
+
+// 近十场走势与赛季分布（目前仅地址6 提供）
+const tftSummary = computed(() => recordData.value?.tftSummary || {});
+
+// 名次 → 走势柱颜色（1金 2银 3铜 4蓝 5名后灰）
+function trendColor(placement) {
+  const index = Number(placement);
+  if (index === 1) return "#d4a017";
+  if (index === 2) return "#8a9bb5";
+  if (index === 3) return "#b87333";
+  if (index === 4) return "#1f71b7";
+  return "#9ca3af";
+}
+
+// 名次 → 走势柱高度（第1名最高，第8名最矮）
+function trendHeight(placement) {
+  const index = Math.min(Math.max(Number(placement) || 8, 1), 8);
+  return `${(9 - index) * 8 + 8}px`;
+}
+
 const descriptionItems = computed(() => [
   { label: "等级", value: recordData.value.level },
+  {
+    label: "战绩隐藏",
+    value: recordData.value.privacy
+      ? recordData.value.privacy === "PUBLIC"
+        ? "公开"
+        : "隐藏"
+      : "",
+  },
   {
     label: "最高段位",
     value: recordData.value.battleInfo?.seasonInfoMap?.maxTier

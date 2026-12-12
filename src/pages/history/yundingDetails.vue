@@ -2,7 +2,11 @@
   <view
     class="max-w-screen-md mx-auto overflow-y-auto bg-slate-50 h-full flex flex-col"
   >
-    <WuwanTftDetail v-if="isTftDetail" :match="wuwanMatch" />
+    <WuwanTftDetail
+      v-if="isTftDetail"
+      :match="wuwanMatch"
+      @select-player="handleSelectPlayer"
+    />
     <template v-else>
     <template v-if="!userHistoryDetails.game_id">
       <uv-button
@@ -270,6 +274,31 @@ function goHistoryList(player) {
 }
 
 
+
+/**
+ * 点击对局内其他玩家：带上「昵称#尾标」回首页云顶 Tab，自动查询该玩家的云顶战绩
+ */
+function handleSelectPlayer(player) {
+  if (!player?.name) return;
+  if (!player.tagLine) {
+    uni.showToast({
+      title: "该玩家缺少尾标，无法查询",
+      icon: "none",
+    });
+    return;
+  }
+  const historyList = historyStore.historyList ?? {};
+  uni.setStorageSync(
+    "pendingYundingQuery",
+    JSON.stringify({
+      nickname: `${player.name}#${player.tagLine}`,
+      areaId: historyList.areaId,
+    })
+  );
+  navigateToWithLimit({
+    url: "/pages/index/index?activeTab=1",
+  });
+}
 
 function getGameInfo(item) {
   return [

@@ -9,6 +9,7 @@
  */
 
 import { tftUnitIconUrl, tftUnitCnName, tftTraitIconUrl, tftItemIconUrl } from "@/utils/tftIconUrl";
+import { tftCharacterCnName, tftTraitCnName } from "@/utils/tftCnNames";
 
 /** 云顶队列 → 页面 game_match_type（对齐 levelConfig.yunding_mod） */
 export const LESO_TFT_QUEUE_TYPE = {
@@ -89,8 +90,8 @@ function normalizeUnit(raw) {
   const unit = raw && typeof raw === "object" ? raw : { character_id: raw };
   const id = String(unit.character_id || unit.characterId || unit.name || "");
   const items = Array.isArray(unit.itemNames) ? unit.itemNames : [];
-  // DA_18 回归赛季棋子优先用中文名
-  const cnName = tftUnitCnName(id);
+  // DA_18 回归赛季棋子优先用中文名，常规赛季查静态中文名表
+  const cnName = tftUnitCnName(id) || tftCharacterCnName(id);
   return {
     id,
     name: cnName || lesoTftPrettyName(unit.name || id),
@@ -109,7 +110,7 @@ function normalizeTrait(raw) {
   const style = Number(trait.style ?? trait.tier_current) || 0;
   return {
     id,
-    name: lesoTftPrettyName(trait.displayName || trait.name || id),
+    name: tftTraitCnName(id) || lesoTftPrettyName(trait.displayName || trait.name || id),
     icon: tftTraitIconUrl(id),
     units: Number(trait.num_units ?? trait.numUnits) || 0,
     style,

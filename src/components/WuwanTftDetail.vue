@@ -36,7 +36,7 @@
           class="flex items-center bg-slate-100 rounded px-2 py-1"
         >
           <img v-if="trait.icon" class="w-5 h-5 mr-1" :src="trait.icon" alt="" />
-          <text class="text-xs">{{ trait.name }}</text>
+          <text class="text-xs">{{ traitName(trait) }}</text>
           <text class="text-xs text-blue-500 ml-1">{{ trait.units }}</text>
         </view>
       </view>
@@ -88,7 +88,7 @@
               alt=""
             />
             <view class="min-w-0">
-              <view class="text-sm truncate">
+              <view class="text-sm truncate" @click="handleSelectPlayer(player)">
                 {{ player.name }}
                 <text class="text-xs text-gray-400">#{{ player.tagLine }}</text>
                 <text v-if="player.isMe" class="text-xs text-blue-500 ml-1">我</text>
@@ -119,7 +119,7 @@
             class="flex items-center bg-slate-50 rounded px-1"
           >
             <img v-if="trait.icon" class="w-4 h-4 mr-0.5" :src="trait.icon" alt="" />
-            <text class="text-xs">{{ trait.name }}</text>
+            <text class="text-xs">{{ traitName(trait) }}</text>
             <text class="text-xs text-blue-500 ml-0.5">{{ trait.units }}</text>
           </view>
         </view>
@@ -158,6 +158,8 @@
 
 <script setup>
 import { computed } from "vue";
+import { tftTraitCnName } from "@/utils/tftCnNames";
+import { fixTftModeName } from "@/utils/tftModeName";
 
 const props = defineProps({
   match: {
@@ -165,6 +167,18 @@ const props = defineProps({
     default: () => ({}),
   },
 });
+
+const emit = defineEmits(["select-player"]);
+
+/** 点击其他玩家名字：通知父页面查询该玩家的云顶战绩 */
+function handleSelectPlayer(player) {
+  if (!player || player.isMe) return;
+  emit("select-player", {
+    name: player.name,
+    tagLine: player.tagLine,
+    puuid: player.puuid,
+  });
+}
 
 const CN_NUM = ["零", "一", "二", "三", "四", "五", "六", "七", "八"];
 
@@ -213,10 +227,15 @@ const me = computed(() => {
 
 const modeText = computed(
   () =>
-    props.match?.modeName ||
+    fixTftModeName(props.match) ||
     props.match?.dataVersion?.name ||
     "云顶之弈"
 );
+
+/** 羁绊名兜底翻译，兼容修复前缓存下来的英文羁绊 */
+function traitName(trait) {
+  return tftTraitCnName(trait?.name || trait?.id) || trait?.name || "";
+}
 
 const timeText = computed(() => {
   const created = Number(props.match?.gameCreation);

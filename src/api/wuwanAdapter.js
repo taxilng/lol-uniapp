@@ -68,6 +68,99 @@ function formatMatchTime(seconds) {
   )}:${pad(date.getMinutes())}`;
 }
 
+/** 全部排位队列中文名（与地址4 保持一致） */
+const RANK_QUEUE_LABEL = {
+  JADE_RANKED_SOLO_5x5: "单双排",
+  RANKED_SOLO_5x5: "单双排",
+  RANKED_FLEX_SR: "灵活组排",
+  RANKED_FLEX_TT: "灵活组排",
+  RANKED_TFT: "云顶排位",
+  RANKED_TFT_TURBO: "云顶狂暴",
+  RANKED_TFT_DOUBLE_UP: "双人云顶",
+  RANKED_PREMADE_5x5: "五人排位",
+  RANKED_TEAM_5x5: "战队排位",
+};
+
+/** 展示顺序：单双排 → 灵活组排 → 云顶排位 → 双人云顶 → 其他 */
+const RANK_QUEUE_ORDER = [
+  "JADE_RANKED_SOLO_5x5",
+  "RANKED_SOLO_5x5",
+  "RANKED_FLEX_SR",
+  "RANKED_TFT",
+  "RANKED_TFT_TURBO",
+  "RANKED_TFT_DOUBLE_UP",
+];
+
+const RANK_TIER_CN = {
+  IRON: "黑铁",
+  BRONZE: "青铜",
+  SILVER: "白银",
+  GOLD: "黄金",
+  PLATINUM: "铂金",
+  EMERALD: "翡翠",
+  DIAMOND: "钻石",
+  MASTER: "大师",
+  GRANDMASTER: "宗师",
+  CHALLENGER: "王者",
+};
+
+const RANK_APEX_TIERS = ["MASTER", "GRANDMASTER", "CHALLENGER"];
+
+/**
+ * 吾玩段位文案：tier 多为中文（如「超凡大师 I」「未定位」），
+ * 优先用 tierRaw 转成与地址4 一致的中文段位，卡片按前两个字取图标/配色。
+ */
+function wuwanRankTierText(rank) {
+  const raw = String(rank?.tierRaw || "").toUpperCase();
+  const tierCn = RANK_TIER_CN[raw];
+  if (tierCn) {
+    if (RANK_APEX_TIERS.includes(raw)) return tierCn;
+    const division = String(rank?.rank || "").trim();
+    return division ? `${tierCn} ${division}` : tierCn;
+  }
+  const tier = String(rank?.tier || "").trim();
+  if (!tier || tier === "未定位" || tier === "暂无") return "未定级";
+  return tier;
+}
+
+/** 各队列段位：单双排/灵活组排/云顶排位等，没打过的队列不返回 */
+function wuwanRankedQueueList(rankList) {
+  const list = (Array.isArray(rankList) ? [...rankList] : [])
+    .filter(rank => rank && rank.queueType)
+    .sort((a, b) => {
+      const orderA = RANK_QUEUE_ORDER.indexOf(a.queueType);
+      const orderB = RANK_QUEUE_ORDER.indexOf(b.queueType);
+      return (orderA < 0 ? 99 : orderA) - (orderB < 0 ? 99 : orderB);
+    })
+    .map(rank => {
+      const wins = Number(rank.wins) || 0;
+      const losses = Number(rank.losses) || 0;
+      const tier = wuwanRankTierText(rank);
+      const played = wins + losses;
+      // 既没段位也没对局记录，说明该队列没打过，不展示
+      if (tier === "未定级" && !played) return null;
+      return {
+        queueType: rank.queueType,
+        label: RANK_QUEUE_LABEL[rank.queueType] || "排位",
+        tier,
+        leaguePoints: Number(rank.leaguePoints) || 0,
+        wins,
+        losses,
+        rate: played ? ((wins / played) * 100).toFixed(0) : "",
+      };
+    })
+    .filter(Boolean);
+  // JADE_RANKED_SOLO_5x5 与 RANKED_SOLO_5x5 都叫"单双排"，同名只保留场次更多的一条
+  const byLabel = new Map();
+  list.forEach(item => {
+    const prev = byLabel.get(item.label);
+    if (!prev || item.wins + item.losses > prev.wins + prev.losses) {
+      byLabel.set(item.label, item);
+    }
+  });
+  return [...byLabel.values()];
+}
+
 /**
  * 查询云顶战绩并转换成 yundingQuery / YundingRecordCard 使用的数据结构。
  */
@@ -87,6 +180,8 @@ export async function wuwanFetchYundingRecord({
   if (!matches.length) throw new Error("未查询到云顶战绩");
 
   const summoner = full.profile?.summoner || full.profile || {};
+  // 全队列段位来源：LoL ranks（含单双排/灵活组排）优先，失败时回退云顶 ranks
+  const rankQueues = full.lolRanks?.length ? full.lolRanks : full.ranks || [];
   const rankByType = new Map();
   (full.ranks || []).forEach(rank => {
     const type = TFT_QUEUE_TYPE[rank.queueType];
@@ -145,6 +240,53 @@ export async function wuwanFetchYundingRecord({
   );
   const nameInfoNew = `${gameName}#${tagLine}`;
 
+  // 近十场排名走势（按时间正序：旧 → 新），用于首页云顶 Tab 走势图
+  const recentTrend = matches
+    .slice(0, 10)
+    .map(match => ({
+      placement: Number(match.placement) || 0,
+      modeType: tftModeType(match),
+    }))
+    .filter(item => item.placement > 0)
+    .reverse();
+  const avgPlacement = recentTrend.length
+    ? (
+        recentTrend.reduce((sum, item) => sum + item.placement, 0) /
+        recentTrend.length
+      ).toFixed(1)
+    : "";
+
+  // 按赛季（Set）分组统计，只能基于本次已拉取的对局场次
+  const setGroups = new Map();
+  matches.forEach(match => {
+    const placement = Number(match.placement) || 0;
+    if (!placement) return;
+    const setNumber = Number(match.setNumber) || 0;
+    const setName = String(match.dataVersion?.name || "").trim();
+    const key = setNumber ? `Set${setNumber}` : setName || "未知赛季";
+    let group = setGroups.get(key);
+    if (!group) {
+      group = {
+        key,
+        label: setName ? `${key} · ${setName}` : key,
+        total: 0,
+        top1: 0,
+        top3: 0,
+      };
+      setGroups.set(key, group);
+    }
+    group.total += 1;
+    if (placement === 1) group.top1 += 1;
+    if (placement <= 3) group.top3 += 1;
+  });
+  const setStats = [...setGroups.values()]
+    .sort((a, b) => b.total - a.total)
+    .map(group => ({
+      ...group,
+      top1Rate: ((group.top1 / group.total) * 100).toFixed(1),
+      top3Rate: ((group.top3 / group.total) * 100).toFixed(1),
+    }));
+
   return {
     __wuwanTft: true,
     puuid: full.puuid,
@@ -154,6 +296,13 @@ export async function wuwanFetchYundingRecord({
     nameInfoNew,
     iconId: summoner.profileIconId ?? summoner.iconId ?? "",
     level: summoner.level ?? summoner.summonerLevel ?? "",
+    privacy: summoner.privacy ?? null,
+    rankedQueues: wuwanRankedQueueList(rankQueues),
+    tftSummary: {
+      recentTrend,
+      avgPlacement,
+      setStats,
+    },
     message: "",
     totalGames,
     wins,
