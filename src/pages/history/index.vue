@@ -52,6 +52,45 @@
           </view>
         </view>
 
+        <!-- 分页控制：每页条数 + 上一页/下一页 -->
+        <view
+          v-if="activeList.length"
+          class="flex items-center justify-between px-2 py-2 bg-white border-b border-slate-100"
+        >
+          <picker
+            mode="selector"
+            :range="pageSizeLabels"
+            :value="pageSizeIndex"
+            @change="onPageSizeChange"
+          >
+            <view
+              class="flex items-center px-2 py-1 text-xs text-gray-700 border border-gray-300 rounded"
+            >
+              <text>每页 {{ pageSize }} 条</text>
+              <uv-icon name="arrow-down" size="10" class="ml-1"></uv-icon>
+            </view>
+          </picker>
+          <view class="flex items-center">
+            <uv-button
+              size="small"
+              type="primary"
+              :plain="true"
+              text="上一页"
+              :disabled="currentPage <= 1 || pageLoading"
+              @click="prevPage"
+            ></uv-button>
+            <text class="mx-2 text-xs text-gray-500">{{ pageText }}</text>
+            <uv-button
+              size="small"
+              type="primary"
+              :plain="true"
+              text="下一页"
+              :disabled="(currentPage >= totalPages && noMoreData) || pageLoading"
+              @click="nextPage"
+            ></uv-button>
+          </view>
+        </view>
+
         <template v-if="recordData.list">
           <view>
             <view
@@ -100,9 +139,9 @@
                 'bg-green-100': item.win === true,
                 'bg-red-100': item.win === false,
               }"
-              v-for="(item, index) in recordData.list"
+              v-for="(item, index) in pagedList"
               :key="index"
-              @click="handleOpenHistoryDetail(item, index)"
+              @click="handleOpenHistoryDetail(item, pageStart + index)"
             >
               <view class="flex items-center cursor-pointer">
                 <HeroAvatar
@@ -264,9 +303,9 @@
               'bg-green-100': item.isWin === 1,
               'bg-red-100': item.isWin === 2,
             }"
-            v-for="(item, index) in recordData.effectiveCompetition"
+            v-for="(item, index) in pagedList"
             :key="index"
-            @click="handleOpenHistoryDetail(item, index)"
+            @click="handleOpenHistoryDetail(item, pageStart + index)"
           >
             <view class="flex items-center cursor-pointer">
               <HeroAvatar
@@ -309,9 +348,8 @@
 </template>
 
 <script setup>
-import { ref, onActivated, onMounted, watch } from "vue";
-import { onReachBottom, onLoad } from "@dcloudio/uni-app";
-import throttle from "lodash/throttle";
+import { ref, computed, onActivated, onMounted, watch } from "vue";
+import { onLoad } from "@dcloudio/uni-app";
 import LolAvartar from "@/components/LolAvartar.vue";
 import HeroAvatar from "@/components/HeroAvatar.vue";
 import { useRouter } from "vue-router";
@@ -325,6 +363,8 @@ import {
   normalizeRecordHtml,
   getBatchBaseUrlName,
   restoreLolRecord,
+  safeDecodeName,
+  trimLolRecordCache,
 } from "@/utils/auth";
 import {
   searchPlayerAll,
@@ -338,10 +378,10 @@ import { czjFetchPlayerFull, czjMatchPage } from "@/api/czj";
 import { wuwanFetchPlayerFull, wuwanMatchPage } from "@/api/wuwanAdapter";
 import {
   haitunFetchPlayerFull,
-  haitunHistoryFetchPlayerFull,
   haitunMatchPage,
+  haitunHistoryFetchPlayerFull,
   haitunHistoryMatchPageWithMeta,
-  haitunResolveSummoner,
+  haitunResolveCloudSummoner,
 } from "@/api/haitunAdapter";
 import { getAugment } from "@/pages/history/utils/augment";
 import { areaMap, levelConfig } from "@/utils/area.js";
@@ -464,39 +504,26 @@ function getHaitunAreaId(record) {
 }
 
 async function ensureHaitunIdentity(gameName, tagLine) {
-  let haitunAreaId = getHaitunAreaId(recordData.value);
-  if (haitunAreaId && recordData.value.lolId) {
+  // 地址8 只需 haitunAreaId（云函数按 scene 取数，不需要 lolId）
+  const haitunAreaId = getHaitunAreaId(recordData.value);
+  if (haitunAreaId && recordData.value.puuid) {
     return {
       haitunAreaId,
-      lolId: recordData.value.lolId,
+      lolId: recordData.value.lolId || "",
     };
   }
-  const summoner = await haitunResolveSummoner({
+  const summoner = await haitunResolveCloudSummoner({
     gameName,
     tagLine,
     areaId: recordData.value.areaId,
   });
-  haitunAreaId = summoner.haitunAreaId;
-  recordData.value.haitunAreaId = haitunAreaId;
+  recordData.value.haitunAreaId = summoner.haitunAreaId;
   recordData.value.lolId = recordData.value.lolId || summoner.lolId;
   return {
-    haitunAreaId,
+    haitunAreaId: summoner.haitunAreaId,
     lolId: recordData.value.lolId,
   };
 }
-
-const handleScrollToBottom3 = throttle(
-  () => {
-    console.log("滚动到底部");
-    if (getBatchBaseUrlName() === "地址8" && !haitunHasMore.value) {
-      return;
-    }
-    beginIdx.value += 20;
-    update3();
-  },
-  1000,
-  { leading: true, trailing: false }
-);
 
 function isLesoOrCzjBase() {
   const baseName = getBatchBaseUrlName();
@@ -514,6 +541,8 @@ function refreshRecords() {
   haitunNextStartIdx.value = 0;
   haitunHasMore.value = true;
   allCount.value = 10;
+  noMoreData.value = false;
+  currentPage.value = 1;
   if (isLesoOrCzjBase()) {
     update3(true);
     return;
@@ -522,21 +551,6 @@ function refreshRecords() {
 }
 
 const allCount = ref(10);
-const handleScrollToBottom1 = throttle(
-  () => {
-    console.log("滚动到底部");
-    // 地址1、地址2、地址3（lzyumi 系）走 updateRecord；地址4至地址8走 update3
-    if (isLesoOrCzjBase()) {
-      beginIdx.value += 20;
-      update3();
-      return;
-    }
-    allCount.value += 10;
-    updateRecord();
-  },
-  2000,
-  { leading: true, trailing: false }
-);
 
 // 点击单局进详情：URL 带 nameInfoNew + gameIndex，刷新后可从本地缓存定位回这局
 function handleOpenHistoryDetail(item, index) {
@@ -700,6 +714,7 @@ async function update3(init) {
       }
       // 接口3/4 的在线查询与接口1/2/5 共用 lolOnline 缓存，按 nameInfoNew 替换/追加
       saveLolOnlineCache(recordData.value);
+      persistLolRecord();
     } else {
       // 滚动加载：按页增量拉取（每页 20 场）
       const page = beginIdx.value / 20 + 1;
@@ -720,6 +735,12 @@ async function update3(init) {
           size: 20,
         });
       } else if (isHaitunHistory) {
+        // 游标必须接在已加载数据之后：进入页面时若没恢复分页状态，
+        // 用已加载条数兜底，避免又从 startIdx=0 拉一遍重复数据
+        const loadedCount = Array.isArray(recordData.value?.list)
+          ? recordData.value.list.length
+          : 0;
+        const startIdx = Math.max(haitunNextStartIdx.value, loadedCount);
         const identity = await ensureHaitunIdentity(gameName, tagLine);
         const pageResult = await haitunHistoryMatchPageWithMeta({
           puuid: recordData.value.puuid,
@@ -729,7 +750,7 @@ async function update3(init) {
           displayAreaId: recordData.value.areaId,
           gameName,
           tagLine,
-          startIdx: haitunNextStartIdx.value,
+          startIdx,
         });
         matchList = pageResult.matches;
         setHaitunPagination(pageResult.nextStartIdx, pageResult.hasMore);
@@ -764,6 +785,7 @@ async function update3(init) {
         list: matchList,
       });
       recordData.value.list = [...recordData.value.list, ...newData?.list];
+      persistLolRecord();
       if (isHaitun) {
         saveLolOnlineCache(recordData.value);
         if (
@@ -780,19 +802,19 @@ async function update3(init) {
   }
 }
 
-// F5 刷新兜底：URL 带 nameInfoNew 且 pinia 数据为空时，从「lol」本地缓存恢复记录
+// F5 刷新兜底：URL 带 nameInfoNew 且 pinia 数据为空时，从「lol」本地缓存恢复记录；
+// 缓存也没有（换设备/清缓存/名字被多次编码）就直接按 URL 里的名字回源查一次
+const pendingUrlName = ref("");
 onLoad(query => {
   if (historyStore.historyList?.nameInfoNew || !query?.nameInfoNew) return;
-  let name = query.nameInfoNew;
-  try {
-    name = decodeURIComponent(name);
-  } catch (error) {
-    // 已是解码后的原值，直接使用
-  }
-  const restored = restoreLolRecord(name);
+  const name = safeDecodeName(query.nameInfoNew);
+  const restored =
+    restoreLolRecord(name) || restoreLolRecord(query.nameInfoNew);
   if (restored) {
     historyStore.setHistoryList(restored);
+    return;
   }
+  pendingUrlName.value = name;
 });
 
 onMounted(() => {
@@ -805,19 +827,118 @@ onMounted(() => {
   if (userHistory.openId) {
     getRankElo(userHistory);
   }
+  // 本地缓存全丢时，用 URL 里的名字重新查一遍，避免刷新后空白
+  if (!recordData.value.nameInfoNew && pendingUrlName.value) {
+    recordData.value = { nameInfoNew: pendingUrlName.value };
+    update3(true);
+  }
 });
 
 const loading = ref(false);
 
-// 页面滚动到底部：按当前接口地址决定分页查询方式，避免切换地址后沿用旧数据结构
-onReachBottom(() => {
-  if (loading.value) return;
-  if (isLesoOrCzjBase()) {
-    handleScrollToBottom3();
+// 分页控制：每页条数 + 上一页/当前页/下一页
+const pageSizeOptions = [10, 15, 20, 30];
+const pageSizeLabels = computed(() => pageSizeOptions.map(n => `${n} 条`));
+const pageSize = ref(10);
+const currentPage = ref(1);
+const pageLoading = ref(false);
+const noMoreData = ref(false);
+const pageSizeIndex = computed(() => pageSizeOptions.indexOf(pageSize.value));
+// 当前渲染的列表：新链路用 recordData.list，旧链路用 effectiveCompetition
+const activeList = computed(
+  () => recordData.value?.list || recordData.value?.effectiveCompetition || []
+);
+const totalPages = computed(() =>
+  Math.max(1, Math.ceil(activeList.value.length / pageSize.value))
+);
+const pageStart = computed(() => (currentPage.value - 1) * pageSize.value);
+const pagedList = computed(() =>
+  activeList.value.slice(pageStart.value, pageStart.value + pageSize.value)
+);
+const pageText = computed(() => `第${currentPage.value}页`);
+
+watch(pageSize, () => {
+  currentPage.value = 1;
+});
+watch(totalPages, value => {
+  if (currentPage.value > value) currentPage.value = value;
+});
+
+// 再拉一页（地址4-8 增量追加 20 场；地址1/2/3 扩大 allCount 后整页替换），返回新增条数
+async function loadMore() {
+  if (pageLoading.value) return 0;
+  if (getBatchBaseUrlName() === "地址8" && !haitunHasMore.value) {
     return;
   }
-  handleScrollToBottom1();
-});
+  const before = activeList.value.length;
+  pageLoading.value = true;
+  try {
+    if (isLesoOrCzjBase()) {
+      beginIdx.value += 20;
+      await update3();
+    } else {
+      allCount.value += 10;
+      await updateRecord();
+    }
+  } finally {
+    pageLoading.value = false;
+  }
+  const added = activeList.value.length - before;
+  if (added <= 0) noMoreData.value = true;
+  return added;
+}
+
+// 保证已加载条数足够渲染到目标页
+async function ensureLoaded(need) {
+  let guard = 0;
+  while (activeList.value.length < need && guard < 10) {
+    guard += 1;
+    const added = await loadMore();
+    if (!added) return;
+  }
+}
+
+async function goPage(target) {
+  if (pageLoading.value || target < 1) return;
+  const need = target * pageSize.value;
+  if (activeList.value.length < need) {
+    if (noMoreData.value) {
+      uni.showToast({ title: "没有更多战绩了", icon: "none" });
+      return;
+    }
+    await ensureLoaded(need);
+    const pages = Math.max(
+      1,
+      Math.ceil(activeList.value.length / pageSize.value)
+    );
+    if (target > pages) {
+      if (noMoreData.value) {
+        uni.showToast({ title: "没有更多战绩了", icon: "none" });
+      }
+      return;
+    }
+  }
+  currentPage.value = target;
+}
+
+async function onPageSizeChange(event) {
+  const size = pageSizeOptions[Number(event.detail.value)];
+  if (!size || size === pageSize.value || pageLoading.value) return;
+  // 每页条数超过已加载条数时，先补拉数据
+  if (activeList.value.length < size) {
+    await ensureLoaded(size);
+  }
+  pageSize.value = size;
+  currentPage.value = 1;
+}
+
+function prevPage() {
+  goPage(currentPage.value - 1);
+}
+
+function nextPage() {
+  goPage(currentPage.value + 1);
+}
 
 // 把战绩记录 upsert 进 lolOnline 缓存（接口1/2/5 与接口3/4 的在线查询共用一个存储）
 // 按 nameInfoNew 匹配：同一玩家无论用哪个接口查，都替换同一条记录
@@ -840,11 +961,32 @@ function saveLolOnlineCache(record, fallbackKey) {
   }
 }
 
+// 把当前战绩记录写回「lol」缓存：H5 直接刷新详情页/列表页时用它恢复，
+// 不依赖首页批量查询是否写过缓存
+function persistLolRecord() {
+  const record = recordData.value;
+  if (!record?.nameInfoNew || !Array.isArray(record?.list)) return;
+  try {
+    const raw = uni.getStorageSync("lol");
+    const parsed = raw ? JSON.parse(raw) : [];
+    const list = Array.isArray(parsed) ? parsed : [];
+    const trimmed = trimLolRecordCache(record);
+    const idx = list.findIndex(
+      v => v?.nameInfoNew === trimmed.nameInfoNew
+    );
+    if (idx >= 0) list[idx] = trimmed;
+    else list.unshift(trimmed);
+    uni.setStorageSync("lol", JSON.stringify(list.slice(0, 30)));
+  } catch (error) {
+    console.log("持久化战绩列表失败", error);
+  }
+}
+
 function updateRecord() {
   const userHistory = historyStore.historyList ?? {};
   const { name: areaName } = areaMap[userHistory.areaId];
   loading.value = true;
-  searchPlayerAll({
+  return searchPlayerAll({
     nickname: userHistory.nameInfoNew?.replace("#", "*~*~*"),
     allCount: allCount.value,
     areaId: userHistory.areaId,

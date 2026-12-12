@@ -1006,14 +1006,34 @@ export function trimLolRecordCache(record) {
   return trimmed;
 }
 
+// URL 里的名字可能被多次 encode（历史里出现过 %2523 这种双重编码），这里循环解到底
+export function safeDecodeName(value) {
+  let name = String(value ?? "");
+  for (let i = 0; i < 3 && /%[0-9a-fA-F]{2}/.test(name); i++) {
+    try {
+      name = decodeURIComponent(name);
+    } catch (error) {
+      break;
+    }
+  }
+  return name;
+}
+
 // 按 nameInfoNew 从「lol」本地缓存恢复战绩记录（H5 刷新后 pinia 数据丢失时的兜底）
 export function restoreLolRecord(nameInfoNew) {
   if (!nameInfoNew) return null;
+  const target = safeDecodeName(nameInfoNew).trim().toLowerCase();
+  if (!target) return null;
   try {
     const raw = uni.getStorageSync("lol");
     const list = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(list)) return null;
-    return list.find(v => v?.nameInfoNew === nameInfoNew) || null;
+    return (
+      list.find(
+        v =>
+          safeDecodeName(v?.nameInfoNew).trim().toLowerCase() === target
+      ) || null
+    );
   } catch (error) {
     console.log("恢复战绩缓存失败", error);
     return null;

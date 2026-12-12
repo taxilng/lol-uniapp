@@ -114,7 +114,14 @@
         class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 p-3 sm:p-6"
       >
         <view class="flex" v-for="(item, index) in battleTypes" :key="index">
-          <template v-if="item.rate">
+          <!-- 场次为 0 时也要展示（显示 0），只有拿不到数据时才隐藏 -->
+          <template
+            v-if="
+              item.rate !== undefined &&
+              item.rate !== null &&
+              !Number.isNaN(item.rate)
+            "
+          >
             <view class="w-20 text-sm">
               <view>{{ item.title }}</view>
               <view class="text-blue-500 mt-1">{{ item.totalText }}</view>
@@ -142,16 +149,17 @@
         排位
       </view>
 
-      <!-- 各队列段位：单双排/灵活组排/云顶排位等，有数据的队列才展示 -->
+      <!-- 排位队列与对局模式共用一个网格，避免模式卡片单独换行 -->
       <view
-        v-if="rankedQueues.length"
+        v-if="queueRows.length"
         class="grid py-3 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"
       >
         <view
-          v-for="item in rankedQueues"
-          :key="item.queueType"
+          v-for="item in queueRows"
+          :key="item.key"
           class="flex items-center p-2 mx-3 flex-wrap bg-gray-50 text-sm"
         >
+          <template v-if="item.kind === 'rank'">
           <view class="flex items-center w-full">
             <img class="w-6 h-6 rounded-lg" :src="getDanImg(item)" alt="" />
             <text class="ml-2">{{ item.label }}</text>
@@ -164,6 +172,10 @@
           </view>
 
           <view class="mt-1">
+            <text class="mr-3" v-if="item.total !== undefined">
+              场次
+              <text class="text-blue-500">{{ item.total }}</text>
+            </text>
             <text class="mr-3" v-if="item.tier !== '未定级'">
               胜点
               <text class="text-blue-500">{{ item.leaguePoints }}</text>
@@ -178,27 +190,40 @@
               %
             </text>
           </view>
-        </view>
-      </view>
 
-      <!-- 颜色展示 -->
-      <!-- <view class="flex p-2">
-        <view class="flex items-center mr-2" v-for="(item, index) in ranks" :key="index">
-          <view class="w-4 h-4 mr-2" :style="{ background: item.color }"></view>
-          {{ item.name }}
-        </view>
-      </view> -->
+          <!-- 地址5 额外字段：连胜/距下一段/定位赛进度/累计胜点/历史最高段位 -->
+          <view class="mt-1" v-if="item.winStreak !== undefined">
+            <text class="mr-3">
+              连胜
+              <text class="text-blue-500">{{ item.winStreak }}</text>
+            </text>
+            <text class="mr-3" v-if="item.tier !== '未定级'">
+              距下一段
+              <text class="text-blue-500">{{ item.nextPoints }}</text>
+            </text>
+            <text class="mr-3" v-else-if="item.provisionalThreshold">
+              定位赛
+              <text class="text-blue-500"
+                >{{ item.provisionalRemaining }}/{{
+                  item.provisionalThreshold
+                }}</text
+              >
+            </text>
+            <text class="mr-3" v-if="item.cumulativeLp">
+              累计胜点
+              <text class="text-blue-500">{{ item.cumulativeLp }}</text>
+            </text>
+            <text class="mr-3" v-if="item.highestTier">
+              最高
+              <text class="text-blue-500"
+                >{{ item.highestTier }}{{ item.highestRank }}</text
+              >
+            </text>
+          </view>
+          </template>
 
-      <view class="grid py-3 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-        <template
-          v-for="(item, index) in recordData?.battleInfo?.mapOneInfoList"
-          :key="index"
-        >
-          <view
-            class="flex items-center p-2 mx-3 flex-wrap bg-gray-50 text-sm"
-            v-if="item.total > 1"
-            :key="index"
-          >
+          <!-- 对局模式行（匹配赛/恭喜发财等）：来自本次对局统计 -->
+          <template v-else>
             <view class="flex items-center w-full">
               <img class="w-6 h-6 rounded-lg" :src="getDanImg(item)" alt="" />
               <text class="ml-2">{{ item.type }}</text>
@@ -226,15 +251,18 @@
                 <text class="text-blue-500">{{ item.top1Rate }}</text>
                 %
               </text>
-              <!-- <text>
-                前三率
-                <text class="text-blue-500">{{ item.topThreeRate }}</text>
-                %
-              </text> -->
             </view>
-          </view>
-        </template>
+          </template>
+        </view>
       </view>
+
+      <!-- 颜色展示 -->
+      <!-- <view class="flex p-2">
+        <view class="flex items-center mr-2" v-for="(item, index) in ranks" :key="index">
+          <view class="w-4 h-4 mr-2" :style="{ background: item.color }"></view>
+          {{ item.name }}
+        </view>
+      </view> -->
 
       <!-- 近十场排名走势（地址6：基于本次拉取的场次，旧 → 新） -->
       <view v-if="tftSummary.recentTrend?.length" class="px-3 pb-3">
@@ -367,11 +395,28 @@ function colorRender(rate) {
 }
 
 const getRanks = tier => {
-  return ranks.find(item => item.name === tier?.slice(0, 2))?.color;
+  // 未知段位（如新赛季 WOOD）回落灰色，避免白字透明底看不清
+  return ranks.find(item => item.name === tier?.slice(0, 2))?.color || "#9ca3af";
 };
 
-// 各队列段位（单双排/灵活组排/云顶排位等），仅带总览队列的数据源有值
-const rankedQueues = computed(() => recordData.value?.rankedQueues || []);
+// 排位队列与对局模式合并成一个网格数据源：
+// 队列在前（单双排/灵活组排/云顶排位…），对局模式在后（匹配赛/恭喜发财…），
+// 避免模式卡片另起一个网格而单独换行
+const queueRows = computed(() => {
+  const rankRows = (recordData.value?.rankedQueues || []).map(item => ({
+    ...item,
+    kind: "rank",
+    key: `rank-${item.queueType}`,
+  }));
+  const modeRows = (recordData.value?.battleInfo?.mapOneInfoList || [])
+    .filter(item => item.total > 1)
+    .map((item, index) => ({
+      ...item,
+      kind: "mode",
+      key: `mode-${item.type || index}`,
+    }));
+  return [...rankRows, ...modeRows];
+});
 
 // 近十场走势与赛季分布（目前仅地址6 提供）
 const tftSummary = computed(() => recordData.value?.tftSummary || {});
@@ -401,6 +446,31 @@ const descriptionItems = computed(() => [
         ? "公开"
         : "隐藏"
       : "",
+  },
+  { label: "大区", value: recordData.value.areaName },
+  { label: "在线", value: recordData.value.onlineText },
+  { label: "性别", value: recordData.value.gender },
+  {
+    label: "最近IP",
+    value: recordData.value.latestLocation
+      ? `${recordData.value.latestLocation}${
+          recordData.value.ipUpdateTime
+            ? ` ${recordData.value.ipUpdateTime}`
+            : ""
+        }`
+      : "",
+  },
+  { label: "云顶段位", value: recordData.value.tftCareer?.rankInfo },
+  { label: "云顶场次", value: recordData.value.tftCareer?.totalGames },
+  {
+    label: "云顶前四",
+    value: recordData.value.tftCareer?.top4Count
+      ? `${recordData.value.tftCareer.top4Count} 次`
+      : "",
+  },
+  {
+    label: "云顶平均排名",
+    value: recordData.value.tftCareer?.recentRank,
   },
   {
     label: "最高段位",

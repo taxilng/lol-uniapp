@@ -33,6 +33,13 @@ export function slimYundingList(raw) {
     tagLine: raw.tagLine ?? "",
     level: raw.level ?? "",
     messageDetail: raw.messageDetail ?? "",
+    privacy: raw.privacy ?? "",
+    areaName: raw.areaName ?? "",
+    onlineText: raw.onlineText ?? "",
+    gender: raw.gender ?? "",
+    latestLocation: raw.latestLocation ?? "",
+    ipUpdateTime: raw.ipUpdateTime ?? "",
+    tftCareer: raw.tftCareer ?? null,
     // 更新战绩需要
     areaId: raw.areaId ?? "",
     openId: raw.openId ?? "",

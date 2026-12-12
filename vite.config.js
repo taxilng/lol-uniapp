@@ -66,6 +66,9 @@ export default defineConfig({
       },
       // 完整历史需要 MINI_APP_SECRET，只在本地服务端运行：
       // PORT=3100 MINI_APP_SECRET=... node deploy-h5/server.js
+      "/haitun-summoner": {
+        target: "http://127.0.0.1:3100",
+      },
       "/haitun-history": {
         target: "http://127.0.0.1:3100",
       },
@@ -73,6 +76,12 @@ export default defineConfig({
         target: "http://127.0.0.1:3100",
       },
       "/haitun-profile": {
+        target: "http://127.0.0.1:3100",
+      },
+      "/haitun-tft-history": {
+        target: "http://127.0.0.1:3100",
+      },
+      "/haitun-tft-detail": {
         target: "http://127.0.0.1:3100",
       },
     },

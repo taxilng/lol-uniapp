@@ -1,6 +1,6 @@
 <template>
   <view class="max-w-screen-sm mx-auto h-full overflow-y-auto bg-slate-50">
-    <template v-if="!recordData.iconId">
+    <template v-if="!recordData.data?.length">
       <uv-button
         size="small"
         type="success"
@@ -194,6 +194,7 @@ watch(totalPages, value => {
 /* ---------------- 分页联动查询接口（地址4 搜联盟 / 地址6 吾玩） ---------------- */
 
 // 支持按条数重新拉取的来源：传入 count 即可拿到最近 count 场
+// （地址7/8 云顶接口只回最近 10 场，nextBaton/startIdx 上游都不认，所以不参与翻页）
 const PAGE_FETCHERS = {
   __lesoTft: lesoFetchYundingRecord,
   __wuwanTft: wuwanFetchYundingRecord,

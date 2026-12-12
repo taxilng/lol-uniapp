@@ -382,19 +382,35 @@ async function resolveWechatCareer(identity) {
 async function resolveSummonerIdentity(gameName, tagLine, force = false) {
   const name = String(gameName || "").trim();
   const tag = String(tagLine || "").trim();
-  if (!name || !tag) {
-    throw httpError(400, "gameName 和 tagLine 不能为空");
+  if (!name) {
+    throw httpError(400, "gameName 不能为空");
   }
-  const cacheKey = `${name}#${tag}`;
+  const summonerName = tag ? `${name}#${tag}` : name;
+  const cacheKey = summonerName;
   const cached = summonerIdentityCache.get(cacheKey);
   if (!force && cached && Date.now() - cached.cachedAt < SUMMONER_CACHE_TTL) {
     return cached.identity;
   }
-  const result = await invokeWechatCloudFunction({
+  let result = await invokeWechatCloudFunction({
     path: "/api/summoner",
     httpMethod: "POST",
-    summonerName: cacheKey,
+    summonerName: summonerName,
   });
+  // 关键字搜索只认 Riot ID：传掌盟 ID（纯数字）查不到时，
+  // 再用 /api/summoner_by_id 兜底一次。
+  if (
+    (Number(result?.code) !== 0 || !result?.data?.scene) &&
+    /^\d{4,}$/.test(name)
+  ) {
+    const byId = await invokeWechatCloudFunction({
+      path: "/api/summoner_by_id",
+      httpMethod: "POST",
+      lolId: name,
+    });
+    if (Number(byId?.code) === 0 && byId?.data?.scene) {
+      result = byId;
+    }
+  }
   if (Number(result?.code) !== 0 || !result?.data?.userId || !result?.data?.scene) {
     throw httpError(
       502,
@@ -405,7 +421,7 @@ async function resolveSummonerIdentity(gameName, tagLine, force = false) {
     userId: String(result.data.userId),
     scene: String(result.data.scene),
     tftScene: String(result.data.tftScene || result.data.scene),
-    summonerName: result.data.summonerName || cacheKey,
+    summonerName: result.data.summonerName || summonerName,
     profileIconUrl: result.data.profileIconUrl || "",
     profileIconId:
       result.data.profileIconId ||
@@ -435,6 +451,19 @@ async function handleHaitunProfile(req, res) {
     code: 0,
     data: career,
   });
+}
+
+// 身份解析：小程序公共查询账号已失效，客户端不再直连 haitun REST，
+// 统一由服务端用 AppSecret 调云函数 /api/summoner 解析。
+async function handleHaitunSummoner(req, res) {
+  if (req.method !== "POST") {
+    return sendJson(res, 405, { code: 405, message: "只支持 POST", data: null });
+  }
+  const body = await readJsonBody(req);
+  const gameName = String(body.gameName || "").trim();
+  const tagLine = String(body.tagLine || "").trim();
+  const identity = await resolveSummonerIdentity(gameName, tagLine);
+  return sendJson(res, 200, { code: 0, data: identity });
 }
 
 async function handleHaitunHistory(req, res) {
@@ -524,6 +553,8 @@ async function handleHaitunTftHistory(req, res) {
     ? Math.min(requestedSize, 50)
     : 10;
   const identity = await resolveSummonerIdentity(gameName, tagLine);
+  // 实测云顶历史上游只回最近 10 场，nextBaton/startIdx/page/size 全部被忽略，
+  // 这里不做翻页参数透传
   const result = await invokeWechatCloudFunction({
     path: "/api/tft_history",
     httpMethod: "POST",
@@ -545,7 +576,6 @@ async function handleHaitunTftHistory(req, res) {
   return sendJson(res, 200, {
     code: 0,
     data: list,
-    nextBaton: result.nextBaton || "",
   });
 }
 
@@ -585,6 +615,10 @@ async function handleHaitunTftDetail(req, res) {
 
 async function handleHaitunRoute(req, res) {
   try {
+    if (req.url === "/haitun-summoner") {
+      await handleHaitunSummoner(req, res);
+      return true;
+    }
     if (req.url === "/haitun-history") {
       await handleHaitunHistory(req, res);
       return true;

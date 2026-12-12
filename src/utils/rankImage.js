@@ -11,6 +11,8 @@ import zuanshi from "@/assets/rank/zuanshi.png";
 
 const rankImages = {
   黑铁: heities,
+  // 新赛季最低段位 WOOD，图标复用黑铁
+  WO: heities,
   青铜: qingtong,
   白银: baiyin,
   黄金: huangjin,

@@ -565,15 +565,37 @@ async function wxCloudFetchCareer({ gameName, tagLine }) {
   return pending;
 }
 
+// 生涯信息只用于等级/隐私/大区兜底，5 分钟内复用，避免每页都打 /haitun-profile
+const CAREER_CACHE_TTL = 5 * 60 * 1000;
+const careerCache = new Map();
+const careerPending = new Map();
+
 async function haitunFetchCareer({ gameName, tagLine }) {
-  if (WECHAT_DIRECT_ENABLED) {
-    return wxCloudFetchCareer({ gameName, tagLine });
-  }
-  const response = await haitunBackendPost("/haitun-profile", {
-    gameName,
-    tagLine,
+  const cacheKey = `${String(gameName || "").trim()}#${String(
+    tagLine || ""
+  ).trim()}`;
+  const hit = careerCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < CAREER_CACHE_TTL) return hit.data;
+  if (careerPending.has(cacheKey)) return careerPending.get(cacheKey);
+  const pending = (async () => {
+    try {
+      if (WECHAT_DIRECT_ENABLED) {
+        return await wxCloudFetchCareer({ gameName, tagLine });
+      }
+      const response = await haitunBackendPost("/haitun-profile", {
+        gameName,
+        tagLine,
+      });
+      return response?.data || null;
+    } finally {
+      careerPending.delete(cacheKey);
+    }
+  })().then(data => {
+    careerCache.set(cacheKey, { at: Date.now(), data });
+    return data;
   });
-  return response?.data || null;
+  careerPending.set(cacheKey, pending);
+  return pending;
 }
 
 async function wxCloudResolveIdentity({ gameName, tagLine }) {
@@ -599,10 +621,21 @@ async function wxCloudResolveIdentity({ gameName, tagLine }) {
       summonerName,
     });
     if (!result) return null;
-    const data = unwrapWechatCloudResult(
-      result,
-      "查询战绩小助手玩家信息失败"
-    );
+    let data;
+    try {
+      data = unwrapWechatCloudResult(result, "查询战绩小助手玩家信息失败");
+    } catch (error) {
+      // 关键字搜索只认 Riot ID：纯数字（掌盟 ID）查不到时用 by_id 兜底
+      const rawName = String(gameName || "").trim();
+      if (!/^\d{4,}$/.test(rawName)) throw error;
+      const byId = await invokeWechatCloudFunction({
+        path: "/api/summoner_by_id",
+        httpMethod: "POST",
+        lolId: rawName,
+      });
+      if (!byId) throw error;
+      data = unwrapWechatCloudResult(byId, "查询战绩小助手玩家信息失败");
+    }
     if (!data?.userId || !data?.scene) {
       throw new Error("战绩小助手未返回玩家身份，请确认召唤师名称");
     }
@@ -786,6 +819,81 @@ function setSummonerCache(key, value) {
   uni.setStorageSync(SUMMONER_CACHE_KEY, JSON.stringify(cache));
 }
 
+// 官方已作废小程序公共查询账号（/rest/loginByName 返回 code=102），身份解析改走
+// 微信云函数 /api/summoner（小程序/App 直连）或部署代理 /haitun-summoner（H5）。
+async function haitunResolveIdentity({ gameName, tagLine }) {
+  if (WECHAT_DIRECT_ENABLED) {
+    return wxCloudResolveIdentity({ gameName, tagLine });
+  }
+  const response = await haitunBackendPost("/haitun-summoner", {
+    gameName,
+    tagLine,
+  });
+  return response?.data || null;
+}
+
+// 用云函数身份拼出与 /rest/search 最小字段集一致的结构：
+// 云函数不返回 puuid/lolId/RANKED_*，puuid 用 scene 顶替（仅作对局内本人标识）。
+async function buildSummonerFromCloud({ gameName, tagLine, areaId }) {
+  const identity = await haitunResolveIdentity({ gameName, tagLine });
+  if (!identity?.summonerName) throw new Error("未找到该召唤师");
+  let career = null;
+  try {
+    career = await haitunFetchCareer({ gameName, tagLine });
+  } catch (error) {
+    console.log("云函数解析玩家生涯失败", error);
+  }
+  // 云函数返回的 summonerName 是掌盟昵称（可能不带 #编号），不能当 Riot ID 用；
+  // 历史/详情接口仍要用用户原始输入的 gameName#tagLine 才能命中
+  const [cloudName, cloudTag] = String(identity.summonerName || "").split("#");
+  const areaName = identity.areaName || career?.areaName || "";
+  let paramAreaId = resolveAreaId(areaId, "");
+  if (!paramAreaId) paramAreaId = resolveAreaId(areaName, "1");
+  const finalAreaId = normalizeAreaId(paramAreaId, paramAreaId);
+  return {
+    puuid: String(identity.scene || ""),
+    lolId: "",
+    areaId: finalAreaId,
+    haitunAreaId: paramAreaId,
+    serverId: serverIdOf(finalAreaId),
+    gameName: gameName || cloudName,
+    tagLine: tagLine || cloudTag || "",
+    profileIconId: identity.profileIconId || career?.profileIconId || "",
+    summonerLevel: career?.level ?? "",
+    isHide: !!career?.isPrivate,
+    career,
+  };
+}
+
+/**
+ * H5/小程序：/haitun-profile 已包含头像、等级、大区、隐私等全部展示字段，
+ * 云函数取数又由服务端按 gameName/tagLine 解析身份，client 侧不必再调 /haitun-summoner。
+ * puuid 仅作「本人」占位标识，不需要真实 scene。
+ */
+async function buildSummonerFromProfile({ gameName, tagLine, areaId }) {
+  const career = await haitunFetchCareer({ gameName, tagLine });
+  if (!career) throw new Error("未找到该召唤师");
+  const areaName = career.areaName || "";
+  let paramAreaId = resolveAreaId(areaId, "");
+  if (!paramAreaId) paramAreaId = resolveAreaId(areaName, "1");
+  const finalAreaId = normalizeAreaId(paramAreaId, paramAreaId);
+  return {
+    puuid: tagLine ? `${gameName}#${tagLine}` : gameName,
+    lolId: "",
+    areaId: finalAreaId,
+    haitunAreaId: paramAreaId,
+    serverId: serverIdOf(finalAreaId),
+    gameName,
+    tagLine: tagLine || "",
+    summonerName: career.gameName || gameName,
+    profileIconId: career.profileIconId || "",
+    profileIconUrl: career.profileIconUrl || "",
+    summonerLevel: career.level ?? "",
+    isHide: !!career.isPrivate,
+    career,
+  };
+}
+
 /**
  * 解析召唤师 → { puuid, lolId, areaId, haitunAreaId, serverId, gameName, tagLine }
  * 结果按 `gameName#tagLine` 缓存（只缓存稳定的 puuid/lolId/areaId）
@@ -799,6 +907,8 @@ export async function haitunResolveSummoner({ gameName, tagLine, areaId }) {
   if (cached?.puuid && cached?.lolId) {
     data = cached;
   } else {
+    // 地址7 保持原有的账号密码接口：公共账号失效时直接抛「账号或密码错误」，
+    // 等有可用账号后无需改代码即可恢复
     const res = await haitunPost("/rest/search", {
       name,
       region: "cn",
@@ -829,6 +939,41 @@ export async function haitunResolveSummoner({ gameName, tagLine, areaId }) {
     gameName: data.gameName || gameName,
     tagLine: data.tagLine || tagLine,
   };
+}
+
+// 地址8 专用：不碰账号密码接口。App 直连模式用云函数 /api/summoner 拿 scene，
+// H5/小程序直接用 /haitun-profile 的展示字段做身份（服务端取数时会自行解析 scene）
+const CLOUD_SUMMONER_TTL = 10 * 60 * 1000;
+const cloudSummonerCache = new Map();
+const cloudSummonerPending = new Map();
+
+export async function haitunResolveCloudSummoner({ gameName, tagLine, areaId }) {
+  const key = `${gameName}#${tagLine || ""}@${areaId ?? ""}`;
+  const hit = cloudSummonerCache.get(key);
+  if (hit && Date.now() - hit.at < CLOUD_SUMMONER_TTL) return hit.data;
+  if (cloudSummonerPending.has(key)) return cloudSummonerPending.get(key);
+  const pending = (async () => {
+    const data = WECHAT_DIRECT_ENABLED
+      ? await buildSummonerFromCloud({ gameName, tagLine, areaId })
+      : await buildSummonerFromProfile({ gameName, tagLine, areaId });
+    const paramAreaId = resolveAreaId(areaId);
+    const haitunAreaId = resolveAreaId(data.areaId, paramAreaId);
+    const finalAreaId = normalizeAreaId(haitunAreaId, paramAreaId);
+    return {
+      ...data,
+      areaId: finalAreaId,
+      haitunAreaId,
+      serverId: serverIdOf(finalAreaId),
+      gameName: data.gameName || gameName,
+      tagLine: data.tagLine || tagLine,
+    };
+  })().then(data => {
+    cloudSummonerCache.set(key, { at: Date.now(), data });
+    return data;
+  });
+  cloudSummonerPending.set(key, pending);
+  pending.finally(() => cloudSummonerPending.delete(key));
+  return pending;
 }
 
 // 队伍统计：由 10 人 participants 汇总出 info（含伤害/承伤占比所需总量）
@@ -1728,7 +1873,7 @@ export async function haitunHistoryFetchPlayerFull({
   queueId = 0,
 }) {
   const [summoner, career] = await Promise.all([
-    haitunResolveSummoner({ gameName, tagLine, areaId }),
+    haitunResolveCloudSummoner({ gameName, tagLine, areaId }),
     haitunFetchCareer({ gameName, tagLine }).catch(error => {
       console.log("查询战绩小助手玩家生涯失败", error);
       return null;
@@ -1942,9 +2087,68 @@ const HAITUN_TFT_MODE_LABEL = {
 };
 
 /** 云顶列表与详情都已在内存里缓存，详情页按 game_id 取用 */
+const haitunTftDetailPending = new Map();
+
 export function getHaitunTftMatch(gameId) {
   if (gameId === undefined || gameId === null) return null;
   return HAITUN_TFT_MATCH_CACHE.get(String(gameId)) || null;
+}
+
+/**
+ * 进入云顶详情页时才请求 /haitun-tft-detail，补全 8 人阵容/等级/金币。
+ * 列表阶段只缓存概要，避免一次查询并发打 10 个详情请求。
+ */
+export async function haitunEnsureTftMatchDetail(gameId) {
+  const key = String(gameId ?? "");
+  const cached = HAITUN_TFT_MATCH_CACHE.get(key);
+  if (!cached || cached.detailLoaded) return cached || null;
+  if (haitunTftDetailPending.has(key)) return haitunTftDetailPending.get(key);
+  const nameInfoNew = cached.nameInfoNew || "";
+  const [gameName, tagLine] = nameInfoNew.includes("#")
+    ? nameInfoNew.split("#")
+    : [nameInfoNew, ""];
+  if (!gameName) return cached;
+  const pending = haitunTftDetail({ gameName, tagLine, gameId: key })
+    .then(detail => {
+      const players = Array.isArray(detail?.players) ? detail.players : [];
+      const participants = players.map(player =>
+        haitunTftParticipant(player, { nameInfoNew })
+      );
+      const me =
+        participants.find(player => player.isMe) ||
+        participants.find(player => player.placement === cached.placement) ||
+        participants[0] ||
+        cached.me;
+      if (me) me.isMe = true;
+      const placement = Number(cached.placement) || me?.placement || 0;
+      const match = {
+        ...cached,
+        participants: participants.length ? participants : cached.participants,
+        me,
+        puuid: me?.puuid || cached.puuid,
+        level: me?.level || cached.level,
+        goldLeft: me?.goldLeft || cached.goldLeft,
+        totalDamageToPlayers:
+          me?.damage || cached.totalDamageToPlayers,
+        playersEliminated:
+          me?.playersEliminated || cached.playersEliminated,
+        gameDuration: Number(detail?.duration) || cached.gameDuration,
+        modeName:
+          String(detail?.gameMatchTypeName || "") || cached.modeName,
+        elimination: {
+          text:
+            placement === 1
+              ? "最终获胜"
+              : me?.elimination?.text || cached.elimination?.text || "",
+        },
+        detailLoaded: true,
+      };
+      HAITUN_TFT_MATCH_CACHE.set(key, match);
+      return match;
+    })
+    .finally(() => haitunTftDetailPending.delete(key));
+  haitunTftDetailPending.set(key, pending);
+  return pending;
 }
 
 /** 刷新恢复：把 localStorage 中的 match 数组写回内存 Cache */
@@ -2080,6 +2284,7 @@ function buildHaitunTftMatch(item, detail, ctx = {}) {
   };
 }
 
+// 云顶上游只认 nextBaton（base64 的 {"filter":"","offset":N}），
 async function haitunTftHistoryPage({
   gameName,
   tagLine,
@@ -2103,7 +2308,11 @@ async function haitunTftHistoryPage({
     });
     if (!result) throw new Error("获取云顶战绩失败");
     const data = unwrapWechatCloudResult(result, "获取云顶战绩失败");
-    return { list: Array.isArray(data) ? data : [], identity };
+    return {
+      list: Array.isArray(data) ? data : [],
+      nextBaton: result.nextBaton || "",
+      identity,
+    };
   }
   const response = await haitunBackendPost("/haitun-tft-history", {
     gameName,
@@ -2112,6 +2321,7 @@ async function haitunTftHistoryPage({
   });
   return {
     list: Array.isArray(response?.data) ? response.data : [],
+    nextBaton: response?.nextBaton || "",
     identity: null,
   };
 }
@@ -2149,6 +2359,8 @@ export async function haitunFetchYundingRecord({
   count = 10,
 } = {}) {
   const requested = Math.max(1, Number(count) || HAITUN_TFT_DEFAULT_SIZE);
+  // 实测云顶历史接口只回最近 10 场：nextBaton（base64 的 offset）传回去上游也不认，
+  // startIdx / page / size 同样被忽略，因此这里不做翻页，只取这一页
   const { list } = await haitunTftHistoryPage({
     gameName,
     tagLine,
@@ -2167,24 +2379,14 @@ export async function haitunFetchYundingRecord({
   rows.sort((a, b) => (Number(b?.gameCreation) || 0) - (Number(a?.gameCreation) || 0));
   const sliced = rows.slice(0, requested);
 
-  // 详情只用于补全 8 人阵容/等级/金币，单场失败不影响整页
-  const details = await mapWithConcurrency(sliced, 4, async item => {
-    try {
-      return await haitunTftDetail({
-        gameName,
-        tagLine,
-        gameId: item.gameId,
-      });
-    } catch (error) {
-      return null;
-    }
-  });
-
+  // 列表只查 /haitun-tft-history，8 人详情等进入详情页再按需请求
   const nameInfoNew = tagLine ? `${gameName}#${tagLine}` : gameName;
   const ctx = { nameInfoNew };
   HAITUN_TFT_MATCH_CACHE.clear();
-  const matches = sliced.map((item, index) => {
-    const match = buildHaitunTftMatch(item, details[index], ctx);
+  const matches = sliced.map(item => {
+    const match = buildHaitunTftMatch(item, null, ctx);
+    match.nameInfoNew = nameInfoNew;
+    match.detailLoaded = false;
     HAITUN_TFT_MATCH_CACHE.set(String(match.id), match);
     return match;
   });
@@ -2239,13 +2441,15 @@ export async function haitunFetchYundingRecord({
     };
   });
 
-  // 头像/等级来自公开 search（直连模式下同样可用），失败不影响主链路
-  let summoner = null;
+  // 头像/等级/在线/大区/性别/IP/隐私/云顶生涯统一来自 /haitun-profile，
+  // 失败不影响云顶列表主链路
+  let career = null;
   try {
-    summoner = await haitunResolveSummoner({ gameName, tagLine, areaId });
+    career = await haitunFetchCareer({ gameName, tagLine });
   } catch (error) {
-    console.log("战绩小助手云顶玩家信息查询失败", error);
+    console.log("战绩小助手云顶玩家生涯查询失败", error);
   }
+  const profileAreaName = career?.areaName || "";
 
   const totalGames = data.length;
   const wins = mapOneInfoList.reduce((sum, item) => sum + item.wins, 0);
@@ -2257,14 +2461,23 @@ export async function haitunFetchYundingRecord({
 
   return {
     __haitunTft: true,
-    puuid: summoner?.puuid || "",
+    puuid: nameInfoNew,
     areaId,
-    haitunAreaId: summoner?.haitunAreaId,
+    haitunAreaId: career ? resolveAreaId(profileAreaName, "") : undefined,
     name: gameName,
     tagLine,
     nameInfoNew,
-    iconId: summoner?.profileIconId ?? "",
-    level: summoner?.summonerLevel ?? summoner?.level ?? "",
+    iconId: career?.profileIconId ?? "",
+    level: career?.level ?? "",
+    privacy: career ? (career.isPrivate ? "HIDDEN" : "PUBLIC") : "",
+    areaName: profileAreaName,
+    onlineText: career?.onlineText || "",
+    onlineColor: career?.onlineColor || "",
+    gender: career?.gender || "",
+    latestLocation: career?.latestLocation || "",
+    ipUpdateTime: career?.ipUpdateTime || "",
+    // 云顶之弈生涯（段位/场次/前四/平均排名/小小英雄收集）
+    tftCareer: career?.tft || null,
     message: "",
     totalGames,
     wins,
@@ -2275,6 +2488,8 @@ export async function haitunFetchYundingRecord({
     blackoutTimes: 0,
     startTime: tftFormatSeconds(data[data.length - 1]?.end_time),
     endTime: tftFormatSeconds(data[0]?.end_time),
+    // 云顶接口不支持翻页，固定只有最近 10 场
+    hasMore: false,
     data,
     battleInfo: {
       nameInfoNew,

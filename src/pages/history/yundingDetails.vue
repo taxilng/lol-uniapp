@@ -155,6 +155,7 @@ import {
   getYundingYxInfoBack,
 } from "@/utils/area.js";
 import { userHistoryStore } from "@/stores/userHistory";
+import { haitunEnsureTftMatchDetail } from "@/api/haitunAdapter";
 
 const historyStore = userHistoryStore();
 const userHistory = ref({});
@@ -464,7 +465,7 @@ function handleShare() {
   );
 }
 
-onLoad(options => {
+onLoad(async options => {
   // 优先从 Pinia store 取数据（正常跳转场景）
   const gameDetails = historyStore.historyDetailObj ?? {};
   let detail = historyStore.historyDetail ?? {};
@@ -492,7 +493,8 @@ onLoad(options => {
       console.log("恢复列表缓存失败", e);
     }
   }
-  // 地址4/地址5/地址6/地址7/地址8：列表数据已包含完整对局详情，直接渲染，不再请求详情接口
+  // 地址4/地址5/地址6：列表数据已包含完整对局详情，直接渲染
+  // 地址7/地址8：列表只存概要，进入详情页后再补 8 人详情
   if (
     (detail.__wuwanTft ||
       detail.__czjTft ||
@@ -503,6 +505,17 @@ onLoad(options => {
     isTftDetail.value = true;
     wuwanMatch.value = detail.match;
     loading.value = false;
+    if (detail.__haitunTft && !detail.match.detailLoaded) {
+      loading.value = true;
+      try {
+        const full = await haitunEnsureTftMatchDetail(detail.match.id);
+        if (full) wuwanMatch.value = full;
+      } catch (error) {
+        console.log("云顶详情补全失败", error);
+      } finally {
+        loading.value = false;
+      }
+    }
     return;
   }
   userHistory.value = historyStore.historyList ?? {};

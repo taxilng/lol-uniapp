@@ -555,6 +555,38 @@ const TFT_MODE_LABEL = {
   6: "恭喜发财",
 };
 
+/** get_rank.php 的排位队列中文名（含峡谷队列，与地址6/7 保持一致） */
+const CZJ_RANK_QUEUE_LABEL = {
+  JADE_RANKED_SOLO_5x5: "单双排",
+  RANKED_SOLO_5x5: "单双排",
+  RANKED_FLEX_SR: "灵活组排",
+  RANKED_FLEX_TT: "灵活组排",
+  RANKED_TFT: "云顶排位",
+  RANKED_TFT_TURBO: "云顶狂暴",
+  RANKED_TFT_DOUBLE_UP: "双人云顶",
+};
+
+/** 展示顺序：单双排 → 灵活组排 → 云顶 */
+const CZJ_RANK_QUEUE_ORDER = [
+  "JADE_RANKED_SOLO_5x5",
+  "RANKED_SOLO_5x5",
+  "RANKED_FLEX_SR",
+  "RANKED_FLEX_TT",
+  "RANKED_TFT",
+  "RANKED_TFT_TURBO",
+  "RANKED_TFT_DOUBLE_UP",
+];
+
+/** 云顶相关队列：用于判断 0 场时是否仍要出卡片 */
+const CZJ_TFT_RANK_QUEUES = [
+  "RANKED_TFT",
+  "RANKED_TFT_TURBO",
+  "RANKED_TFT_DOUBLE_UP",
+];
+
+/** 早已废弃的队列：接口仍返回占位（全 0），不展示 */
+const CZJ_LEGACY_RANK_QUEUES = ["RANKED_PREMADE_5x5", "RANKED_TEAM_5x5"];
+
 const TFT_TIER_CN = {
   IRON: "黑铁",
   BRONZE: "青铜",
@@ -916,6 +948,58 @@ function tftRankLabel(queueType) {
   return "云顶排位";
 }
 
+/**
+ * 把 get_rank.php 的 queues 全部转成卡片「各队列段位」区块的数据（含峡谷队列）。
+ * 这些字段是官方段位接口的权威值：0 场也照常返回 0（胜点/胜负/连胜/定位赛场次），
+ * 由页面决定是否展示，不能因为值为 0 就丢掉整条队列。
+ */
+function czjRankedQueueList(ranks) {
+  if (!Array.isArray(ranks)) return [];
+  const list = ranks
+    .filter(rank => !CZJ_LEGACY_RANK_QUEUES.includes(tftRankQueueType(rank)))
+    .sort(
+      (a, b) =>
+        (CZJ_RANK_QUEUE_ORDER.indexOf(tftRankQueueType(a)) + 1 || 99) -
+        (CZJ_RANK_QUEUE_ORDER.indexOf(tftRankQueueType(b)) + 1 || 99)
+    )
+    .map(rank => {
+      const queueType = tftRankQueueType(rank);
+      const wins = tftNumber(rank?.wins);
+      const losses = tftNumber(rank?.losses);
+      const played = wins + losses;
+      const highestTierCode = String(tftText(rank?.highestTier)).toUpperCase();
+      return {
+        queueType,
+        label: CZJ_RANK_QUEUE_LABEL[queueType] || queueType,
+        tier: tftRankTierText(rank),
+        leaguePoints: tftNumber(rank?.leaguePoints),
+        total: played,
+        wins,
+        losses,
+        // 0 场按 0.00% 展示，避免整项被隐藏
+        rate: played ? ((wins / played) * 100).toFixed(2) : "0.00",
+        winStreak: tftNumber(rank?.winStreak),
+        nextPoints: tftNumber(rank?.leaguePointsToNextRank),
+        cumulativeLp: tftNumber(rank?.cumulativeLp),
+        provisionalRemaining: tftNumber(rank?.provisionalGamesRemaining),
+        provisionalThreshold: tftNumber(rank?.provisionalGameThreshold),
+        highestTier:
+          highestTierCode && highestTierCode !== "NONE"
+            ? TFT_TIER_CN[highestTierCode] || highestTierCode
+            : "",
+        highestRank: tftText(rank?.highestRank),
+      };
+    });
+  // JADE_RANKED_SOLO_5x5 与 RANKED_SOLO_5x5 都叫「单双排」，是同模式的两套队列 key，
+  // 只保留场次更多（真实数据）的那条
+  const byLabel = new Map();
+  list.forEach(item => {
+    const prev = byLabel.get(item.label);
+    if (!prev || item.total > prev.total) byLabel.set(item.label, item);
+  });
+  return [...byLabel.values()];
+}
+
 function tftFormatTime(seconds) {
   const date = new Date(Number(seconds) * 1000);
   if (Number.isNaN(date.getTime())) return "";
@@ -1018,9 +1102,6 @@ export async function czjFetchYundingRecord({
     if (!hasMore) break;
   }
 
-  const matches = rawMatches.slice(0, total);
-  if (!matches.length) throw new Error("未查询到云顶战绩");
-
   let ranks = [];
   try {
     const rankData = await czjTftRanks({
@@ -1032,6 +1113,15 @@ export async function czjFetchYundingRecord({
   } catch (error) {
     // 段位是附加展示项，接口异常不能影响正常战绩查询
     console.log("峡谷查个分云顶段位查询失败", error);
+  }
+
+  const matches = rawMatches.slice(0, total);
+  // 0 场也能出卡片：只要段位接口还有该玩家的云顶队列数据，就按 0 场展示
+  const hasTftRank = ranks.some(rank =>
+    CZJ_TFT_RANK_QUEUES.includes(tftRankQueueType(rank))
+  );
+  if (!matches.length && !hasTftRank) {
+    throw new Error("未查询到云顶战绩");
   }
 
   const rankByType = new Map();
@@ -1111,6 +1201,8 @@ export async function czjFetchYundingRecord({
     nameInfoNew,
     iconId: overview?.profileIconId ?? overview?.iconId ?? "",
     level: overview?.level ?? overview?.summonerLevel ?? "",
+    // 云顶段位明细（来自 get_rank.php，含 0 场队列）
+    rankedQueues: czjRankedQueueList(ranks),
     message: "",
     totalGames,
     wins,
@@ -1119,8 +1211,8 @@ export async function czjFetchYundingRecord({
     mvp: 0,
     svp: 0,
     blackoutTimes: 0,
-    startTime: tftFormatTime(data[data.length - 1].end_time),
-    endTime: tftFormatTime(data[0].end_time),
+    startTime: data.length ? tftFormatTime(data[data.length - 1].end_time) : "",
+    endTime: data.length ? tftFormatTime(data[0].end_time) : "",
     data,
     battleInfo: {
       nameInfoNew,

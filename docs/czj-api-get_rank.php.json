@@ -1,0 +1,149 @@
+{
+    "code": 200,
+    "message": "获取成功",
+    "data": {
+        "puuid": "c9b1efd3-4328-570e-b20d-aeae78ae9d77",
+        "queues": [
+            {
+                "queueType": "JADE_RANKED_SOLO_5x5",
+                "provisionalGameThreshold": 0,
+                "tier": "WOOD",
+                "rank": "II",
+                "leaguePoints": 54,
+                "leaguePointsToNextRank": 46,
+                "cumulativeLp": 654,
+                "highestCumulativeLp": 654,
+                "wins": 10,
+                "losses": 0,
+                "winStreak": 1,
+                "currentSeasonWinsForRewards": 10,
+                "previousSeasonWinsForRewards": 0,
+                "provisionalGamesRemaining": 0,
+                "highestTier": "WOOD",
+                "highestRank": "II",
+                "premadeMmrRestricted": false,
+                "climbingIndicatorActive": false
+            },
+            {
+                "queueType": "RANKED_SOLO_5x5",
+                "provisionalGameThreshold": 5,
+                "leaguePoints": 0,
+                "leaguePointsToNextRank": 0,
+                "cumulativeLp": 0,
+                "highestCumulativeLp": 0,
+                "wins": 0,
+                "losses": 0,
+                "winStreak": 0,
+                "currentSeasonWinsForRewards": 0,
+                "previousSeasonWinsForRewards": 0,
+                "provisionalGamesRemaining": 5,
+                "premadeMmrRestricted": false,
+                "climbingIndicatorActive": false
+            },
+            {
+                "queueType": "RANKED_FLEX_SR",
+                "provisionalGameThreshold": 5,
+                "leaguePoints": 0,
+                "leaguePointsToNextRank": 0,
+                "cumulativeLp": 0,
+                "highestCumulativeLp": 0,
+                "wins": 0,
+                "losses": 0,
+                "winStreak": 0,
+                "currentSeasonWinsForRewards": 0,
+                "previousSeasonWinsForRewards": 0,
+                "provisionalGamesRemaining": 5,
+                "premadeMmrRestricted": false,
+                "climbingIndicatorActive": false
+            },
+            {
+                "queueType": "RANKED_TFT",
+                "provisionalGameThreshold": 5,
+                "leaguePoints": 0,
+                "leaguePointsToNextRank": 0,
+                "cumulativeLp": 0,
+                "highestCumulativeLp": 0,
+                "wins": 0,
+                "losses": 0,
+                "winStreak": 0,
+                "currentSeasonWinsForRewards": 0,
+                "previousSeasonWinsForRewards": 0,
+                "provisionalGamesRemaining": 5,
+                "premadeMmrRestricted": false,
+                "climbingIndicatorActive": false
+            },
+            {
+                "queueType": "RANKED_TFT_DOUBLE_UP",
+                "provisionalGameThreshold": 5,
+                "leaguePoints": 0,
+                "leaguePointsToNextRank": 0,
+                "cumulativeLp": 0,
+                "highestCumulativeLp": 0,
+                "wins": 0,
+                "losses": 0,
+                "winStreak": 0,
+                "currentSeasonWinsForRewards": 0,
+                "previousSeasonWinsForRewards": 0,
+                "provisionalGamesRemaining": 5,
+                "premadeMmrRestricted": false,
+                "climbingIndicatorActive": false
+            },
+            {
+                "queueType": "RANKED_PREMADE_5x5",
+                "provisionalGameThreshold": 5,
+                "leaguePoints": 0,
+                "leaguePointsToNextRank": 0,
+                "cumulativeLp": 0,
+                "highestCumulativeLp": 0,
+                "wins": 0,
+                "losses": 0,
+                "winStreak": 0,
+                "currentSeasonWinsForRewards": 0,
+                "previousSeasonWinsForRewards": 0,
+                "provisionalGamesRemaining": 5,
+                "premadeMmrRestricted": false,
+                "climbingIndicatorActive": false
+            }
+        ],
+        "earnedRegaliaRewardIds": [],
+        "splitsProgress": {},
+        "seasons": {
+            "RANKED_TFT": {
+                "currentSeasonId": 34,
+                "currentSeasonStart": 1796238000000,
+                "currentSeasonEnd": 1808236799000,
+                "nextSeasonStart": 0
+            },
+            "RANKED_FLEX_SR": {
+                "currentSeasonId": 23,
+                "currentSeasonStart": 1785351600000,
+                "currentSeasonEnd": 1799247600000,
+                "nextSeasonStart": 0
+            },
+            "RANKED_TFT_DOUBLE_UP": {
+                "currentSeasonId": 34,
+                "currentSeasonStart": 1796238000000,
+                "currentSeasonEnd": 1808236799000,
+                "nextSeasonStart": 0
+            },
+            "RANKED_SOLO_5x5": {
+                "currentSeasonId": 23,
+                "currentSeasonStart": 1785351600000,
+                "currentSeasonEnd": 1799247600000,
+                "nextSeasonStart": 0
+            },
+            "JADE_RANKED_SOLO_5x5": {
+                "currentSeasonId": 23,
+                "currentSeasonStart": 1785351600000,
+                "currentSeasonEnd": 1799247600000,
+                "nextSeasonStart": 0
+            },
+            "RANKED_PREMADE_5x5": {
+                "currentSeasonId": 23,
+                "currentSeasonStart": 1785351600000,
+                "currentSeasonEnd": 1799247600000,
+                "nextSeasonStart": 0
+            }
+        }
+    }
+}
