@@ -605,6 +605,85 @@
             </view>
           </view>
         </view>
+
+        <!-- 地址9：绩查查账号池（cha.888mb.cn / m.888mb.cn 双线路） -->
+        <view class="pool-block">
+          <view
+            class="collapse-trigger"
+            @click="jccPoolVisible = !jccPoolVisible"
+          >
+            <view class="trigger-copy">
+              <text class="trigger-title">绩查查账号池（地址9）</text>
+              <text class="trigger-hint">{{ jccAccountRows.length }} 个账号</text>
+            </view>
+            <uv-icon
+              :name="jccPoolVisible ? 'arrow-down' : 'arrow-right'"
+              size="16"
+              color="#94a3b8"
+            ></uv-icon>
+          </view>
+          <view v-if="jccPoolVisible" class="expand-area pool-content">
+            <view class="account-table">
+              <view class="account-table-row account-table-head">
+                <text class="flex-1">账号</text>
+                <text class="flex-1">状态</text>
+                <text class="w-28 text-center">操作</text>
+              </view>
+              <view
+                v-for="acc in jccAccountRows"
+                :key="acc.name"
+                class="account-table-row account-click-row"
+                :class="acc.current ? 'account-current' : ''"
+                @click="onJccAccountClick(acc)"
+              >
+                <text class="flex-1 account-name">{{ acc.name }}</text>
+                <text class="flex-1 account-muted">{{ acc.status }}</text>
+                <view class="w-28 flex justify-center" @click.stop>
+                  <uv-button
+                    size="small"
+                    :plain="true"
+                    type="error"
+                    text="删除"
+                    @click="deleteJccAccount(acc)"
+                  ></uv-button>
+                </view>
+              </view>
+              <view v-if="!jccAccountRows.length" class="empty-state">
+                暂无账号，请在下方添加
+              </view>
+            </view>
+            <view class="form-stack pool-form">
+              <uv-input
+                v-model="jccAccountInput"
+                placeholder="请输入绩查查账号"
+                border="bottom"
+                clearable
+              ></uv-input>
+              <uv-input
+                v-model="jccPasswordInput"
+                type="password"
+                placeholder="请输入密码"
+                border="bottom"
+                clearable
+              ></uv-input>
+            </view>
+            <view class="action-row">
+              <uv-button
+                size="small"
+                type="primary"
+                text="保存"
+                @click="saveJccAccount"
+              ></uv-button>
+              <uv-button
+                size="small"
+                type="success"
+                text="测试登录"
+                :loading="jccTesting"
+                @click="testJccLogin"
+              ></uv-button>
+            </view>
+          </view>
+        </view>
       </view>
     </view>
 
@@ -733,6 +812,16 @@ import {
   setHaitunMiniAppSecret,
 } from "@/api/haitunAdapter";
 import {
+  getJccAccountPool,
+  getJccCurrentAccount,
+  hasJccToken,
+  setJccCurrentAccount,
+  addJccAccount,
+  removeJccAccount,
+  clearJccToken,
+  jccLogin,
+} from "@/api/jcc";
+import {
   markInteractionStart,
   recordKeyInput,
   recordTouchPoint,
@@ -760,6 +849,7 @@ onMounted(() => {
   init();
   buildCzjRows(getCzjCurrentAccount(), false);
   buildWuwanWebRows();
+  buildJccRows();
   wuwanWebBaseInput.value = getWuwanWebBaseUrl();
   initHaitunMiniAppSecret();
 });
@@ -1196,6 +1286,80 @@ function refreshWuwanWebSettings({ resetSession = false } = {}) {
   wuwanWebBaseInput.value = getWuwanWebBaseUrl();
   buildWuwanWebRows();
 }
+
+/* 地址9：绩查查账号池（cha.888mb.cn / m.888mb.cn 双线路） */
+const jccPoolVisible = ref(false);
+const jccAccountRows = ref([]);
+const jccAccountInput = ref("");
+const jccPasswordInput = ref("");
+const jccTesting = ref(false);
+
+function buildJccRows() {
+  const current = getJccCurrentAccount();
+  const loggedIn = hasJccToken();
+  jccAccountRows.value = getJccAccountPool().map(name => ({
+    name,
+    current: name === current,
+    status: name === current && loggedIn ? "已登录" : name === current ? "当前" : "待切换",
+  }));
+}
+
+function refreshJccSettings({ resetSession = false } = {}) {
+  if (resetSession) clearJccToken(getJccCurrentAccount());
+  buildJccRows();
+}
+
+function saveJccAccount() {
+  try {
+    addJccAccount(jccAccountInput.value, jccPasswordInput.value);
+    jccAccountInput.value = "";
+    jccPasswordInput.value = "";
+    buildJccRows();
+    getStorageStr();
+    uni.showToast({ title: "已保存", icon: "success" });
+  } catch (error) {
+    uni.showToast({ title: error?.message || "保存失败", icon: "none" });
+  }
+}
+
+function deleteJccAccount(acc) {
+  uni.showModal({
+    title: "删除账号",
+    content: `确定删除 ${acc.name}？`,
+    success: res => {
+      if (!res.confirm) return;
+      removeJccAccount(acc.name);
+      buildJccRows();
+      getStorageStr();
+    },
+  });
+}
+
+function onJccAccountClick(acc) {
+  if (acc.current) return;
+  if (!setJccCurrentAccount(acc.name)) return;
+  buildJccRows();
+  uni.showToast({ title: `已切换到 ${acc.name}`, icon: "success" });
+}
+
+async function testJccLogin() {
+  jccTesting.value = true;
+  try {
+    const result = await jccLogin({ account: getJccCurrentAccount() });
+    if (result?.success) uni.showToast({ title: "登录成功", icon: "success" });
+  } catch (error) {
+    const message = error?.message || "登录失败";
+    if (message.length > 18) {
+      uni.showModal({ title: "登录失败", content: message, showCancel: false });
+    } else {
+      uni.showToast({ title: message, icon: "none" });
+    }
+  } finally {
+    jccTesting.value = false;
+    buildJccRows();
+  }
+}
+
 function saveWuwanWebAccount() {
   try {
     addWuwanWebAccount(wuwanWebAccountInput.value, wuwanWebPasswordInput.value);
@@ -1475,6 +1639,8 @@ function buildStorageSnapshot() {
     wuwanWebBaseUrl: uni.getStorageSync("wuwanWebBaseUrl"),
     wuwanWebAccountPool: uni.getStorageSync("wuwanWebAccountPool"),
     wuwanWebAccountIndex: uni.getStorageSync("wuwanWebAccountIndex"),
+    jccAccountPool: uni.getStorageSync("jccAccountPool"),
+    jccAccountIndex: uni.getStorageSync("jccAccountIndex"),
   };
 }
 
@@ -1516,6 +1682,7 @@ function importStorage() {
     init();
     refreshLesoAccounts();
     refreshWuwanWebSettings({ resetSession: true });
+    refreshJccSettings({ resetSession: true });
     uni.showToast({
       title: "导入成功",
       icon: "success",
@@ -1894,6 +2061,7 @@ function synchronous() {
             buildCzjRows(getCzjCurrentAccount(), false);
             refreshLesoAccounts();
             refreshWuwanWebSettings({ resetSession: true });
+            refreshJccSettings({ resetSession: true });
             uni.showToast({
               title: "同步成功",
               icon: "success",

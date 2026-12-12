@@ -270,7 +270,7 @@
                 </view>
               </view>
 
-              <view v-if="isNewChainBase" class="mt-1 wuwan-player-info">
+              <view v-if="isNewChainBaseForDetail" class="mt-1 wuwan-player-info">
                 <view class="wuwan-player-name">
                   <text
                     @click="goSO1HistoryList(player)"
@@ -388,6 +388,7 @@ import {
   haitunEnrichMatchAugments,
   isHaitunAugmentMode,
 } from "@/api/haitunAdapter";
+import { jccFetchPlayerFull } from "@/api/jcc";
 import {
   getSign,
   dataProcessing,
@@ -395,6 +396,7 @@ import {
   secondsToHms,
   handlerso1Data,
   getBatchBaseUrlName,
+  isNewChainBase,
   navigateToWithLimit,
 } from "@/utils/auth";
 import screenshot from "@/utils/screenshot";
@@ -535,6 +537,13 @@ async function goSO1HistoryList(player) {
           })
         : baseName === "地址8"
         ? await haitunHistoryFetchPlayerFull({
+            gameName: player.riotIdGameName,
+            tagLine: player.riotIdTagline,
+            areaId: player.areaId,
+            count: 20,
+          })
+        : baseName === "地址9"
+        ? await jccFetchPlayerFull({
             gameName: player.riotIdGameName,
             tagLine: player.riotIdTagline,
             areaId: player.areaId,
@@ -740,12 +749,9 @@ function getGameLevel(eloScore) {
 }
 
 const userHistoryDetails1 = ref({});
-// 新链路（地址4搜联盟/地址5峡谷查分/地址6吾玩/地址7公开战绩/地址8完整历史）详情页统一用
-// 两行布局：第一行昵称+#尾标，第二行 KDA + 攻/承/控
-const isNewChainBase = computed(() =>
-  ["地址4", "地址5", "地址6", "地址7", "地址8"].includes(
-    getBatchBaseUrlName()
-  ),
+// 新链路（地址4~9）详情页统一用两行布局：第一行昵称+#尾标，第二行 KDA + 攻/承/控
+const isNewChainBaseForDetail = computed(() =>
+  isNewChainBase(getBatchBaseUrlName())
 );
 
 function formatSO1PlayerName(player) {
@@ -766,7 +772,7 @@ function isSO1ControlMax(player) {
 
 async function getHistoryDetails() {
   // 新链路（地址4/5/6/7/8）不走 lzyumi 的对局详情接口
-  if (isNewChainBase.value) {
+  if (isNewChainBaseForDetail.value) {
     return;
   }
   console.log("打印下", userHistoryDetails1.value);
@@ -839,7 +845,7 @@ onMounted(() => {
   console.log("出发了吗", userHistoryDetails, userHistory.value);
   loading.value = false;
   // 比赛时间
-  if (userHistoryDetails.gameId && !isNewChainBase.value) {
+  if (userHistoryDetails.gameId && !isNewChainBaseForDetail.value) {
     const reg = /^\d{2}-\d{2}/;
     const fullDate = reg.test(userHistoryDetails.titleTime)
       ? `${userHistoryDetails.titleTime.slice(0, 11)}`

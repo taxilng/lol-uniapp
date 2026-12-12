@@ -154,6 +154,7 @@ import {
 } from "@/api/wuwanAdapter";
 import { getCzjTftMatch } from "@/api/czj";
 import { getLesoTftMatch, lesoFetchYundingRecord } from "@/api/leso";
+import { getJccTftMatch, jccFetchYundingRecord } from "@/api/jcc";
 import { getHaitunTftMatch } from "@/api/haitunAdapter";
 import { areaMap, levelConfig, platformMap } from "@/utils/area.js";
 import screenshot from "@/utils/screenshot";
@@ -170,16 +171,29 @@ const recordData = ref({});
 const router = useRouter();
 
 // 列表分页
-const pageSizeOptions = [10, 15, 20, 30];
+const pageSizeOptions = [10, 15, 20];
 const pageSizeLabels = computed(() => pageSizeOptions.map(n => `${n} 条`));
 const pageSize = ref(10);
 const currentPage = ref(1);
 const pageSizeIndex = computed(() => pageSizeOptions.indexOf(pageSize.value));
+// 地址4（搜联盟）/ 地址9（绩查查）云顶：接口支持 page+size，按页真实请求并替换列表；
+// 其余来源继续用「已加载列表本地切片 + 按条数补拉」。
+const isLesoRealPaging = computed(
+  () => !!recordData.value.__lesoTft || !!recordData.value.__jccTft
+);
+const lesoHasMore = ref(true);
+// 首次进入的列表按 count 预拉，先本地裁剪到 pageSize；翻页后列表本身就是一页
+const lesoRealFetched = ref(false);
 const totalPages = computed(() =>
-  Math.max(1, Math.ceil((recordData.value.data?.length || 0) / pageSize.value))
+  isLesoRealPaging.value
+    ? currentPage.value + (lesoHasMore.value ? 1 : 0)
+    : Math.max(1, Math.ceil((recordData.value.data?.length || 0) / pageSize.value))
 );
 const pagedData = computed(() => {
   const list = recordData.value.data || [];
+  if (isLesoRealPaging.value) {
+    return lesoRealFetched.value ? list : list.slice(0, pageSize.value);
+  }
   const start = (currentPage.value - 1) * pageSize.value;
   return list.slice(start, start + pageSize.value);
 });
@@ -197,10 +211,12 @@ watch(totalPages, value => {
 // （地址7/8 云顶接口只回最近 10 场，nextBaton/startIdx 上游都不认，所以不参与翻页）
 const PAGE_FETCHERS = {
   __lesoTft: lesoFetchYundingRecord,
+  __jccTft: jccFetchYundingRecord,
   __wuwanTft: wuwanFetchYundingRecord,
 };
 const PAGE_MATCH_GETTERS = {
   __lesoTft: getLesoTftMatch,
+  __jccTft: getJccTftMatch,
   __wuwanTft: getWuwanTftMatch,
 };
 
@@ -211,6 +227,7 @@ const pageText = computed(() => `第${currentPage.value}页`);
 
 function currentSourceKey() {
   if (recordData.value.__lesoTft) return "__lesoTft";
+  if (recordData.value.__jccTft) return "__jccTft";
   if (recordData.value.__wuwanTft) return "__wuwanTft";
   return "";
 }
@@ -249,7 +266,14 @@ async function ensureLoaded(count) {
   }
   pageLoading.value = true;
   try {
-    const next = await fetcher({ gameName: name, tagLine, areaId, count });
+    const next = await fetcher({
+      gameName: name,
+      tagLine,
+      areaId,
+      count,
+      // 已解析过 puuid，补拉时不再重复解析召唤师
+      puuid: recordData.value.puuid,
+    });
     const loaded = next?.data?.length || 0;
     if (!loaded) {
       hasMore.value = false;
@@ -266,9 +290,51 @@ async function ensureLoaded(count) {
   }
 }
 
+/**
+ * 地址4 / 地址9 云顶真实分页：按 page/pageSize 请求单页数据并整体替换列表。
+ * 适配器会重建 recordData 的所有派生字段与详情缓存。
+ */
+async function fetchLesoTftRealPage(target) {
+  if (pageLoading.value) return;
+  const { name, tagLine, areaId, puuid } = recordData.value;
+  if (!name || !tagLine) return;
+  const fetcher = recordData.value.__jccTft
+    ? jccFetchYundingRecord
+    : lesoFetchYundingRecord;
+  pageLoading.value = true;
+  try {
+    const next = await fetcher({
+      gameName: name,
+      tagLine,
+      areaId,
+      count: pageSize.value,
+      page: target,
+      puuid,
+    });
+    applyFetchedRecord(next);
+    lesoHasMore.value = next.hasMore !== false;
+    hasMore.value = lesoHasMore.value;
+    currentPage.value = target;
+    lesoRealFetched.value = true;
+  } catch (error) {
+    console.log("搜联盟云顶分页加载失败", error);
+    uni.showToast({ title: error?.message || "加载战绩失败", icon: "none" });
+  } finally {
+    pageLoading.value = false;
+  }
+}
+
 /** 跳到指定页，数据不足时先调接口补拉 */
 async function goPage(target) {
   if (pageLoading.value || target < 1) return;
+  if (isLesoRealPaging.value) {
+    if (target > currentPage.value && !lesoHasMore.value) {
+      uni.showToast({ title: "没有更多战绩了", icon: "none" });
+      return;
+    }
+    await fetchLesoTftRealPage(target);
+    return;
+  }
   const need = target * pageSize.value;
   if ((recordData.value.data?.length || 0) < need) {
     if (!hasMore.value) {
@@ -292,6 +358,13 @@ async function goPage(target) {
 async function onPageSizeChange(event) {
   const size = pageSizeOptions[Number(event.detail.value)];
   if (!size || size === pageSize.value || pageLoading.value) return;
+  if (isLesoRealPaging.value) {
+    // 换每页条数 = 用新 size 重新请求第一页
+    pageSize.value = size;
+    lesoHasMore.value = true;
+    await fetchLesoTftRealPage(1);
+    return;
+  }
   // 每页条数超过已加载条数时，先按新条数重新拉取
   if ((recordData.value.data?.length || 0) < size) {
     await ensureLoaded(size);
@@ -313,10 +386,13 @@ function handleOpenHistoryDetail(item) {
     recordData.value.__wuwanTft ||
     recordData.value.__czjTft ||
     recordData.value.__lesoTft ||
+    recordData.value.__jccTft ||
     recordData.value.__haitunTft
   ) {
     const tftSource = recordData.value.__lesoTft
       ? { flag: "__lesoTft", get: getLesoTftMatch }
+      : recordData.value.__jccTft
+      ? { flag: "__jccTft", get: getJccTftMatch }
       : recordData.value.__czjTft
       ? { flag: "__czjTft", get: getCzjTftMatch }
       : recordData.value.__haitunTft
@@ -389,9 +465,11 @@ onLoad(() => {
     }
   }
   recordData.value = { ...userHistory };
-  // 地址4/6 支持按条数重新调接口补拉，其他来源只在已加载数据内分页
+  // 地址4/6/9 支持按条数重新调接口补拉，其他来源只在已加载数据内分页
   hasMore.value = Boolean(
-    recordData.value.__lesoTft || recordData.value.__wuwanTft
+    recordData.value.__lesoTft ||
+      recordData.value.__jccTft ||
+      recordData.value.__wuwanTft
   );
   // 同步回 store，确保后续详情页也能从 store 取到
   if (recordData.value?.data?.length) {
@@ -399,6 +477,7 @@ onLoad(() => {
     // TFT 来源：从 localStorage 恢复所有 match 到适配器内存 Cache
     if (
       userHistory.__lesoTft ||
+      userHistory.__jccTft ||
       userHistory.__czjTft ||
       userHistory.__wuwanTft ||
       userHistory.__haitunTft
@@ -423,6 +502,7 @@ function updateRecord() {
     recordData.value.__wuwanTft ||
     recordData.value.__czjTft ||
     recordData.value.__lesoTft ||
+    recordData.value.__jccTft ||
     recordData.value.__haitunTft
   ) {
     // 云顶战绩不支持在原页面重新拉取，名称处已提供点击复制昵称

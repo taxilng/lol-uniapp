@@ -113,6 +113,9 @@
             @click="getAllFailOnline"
           ></uv-button>
         </view>
+        <view class="mr-4" v-if="isCzjBatch">
+          <text style="font-size: 24rpx; color: #d97706;">地址5：每账号/每页间隔2秒防封</text>
+        </view>
         <view class="mr-4" v-if="queryProgressText">
           <text style="font-size: 24rpx; color: #6b7280;">{{ queryProgressText }}</text>
         </view>
@@ -227,6 +230,7 @@ import yundingQuery from "./components/yundingQuery.vue";
 import {
   getSign,
   getBatchBaseUrlName,
+  isNewChainBase,
   handlerso1Data,
   handlerMerge,
   handlerMergeOld,
@@ -241,6 +245,7 @@ import {
   haitunFetchPlayerFull,
   haitunHistoryFetchPlayerFull,
 } from "@/api/haitunAdapter";
+import { jccFetchPlayerFull } from "@/api/jcc";
 import multipleSelect from "@/components/multiple-select";
 import screenshot from "@/utils/screenshot";
 
@@ -341,6 +346,9 @@ const userInfo = ref({
   batchBaseUrl: "地址1",
 });
 
+// 地址5（峡谷查个分）在底层请求做了 2 秒防封间隔，批量查询会明显变慢，界面上提示一下
+const isCzjBatch = computed(() => userInfo.value.batchBaseUrl === "地址5");
+
 // 单个查询添加到批量查询的数据
 function updataTableData(data) {
   console.log("添加的数据哦", data);
@@ -362,13 +370,7 @@ function submit() {
       // console.log("输出form", userInfo.value);
       const batchBaseUrl = getBatchBaseUrlName();
       // console.log("当前地址", batchBaseUrl);
-      if (
-        batchBaseUrl === "地址4" ||
-        batchBaseUrl === "地址5" ||
-        batchBaseUrl === "地址6" ||
-        batchBaseUrl === "地址7" ||
-        batchBaseUrl === "地址8"
-      ) {
+      if (isNewChainBase(batchBaseUrl)) {
         getNewHistorys();
       } else {
         getHistorys();
@@ -391,13 +393,7 @@ function onLineSubmit() {
       // console.log("输出form", userInfo.value);
       const batchBaseUrl = getBatchBaseUrlName();
       // console.log("当前地址", batchBaseUrl);
-      if (
-        batchBaseUrl === "地址4" ||
-        batchBaseUrl === "地址5" ||
-        batchBaseUrl === "地址6" ||
-        batchBaseUrl === "地址7" ||
-        batchBaseUrl === "地址8"
-      ) {
+      if (isNewChainBase(batchBaseUrl)) {
         getNewOnline();
       } else {
         getHistorys("online");
@@ -478,7 +474,7 @@ async function forEachSettledAsCompleted(promises, handler) {
   });
 }
 
-// 地址4/5/6/7/8 链路：按当前接口地址拉取单个召唤师的完整战绩
+// 地址4~9 链路：按当前接口地址拉取单个召唤师的完整战绩
 function fetchBatchPlayerFull(v, options = {}) {
   const baseName = getBatchBaseUrlName();
   if (baseName === "地址5") {
@@ -512,6 +508,14 @@ function fetchBatchPlayerFull(v, options = {}) {
       ...options,
     });
   }
+  if (baseName === "地址9") {
+    return jccFetchPlayerFull({
+      gameName: v.label,
+      tagLine: v.tagLine,
+      areaId: v.areaId,
+      ...options,
+    });
+  }
   return lesoFetchPlayerFull({
     gameName: v.label,
     tagLine: v.tagLine,
@@ -519,7 +523,7 @@ function fetchBatchPlayerFull(v, options = {}) {
   });
 }
 
-// 统一整理地址4/5/6/7/8 返回的玩家数据
+// 统一整理地址4~9 返回的玩家数据
 function buildBatchRawResult(full) {
   const baseInfo = full.base;
   baseInfo.puuid = full.puuid;
@@ -563,7 +567,7 @@ async function getNewOnline(requestScope = "all") {
     allrequestParams = failOnlineData.value;
   }
   console.log("allrequestParams", allrequestParams);
-  // 地址4/5/6/7/8 链路：无实时对局接口，currentGame 为空；在线查询也带上战绩列表
+  // 地址4~9 链路：无实时对局接口，currentGame 为空；在线查询也带上战绩列表
   const allrequest = allrequestParams.map(v => fetchBatchPlayerFull(v));
   const successRows = [];
   const failRows = [];
@@ -648,7 +652,7 @@ async function getNewHistorys(requestScope = "all") {
     allrequestParams = failHistoryData.value;
   }
   console.log("allrequestParams", allrequestParams);
-  // 地址4/5/6/7/8 链路：解析召唤师后分页拉战绩
+  // 地址4~9 链路：解析召唤师后分页拉战绩
   const allrequest = allrequestParams.map(v =>
     fetchBatchPlayerFull(v, {
       count: userInfo.value.num,
@@ -728,7 +732,7 @@ const tableData1 = ref([]);
 const tableDataOnline = ref([]);
 const failRequest = ref([]);
 
-// 基础选项：地址4/5（搜联盟/峡谷查个分）+ 地址6/7/8 支持海克斯大乱斗，地址1/2/3（lzyumi 系）不支持需隐藏
+// 基础选项：地址4~9 支持海克斯大乱斗，地址1/2/3（lzyumi 系）不支持需隐藏
 const baseCompetitionOptions = [
   { value: "1", label: "全部比赛", queueId: 0 },
   { value: "2", label: "单双排", queueId: 420 },
@@ -743,12 +747,7 @@ const CompetitionTypeOption = ref([...baseCompetitionOptions]);
 watch(
   () => userInfo.value?.batchBaseUrl,
   val => {
-    const supportHextechAram =
-      val === "地址4" ||
-      val === "地址5" ||
-      val === "地址6" ||
-      val === "地址7" ||
-      val === "地址8";
+    const supportHextechAram = isNewChainBase(val);
     CompetitionTypeOption.value = baseCompetitionOptions.filter(
       v => supportHextechAram || v.value !== "6"
     );
@@ -1148,13 +1147,7 @@ async function getHistorys(searchType = "history", searchRange = "all") {
 function getAllFailHistorys() {
   const batchBaseUrl = getBatchBaseUrlName();
   console.log("当前地址", batchBaseUrl);
-  if (
-    batchBaseUrl === "地址4" ||
-    batchBaseUrl === "地址5" ||
-    batchBaseUrl === "地址6" ||
-    batchBaseUrl === "地址7" ||
-    batchBaseUrl === "地址8"
-  ) {
+  if (isNewChainBase(batchBaseUrl)) {
     getNewHistorys("fail");
   } else {
     getHistorys("history", "fail");
@@ -1163,13 +1156,7 @@ function getAllFailHistorys() {
 
 function getAllFailOnline() {
   const batchBaseUrl = getBatchBaseUrlName();
-  if (
-    batchBaseUrl === "地址4" ||
-    batchBaseUrl === "地址5" ||
-    batchBaseUrl === "地址6" ||
-    batchBaseUrl === "地址7" ||
-    batchBaseUrl === "地址8"
-  ) {
+  if (isNewChainBase(batchBaseUrl)) {
     getNewOnline("fail");
   } else {
     getHistorys("online", "fail");

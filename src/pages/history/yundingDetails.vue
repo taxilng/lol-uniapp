@@ -499,6 +499,7 @@ onLoad(async options => {
     (detail.__wuwanTft ||
       detail.__czjTft ||
       detail.__lesoTft ||
+      detail.__jccTft ||
       detail.__haitunTft) &&
     detail.match
   ) {

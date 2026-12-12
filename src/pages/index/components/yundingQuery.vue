@@ -155,6 +155,7 @@ import { wuwanFetchYundingRecord, getWuwanTftMatch } from "@/api/wuwanAdapter";
 import { haitunFetchYundingRecord, getHaitunTftMatch } from "@/api/haitunAdapter";
 import { czjFetchYundingRecord, getCzjTftMatch } from "@/api/czj";
 import { lesoFetchYundingRecord, getLesoTftMatch } from "@/api/leso";
+import { jccFetchYundingRecord, getJccTftMatch } from "@/api/jcc";
 import YundingRecordCard from "./YundingRecordCard.vue";
 import PasswordVerifiers from "./PasswordVerifiers.vue";
 import { userHistoryStore } from "@/stores/userHistory";
@@ -462,10 +463,12 @@ async function getHistoryOne() {
   //   console.log("密码错误22");
   //   return;
   // }
-  // 地址4（搜联盟）/ 地址5（峡谷查个分）/ 地址6（吾玩战绩）/ 地址7、地址8（战绩小助手）：
-  // 走各自的云顶专用接口
+  // 地址4（搜联盟）/ 地址5（峡谷查个分）/ 地址6（吾玩战绩）/ 地址7、地址8（战绩小助手）/
+  // 地址9（绩查查）：走各自的云顶专用接口
   const tftBaseName = getBatchBaseUrlName();
-  if (["地址4", "地址5", "地址6", "地址7", "地址8"].includes(tftBaseName)) {
+  if (
+    ["地址4", "地址5", "地址6", "地址7", "地址8", "地址9"].includes(tftBaseName)
+  ) {
     const nicknameArr = String(userInfo.value.nickname || "").split("#");
     if (nicknameArr.length < 2) {
       uni.showToast({
@@ -481,6 +484,8 @@ async function getHistoryOne() {
           ? czjFetchYundingRecord
           : tftBaseName === "地址6"
           ? wuwanFetchYundingRecord
+          : tftBaseName === "地址9"
+          ? jccFetchYundingRecord
           : tftBaseName === "地址7" || tftBaseName === "地址8"
           ? haitunFetchYundingRecord
           : lesoFetchYundingRecord;
@@ -589,6 +594,7 @@ function handleAfterSuccess() {
       : recordData.value.__czjTft ? getCzjTftMatch
       : recordData.value.__wuwanTft ? getWuwanTftMatch
       : recordData.value.__haitunTft ? getHaitunTftMatch
+      : recordData.value.__jccTft ? getJccTftMatch
       : null;
     if (tftGet) {
       const allMatches = recordData.value.data

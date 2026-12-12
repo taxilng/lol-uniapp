@@ -10,6 +10,7 @@ import { restoreLesoTftMatchCache } from "@/api/leso.js";
 import { restoreCzjTftMatchCache } from "@/api/czj.js";
 import { restoreWuwanTftMatchCache } from "@/api/wuwanAdapter.js";
 import { restoreHaitunTftMatchCache } from "@/api/haitunAdapter.js";
+import { restoreJccTftMatchCache } from "@/api/jcc.js";
 
 /**
  * 精简列表页 recordData，只保留页面用到的字段
@@ -18,7 +19,8 @@ import { restoreHaitunTftMatchCache } from "@/api/haitunAdapter.js";
  */
 export function slimYundingList(raw) {
   if (!raw || typeof raw !== "object") return {};
-  const isTft = raw.__lesoTft || raw.__czjTft || raw.__wuwanTft || raw.__haitunTft;
+  const isTft =
+    raw.__lesoTft || raw.__czjTft || raw.__wuwanTft || raw.__haitunTft || raw.__jccTft;
 
   const result = {
     // 来源标识
@@ -26,6 +28,7 @@ export function slimYundingList(raw) {
     __czjTft: raw.__czjTft || false,
     __wuwanTft: raw.__wuwanTft || false,
     __haitunTft: raw.__haitunTft || false,
+    __jccTft: raw.__jccTft || false,
     // 头部信息
     iconId: raw.iconId ?? "",
     nameInfoNew: raw.nameInfoNew ?? "",
@@ -96,7 +99,13 @@ export function slimYundingDetail(raw) {
   if (!raw || typeof raw !== "object") return {};
 
   // TFT 场景：{ __lesoTft: true, match: {...} }
-  if (raw.__lesoTft || raw.__czjTft || raw.__wuwanTft || raw.__haitunTft) {
+  if (
+    raw.__lesoTft ||
+    raw.__czjTft ||
+    raw.__wuwanTft ||
+    raw.__haitunTft ||
+    raw.__jccTft
+  ) {
     const match = raw.match ?? null;
     // 精简 match：去掉 raw（原始 Riot 数据，体积大），保留所有渲染字段
     let slimMatch = match;
@@ -109,6 +118,7 @@ export function slimYundingDetail(raw) {
       __czjTft: raw.__czjTft || false,
       __wuwanTft: raw.__wuwanTft || false,
       __haitunTft: raw.__haitunTft || false,
+      __jccTft: raw.__jccTft || false,
       match: slimMatch,
     };
   }
@@ -174,6 +184,8 @@ export function restoreAllTftMatches(source) {
 
   if (source.__lesoTft) {
     restoreLesoTftMatchCache(matches);
+  } else if (source.__jccTft) {
+    restoreJccTftMatchCache(matches);
   } else if (source.__czjTft) {
     restoreCzjTftMatchCache(matches);
   } else if (source.__wuwanTft) {

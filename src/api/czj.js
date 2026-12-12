@@ -107,7 +107,40 @@ function czjUrl(path, query = {}) {
   return qs ? `${path}?${qs}` : path;
 }
 
+/**
+ * 防封间隔（地址5 · 峡谷查个分）
+ *
+ * 服务端对同一会话的请求频率敏感，短时间连发容易被风控并封禁账号。
+ * 这里在底层请求做统一的「串行 + 最小间隔」节流：
+ * 所有请求排进同一个队列，相邻两次请求的发送时间至少间隔 2 秒。
+ * 批量查询（多账号、每账号多分页）与单查峡谷/云顶的多页拼接都会自动满足间隔要求。
+ */
+const CZJ_REQUEST_INTERVAL = 2000;
+let czjNextRequestAt = 0;
+let czjRequestChain = Promise.resolve();
+
+function czjSleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// 排队取号：等到自己的发送时刻，并预占「下一次允许发送的时间」
+function czjAcquireRequestSlot() {
+  const slot = czjRequestChain.then(async () => {
+    const wait = czjNextRequestAt - Date.now();
+    if (wait > 0) await czjSleep(wait);
+    czjNextRequestAt = Date.now() + CZJ_REQUEST_INTERVAL;
+  });
+  // 队列本身不能被单次失败打断
+  czjRequestChain = slot.catch(() => {});
+  return slot;
+}
+
+// 供界面提示用（批量查询/单查翻页时提示用户当前有 2 秒防封间隔）
+export const CZJ_REQUEST_INTERVAL_MS = CZJ_REQUEST_INTERVAL;
+
 async function czjRawRequest(pathWithQuery, { method = "GET", body } = {}) {
+  // 防封：任何请求（登录/授权/分页/资产）都按 2 秒最小间隔串行发出
+  await czjAcquireRequestSlot();
   const path = pathWithQuery.split("?")[0];
   const header = { "Content-Type": "application/json" };
   // #ifndef H5

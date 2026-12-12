@@ -362,6 +362,7 @@ import {
   replaceStrings,
   normalizeRecordHtml,
   getBatchBaseUrlName,
+  isNewChainBase,
   restoreLolRecord,
   safeDecodeName,
   trimLolRecordCache,
@@ -383,6 +384,7 @@ import {
   haitunHistoryMatchPageWithMeta,
   haitunResolveCloudSummoner,
 } from "@/api/haitunAdapter";
+import { jccFetchPlayerFull, jccMatchPage } from "@/api/jcc";
 import { getAugment } from "@/pages/history/utils/augment";
 import { areaMap, levelConfig } from "@/utils/area.js";
 import { dataProcessing, handlerso1Data } from "@/utils/auth.js";
@@ -526,23 +528,22 @@ async function ensureHaitunIdentity(gameName, tagLine) {
 }
 
 function isLesoOrCzjBase() {
-  const baseName = getBatchBaseUrlName();
-  return (
-    baseName === "地址4" ||
-    baseName === "地址5" ||
-    baseName === "地址6" ||
-    baseName === "地址7" ||
-    baseName === "地址8"
-  );
+  return isNewChainBase(getBatchBaseUrlName());
 }
 
 function refreshRecords() {
   beginIdx.value = 0;
   haitunNextStartIdx.value = 0;
   haitunHasMore.value = true;
+  lesoHasMore.value = true;
+  lesoRealFetched.value = false;
   allCount.value = 10;
   noMoreData.value = false;
   currentPage.value = 1;
+  if (isLesoRealPaging.value) {
+    fetchLesoRealPage(1, pageSize.value);
+    return;
+  }
   if (isLesoOrCzjBase()) {
     update3(true);
     return;
@@ -636,15 +637,7 @@ function hideBrokenIcon(e) {
 // 接口3 列表更新
 async function update3(init) {
   const baseName = getBatchBaseUrlName();
-  if (
-    baseName !== "地址4" &&
-    baseName !== "地址5" &&
-    baseName !== "地址6" &&
-    baseName !== "地址7" &&
-    baseName !== "地址8"
-  ) {
-    return;
-  }
+  if (!isNewChainBase(baseName)) return;
   // 首次刷新可以没有 puuid，由地址4/5根据玩家名和标签解析；
   // 后续分页必须已有 puuid，才能继续查询同一玩家。
   if (!init && !recordData.value?.puuid) {
@@ -657,6 +650,7 @@ async function update3(init) {
     const isWuwan = baseName === "地址6";
     const isHaitunPublic = baseName === "地址7";
     const isHaitunHistory = baseName === "地址8";
+    const isJcc = baseName === "地址9";
     const isHaitun = isHaitunPublic || isHaitunHistory;
     const [gameName, tagLine] = (recordData.value.nameInfoNew ?? "").split("#");
     if (init) {
@@ -678,6 +672,13 @@ async function update3(init) {
           })
         : isHaitunHistory
         ? await haitunHistoryFetchPlayerFull({
+            gameName,
+            tagLine,
+            areaId: recordData.value.areaId,
+            count: 20,
+          })
+        : isJcc
+        ? await jccFetchPlayerFull({
             gameName,
             tagLine,
             areaId: recordData.value.areaId,
@@ -767,6 +768,13 @@ async function update3(init) {
           gameName,
           tagLine,
         });
+      } else if (isJcc) {
+        matchList = await jccMatchPage({
+          puuid: recordData.value.puuid,
+          areaId: recordData.value.areaId,
+          page,
+          size: 20,
+        });
       } else {
         matchList =
           (
@@ -837,24 +845,43 @@ onMounted(() => {
 const loading = ref(false);
 
 // 分页控制：每页条数 + 上一页/当前页/下一页
-const pageSizeOptions = [10, 15, 20, 30];
+const pageSizeOptions = [10, 15, 20];
 const pageSizeLabels = computed(() => pageSizeOptions.map(n => `${n} 条`));
 const pageSize = ref(10);
 const currentPage = ref(1);
 const pageLoading = ref(false);
 const noMoreData = ref(false);
 const pageSizeIndex = computed(() => pageSizeOptions.indexOf(pageSize.value));
+// 地址4（搜联盟）/ 地址9（绩查查）真实分页：接口本身支持 page+size，直接请求指定页并替换列表，
+// 不再「多页拉取后本地拼接」。其余链路沿用「已加载列表内本地切片 + 触底补拉」。
+const isLesoRealPaging = computed(() => {
+  const baseName = getBatchBaseUrlName();
+  return baseName === "地址4" || baseName === "地址9";
+});
+const lesoHasMore = ref(true);
+// 首次进入时列表是查询流程按 size=20 预拉的，先本地裁剪到 pageSize 作为第 1 页；
+// 一旦翻页/换条数走过接口，列表本身就是「恰好一页」，直接整段渲染。
+const lesoRealFetched = ref(false);
 // 当前渲染的列表：新链路用 recordData.list，旧链路用 effectiveCompetition
 const activeList = computed(
   () => recordData.value?.list || recordData.value?.effectiveCompetition || []
 );
 const totalPages = computed(() =>
-  Math.max(1, Math.ceil(activeList.value.length / pageSize.value))
+  isLesoRealPaging.value
+    ? currentPage.value + (lesoHasMore.value ? 1 : 0)
+    : Math.max(1, Math.ceil(activeList.value.length / pageSize.value))
 );
-const pageStart = computed(() => (currentPage.value - 1) * pageSize.value);
-const pagedList = computed(() =>
-  activeList.value.slice(pageStart.value, pageStart.value + pageSize.value)
+const pageStart = computed(() =>
+  isLesoRealPaging.value ? 0 : (currentPage.value - 1) * pageSize.value
 );
+const pagedList = computed(() => {
+  if (isLesoRealPaging.value) {
+    return lesoRealFetched.value
+      ? activeList.value
+      : activeList.value.slice(0, pageSize.value);
+  }
+  return activeList.value.slice(pageStart.value, pageStart.value + pageSize.value);
+});
 const pageText = computed(() => `第${currentPage.value}页`);
 
 watch(pageSize, () => {
@@ -864,7 +891,56 @@ watch(totalPages, value => {
   if (currentPage.value > value) currentPage.value = value;
 });
 
-// 再拉一页（地址4-8 增量追加 20 场；地址1/2/3 扩大 allCount 后整页替换），返回新增条数
+/**
+ * 地址4/9 真实分页：按 page/pageSize 直接向接口请求该页数据并替换列表。
+ * 只替换 list（保留头像/段位/统计等 base 信息），详情索引按当前页从 0 开始。
+ */
+async function fetchLesoRealPage(target, size) {
+  if (pageLoading.value) return;
+  const [gameName, tagLine] = (recordData.value.nameInfoNew ?? "").split("#");
+  if (!recordData.value.puuid || !gameName) return;
+  const isJcc = getBatchBaseUrlName() === "地址9";
+  if (!isJcc && !recordData.value.serverId) return;
+  pageLoading.value = true;
+  try {
+    const matchList = isJcc
+      ? await jccMatchPage({
+          puuid: recordData.value.puuid,
+          areaId: recordData.value.areaId,
+          page: target,
+          size,
+        })
+      : ((
+          await lesoMatchAnalysis({
+            serverId: recordData.value.serverId,
+            puuid: recordData.value.puuid,
+            page: target,
+            size,
+            tag: -1,
+          })
+        )?.matchHistory ?? []);
+    const transformed = handlerso1Data({
+      baseInfo: recordData.value,
+      allrequestParams: [{ label: gameName, tagLine }],
+      list: matchList,
+      assets: recordData.value.assets,
+    });
+    recordData.value = { ...recordData.value, ...transformed };
+    lesoHasMore.value = matchList.length >= size;
+    noMoreData.value = !lesoHasMore.value;
+    currentPage.value = target;
+    lesoRealFetched.value = true;
+    persistLolRecord();
+    historyStore.setHistoryList(recordData.value);
+  } catch (error) {
+    console.log("战绩分页加载失败", error);
+    uni.showToast({ title: error?.message || "加载战绩失败", icon: "none" });
+  } finally {
+    pageLoading.value = false;
+  }
+}
+
+// 再拉一页（地址5-8 增量追加 20 场；地址1/2/3 扩大 allCount 后整页替换），返回新增条数
 async function loadMore() {
   if (pageLoading.value) return 0;
   if (getBatchBaseUrlName() === "地址8" && !haitunHasMore.value) {
@@ -900,6 +976,14 @@ async function ensureLoaded(need) {
 
 async function goPage(target) {
   if (pageLoading.value || target < 1) return;
+  if (isLesoRealPaging.value) {
+    if (target > currentPage.value && !lesoHasMore.value) {
+      uni.showToast({ title: "没有更多战绩了", icon: "none" });
+      return;
+    }
+    await fetchLesoRealPage(target, pageSize.value);
+    return;
+  }
   const need = target * pageSize.value;
   if (activeList.value.length < need) {
     if (noMoreData.value) {
@@ -924,6 +1008,13 @@ async function goPage(target) {
 async function onPageSizeChange(event) {
   const size = pageSizeOptions[Number(event.detail.value)];
   if (!size || size === pageSize.value || pageLoading.value) return;
+  if (isLesoRealPaging.value) {
+    // 换每页条数 = 用新 size 重新请求第一页
+    pageSize.value = size;
+    lesoHasMore.value = true;
+    await fetchLesoRealPage(1, size);
+    return;
+  }
   // 每页条数超过已加载条数时，先补拉数据
   if (activeList.value.length < size) {
     await ensureLoaded(size);

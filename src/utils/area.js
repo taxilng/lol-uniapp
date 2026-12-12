@@ -474,6 +474,10 @@ if (wechatCloudEnabled) {
 }
 export const haitunHistoryBase = haitunHistoryBaseValue;
 
+// 地址9：绩查查（cha.888mb.cn / m.888mb.cn），双站点互为备用线路
+// 查询走 /api/league/*，账号密码在设置页添加，不提供 lzyumi 接口
+export const jccBase = `https://cha.888mb.cn`;
+
 // 地址1~5：微信小程序、H5、安卓 APK 通用
 // label：设置页下拉展示用（地址N + 域名简称/中文简称）；name 保持"地址N"不变（页面判断依赖它）
 // 地址1/2/3 是同一套 lzyumi 系接口（/lzyumi/lol/info，只换域名）；地址4（搜联盟）/地址5（峡谷查个分）有专属适配器
@@ -515,6 +519,7 @@ export const baseUrlList = [
   { name: "地址6", label: "地址6 · 吾玩战绩", value: wuwanBase },
   { name: "地址7", label: "地址7 · 最近40场", value: haitunBase },
   { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
+  { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
 ];
 // #endif
 // #ifdef H5
@@ -523,6 +528,7 @@ export const baseUrlList = [
   { name: "地址6", label: "地址6 · 吾玩战绩", value: "https://cha.lolcha.cn" },
   { name: "地址7", label: "地址7 · 最近40场", value: haitunBase },
   { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
+  { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
 ];
 // #endif
 // #ifdef APP-PLUS
@@ -531,6 +537,7 @@ export const baseUrlList = [
   { name: "地址6", label: "地址6 · 吾玩战绩", value: "https://cha.lolcha.cn" },
   { name: "地址7", label: "地址7 · 最近40场", value: haitunBase },
   { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
+  { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
 ];
 // #endif
 // #ifndef MP-WEIXIN

@@ -680,6 +680,8 @@ export async function lesoFetchYundingRecord({
   tagLine,
   areaId,
   count = 10,
+  // >0 时走真实分页：只请求该页（size=count），不再循环多页拼凑
+  page = 0,
 } = {}) {
   const { puuid, serverId } = await lesoResolveSummoner({ gameName, tagLine });
   if (!puuid || !serverId) throw new Error("未找到该召唤师");
@@ -693,24 +695,44 @@ export async function lesoFetchYundingRecord({
   }
 
   const total = Math.max(1, Number(count) || 10);
+  const realPage = Math.max(0, Math.floor(Number(page) || 0));
   const matches = [];
   const seen = new Set();
-  for (let page = 1; matches.length < total; page += 1) {
-    const list = await lesoTftMatchAnalysis({
+  let hasMore = false;
+  if (realPage > 0) {
+    // 真实分页：只拉目标页，size 就是每页条数；接口返回满页视为还有下一页
+    const rows = await lesoTftMatchAnalysis({
       serverId,
       puuid,
-      page,
-      size: LESO_TFT_PAGE_SIZE,
+      page: realPage,
+      size: total,
     });
-    const rows = Array.isArray(list) ? list : [];
-    if (!rows.length) break;
-    rows.forEach(item => {
+    const list = Array.isArray(rows) ? rows : [];
+    hasMore = list.length >= total;
+    list.forEach(item => {
       const normalized = normalizeLesoTftMatch(item, puuid);
       if (!normalized || seen.has(String(normalized.id))) return;
       seen.add(String(normalized.id));
       matches.push(normalized);
     });
-    if (rows.length < LESO_TFT_PAGE_SIZE) break;
+  } else {
+    for (let page = 1; matches.length < total; page += 1) {
+      const list = await lesoTftMatchAnalysis({
+        serverId,
+        puuid,
+        page,
+        size: LESO_TFT_PAGE_SIZE,
+      });
+      const rows = Array.isArray(list) ? list : [];
+      if (!rows.length) break;
+      rows.forEach(item => {
+        const normalized = normalizeLesoTftMatch(item, puuid);
+        if (!normalized || seen.has(String(normalized.id))) return;
+        seen.add(String(normalized.id));
+        matches.push(normalized);
+      });
+      if (rows.length < LESO_TFT_PAGE_SIZE) break;
+    }
   }
 
   // 分页可能因新对局插入而乱序，按开局时间倒序后再截取
@@ -785,6 +807,11 @@ export async function lesoFetchYundingRecord({
     name: gameName,
     tagLine,
     nameInfoNew,
+    // 真实分页标记：page>0 时 data 只含该页，hasMore 由是否满页推断
+    realPaging: realPage > 0,
+    page: realPage > 0 ? realPage : 1,
+    pageSize: total,
+    hasMore: realPage > 0 ? hasMore : undefined,
     iconId: base.profileIconId ?? "",
     level: base.level ?? "",
     privacy: base.privacy ?? null,

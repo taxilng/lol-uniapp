@@ -3,7 +3,7 @@
     <uv-tabs
       class="tabc"
       :key="`tabsMain-${tabsRenderKey}`"
-      v-if="!['地址4', '地址5', '地址6', '地址7', '地址8'].includes(batchBaseUrl)"
+      v-if="!isNewChain"
       :list="tabs"
       @click="tabChange"
       :current="currentTabs"
@@ -11,7 +11,7 @@
     <uv-tabs
       class="tabc"
       :key="`tabs3-${tabsRenderKey}`"
-      v-if="['地址4', '地址5', '地址6', '地址7', '地址8'].includes(batchBaseUrl)"
+      v-if="isNewChain"
       :list="tabs3"
       @click="tabChange3"
       :current="currentTabs3"
@@ -45,7 +45,11 @@
 <script setup>
 import { ref, computed, toRefs, watch } from "vue";
 import { EventBus } from "@/utils/event-bus.js";
-import { getBatchBaseUrlName, trimLolRecordCache } from "@/utils/auth";
+import {
+  getBatchBaseUrlName,
+  isNewChainBase,
+  trimLolRecordCache,
+} from "@/utils/auth";
 import RecordItem from "./RecordItem.vue";
 
 const props = defineProps({
@@ -98,6 +102,7 @@ function tabChange3(item) {
 }
 
 const batchBaseUrl = ref(getBatchBaseUrlName());
+const isNewChain = computed(() => isNewChainBase(batchBaseUrl.value));
 // 页面重新显示时递增 key，强制 uv-tabs 重挂载并重新测量滑块位置
 const tabsRenderKey = ref(0);
 EventBus.on("updateBatchBaseUrl", () => {
@@ -112,11 +117,7 @@ initTabs();
 
 function initTabs() {
   // 切换地址后重置对应 tab 组的选中状态，保证高亮与 activeTab 一致
-  if (
-    ["地址4", "地址5", "地址6", "地址7", "地址8"].includes(
-      batchBaseUrl.value
-    )
-  ) {
+  if (isNewChainBase(batchBaseUrl.value)) {
     activeTab.value = tabs3.value?.[0];
     currentTabs3.value = 0;
   } else {

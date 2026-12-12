@@ -150,6 +150,7 @@ import {
   haitunFetchPlayerFull,
   haitunHistoryFetchPlayerFull,
 } from "@/api/haitunAdapter";
+import { jccFetchPlayerFull } from "@/api/jcc";
 import { EventBus } from "@/utils/event-bus.js";
 import { areaMap, defaultUser } from "@/utils/area.js";
 import {
@@ -462,13 +463,14 @@ async function getHistoryOne() {
   // }
 
   const baseUrl = uni.getStorageSync("baseUrl");
-  // 下标 3/4/5/6/7 = 地址4/5/6/7/8
+  // 下标 3/4/5/6/7/8 = 地址4/5/6/7/8/9
   if (
     baseUrl === "3" ||
     baseUrl === "4" ||
     baseUrl === "5" ||
     baseUrl === "6" ||
-    baseUrl === "7"
+    baseUrl === "7" ||
+    baseUrl === "8"
   ) {
     const nicknameArr = userInfo.value.nickname?.split("#");
     if (nicknameArr.length < 2) {
@@ -480,7 +482,7 @@ async function getHistoryOne() {
     }
     loading.value = true;
     try {
-      // 地址4/5/6/7/8：解析召唤师后拉取战绩
+      // 地址4~9：解析召唤师后拉取战绩
       const full =
         baseUrl === "4"
           ? await czjFetchPlayerFull({
@@ -504,6 +506,13 @@ async function getHistoryOne() {
             })
           : baseUrl === "7"
           ? await haitunHistoryFetchPlayerFull({
+              gameName: nicknameArr[0],
+              tagLine: nicknameArr[1],
+              areaId: userInfo.value.areaId,
+              count: userInfo.value.num,
+            })
+          : baseUrl === "8"
+          ? await jccFetchPlayerFull({
               gameName: nicknameArr[0],
               tagLine: nicknameArr[1],
               areaId: userInfo.value.areaId,

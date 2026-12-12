@@ -9,6 +9,7 @@ import {
   wuwanBase,
   haitunBase,
   haitunHistoryBase,
+  jccBase,
   platform2areaId,
 } from "@/utils/area.js";
 
@@ -1214,15 +1215,29 @@ export function getBaseUrl() {
   // 地址7（我的战绩小助手 lol.haitun.run）走 /rest/* + 签名，同样不提供 lzyumi 接口，回退用地址1
   // 地址8（我的战绩小助手完整历史）统一走 Trae 代理的
   // /haitun-history、/haitun-detail，也不提供 lzyumi 接口
+  // 地址9（绩查查）走 /api/league/*，同样不提供 lzyumi 接口
   return (
     baseUrl === lesoBase ||
     baseUrl === czjBase ||
     baseUrl === wuwanBase ||
     baseUrl === haitunBase ||
-    baseUrl === haitunHistoryBase
+    baseUrl === haitunHistoryBase ||
+    baseUrl === jccBase
   )
     ? lzyumiA
     : baseUrl;
+}
+
+/** 新链路地址（4~9）统一走各自的 Full 适配器，不走老 lzyumi 接口 */
+export function isNewChainBase(name) {
+  return (
+    name === "地址4" ||
+    name === "地址5" ||
+    name === "地址6" ||
+    name === "地址7" ||
+    name === "地址8" ||
+    name === "地址9"
+  );
 }
 
 // 接口地址名称（统一取设置页 baseUrl 下标，默认「地址1」）

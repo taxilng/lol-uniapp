@@ -437,6 +437,14 @@ function trendHeight(placement) {
   return `${(9 - index) * 8 + 8}px`;
 }
 
+// 性别统一转成中文（地址8 掌盟接口原始返回 ♂/♀，其他链路可能是 1/2、M/F）
+function genderText(value) {
+  const text = String(value ?? "").trim().toLowerCase();
+  if (text === "♂" || ["1", "m", "male", "男"].includes(text)) return "男";
+  if (text === "♀" || ["2", "f", "female", "女"].includes(text)) return "女";
+  return "";
+}
+
 const descriptionItems = computed(() => [
   { label: "等级", value: recordData.value.level },
   {
@@ -449,7 +457,7 @@ const descriptionItems = computed(() => [
   },
   { label: "大区", value: recordData.value.areaName },
   { label: "在线", value: recordData.value.onlineText },
-  { label: "性别", value: recordData.value.gender },
+  { label: "性别", value: genderText(recordData.value.gender) },
   {
     label: "最近IP",
     value: recordData.value.latestLocation

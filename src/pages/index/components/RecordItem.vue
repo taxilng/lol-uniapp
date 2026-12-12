@@ -87,10 +87,10 @@
           <text class="mt-1 text-xs mr-2">
             胜: {{ item.wins - item.losses }}
           </text>
-          <text v-if="!['地址4', '地址5', '地址6', '地址7', '地址8'].includes(batchBaseUrl)" class="mt-1 text-xs mr-2">
+          <text v-if="!isNewChain" class="mt-1 text-xs mr-2">
             胜率: {{ `${item.rate}%` }}
           </text>
-          <text v-if="['地址4', '地址5', '地址6', '地址7', '地址8'].includes(batchBaseUrl)" class="mt-1 text-xs mr-2">
+          <text v-if="isNewChain" class="mt-1 text-xs mr-2">
             总场次: {{ item.totalGames }}
           </text>
           <text v-else class="mt-1 text-xs mr-2">
@@ -103,13 +103,13 @@
             }}
           </text>
           <text
-            v-if="['地址4', '地址5', '地址6', '地址7', '地址8'].includes(batchBaseUrl) && item.avgDamageShareOfTeam"
+            v-if="isNewChain && item.avgDamageShareOfTeam"
             class="mt-1 text-xs mx-1"
           >
             输: {{ (item.avgDamageShareOfTeam * 100).toFixed(0) }}%
           </text>
           <view
-            v-if="['地址4', '地址5', '地址6', '地址7', '地址8'].includes(batchBaseUrl)"
+            v-if="isNewChain"
             class="inline"
           >
             <view v-if="item.damageMax" class="inline-block">
@@ -173,7 +173,7 @@
       class="mt-2 text-sm text-gray-500"
       v-show="['normal', 'detailed'].includes(mode)"
     >
-      <view class="mt-2" v-if="!['地址4', '地址5', '地址6', '地址7', '地址8'].includes(batchBaseUrl) && mode === 'detailed'">
+      <view class="mt-2" v-if="!isNewChain && mode === 'detailed'">
         <view
           class="message-detail text-black"
           v-html="normalizeRecordHtml(item.message)"
@@ -205,7 +205,7 @@
         class="mt-3"
         :career="item.career"
       />
-      <template v-if="['地址4', '地址5', '地址6', '地址7', '地址8'].includes(batchBaseUrl) && mode === 'detailed'">
+      <template v-if="isNewChain && mode === 'detailed'">
         <view class="flex flex-wrap mt-1 text-sm">
           <view v-if="item.damageMax">
             <i class="mr-1 ml-2 honor16 honor16-hurt2"></i>
@@ -305,6 +305,7 @@ import { areaMap } from "@/utils/area.js";
 import {
   navigateToWithLimit,
   getBatchBaseUrlName,
+  isNewChainBase,
   normalizeRecordHtml,
 } from "@/utils/auth";
 import { userHistoryStore } from "@/stores/userHistory";
@@ -361,6 +362,7 @@ function isCurrentMonth(dateStr) {
 }
 
 const batchBaseUrl = ref(getBatchBaseUrlName());
+const isNewChain = computed(() => isNewChainBase(batchBaseUrl.value));
 
 EventBus.on("updateBaseUrl", () => {
   console.log("baseurl地址触发更新哦");
@@ -385,13 +387,7 @@ function averageStat(average, total, sum) {
 }
 
 function getRanking(item, index) {
-  if (
-    batchBaseUrl.value === "地址4" ||
-    batchBaseUrl.value === "地址5" ||
-    batchBaseUrl.value === "地址6" ||
-    batchBaseUrl.value === "地址7" ||
-    batchBaseUrl.value === "地址8"
-  ) {
+  if (isNewChainBase(batchBaseUrl.value)) {
     if (activeTab.value?.name?.includes("总胜场")) {
       return (
         list.value?.findIndex(v => v.netVictoryField === item.netVictoryField) +
