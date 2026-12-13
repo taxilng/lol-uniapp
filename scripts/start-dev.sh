@@ -17,6 +17,12 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT" || exit 1
 
+# --stable：手机调试防打断模式（关闭 HMR，页面不会被并行会话保存文件刷掉）
+DEV_SCRIPT="dev:h5"
+if [ "$1" = "--stable" ]; then
+  DEV_SCRIPT="dev:h5:stable"
+fi
+
 VITE_PORT=5173
 API_PORT=3100
 LOG_DIR="${TMPDIR:-/tmp}"
@@ -69,8 +75,8 @@ fi
 if is_listening "$VITE_PORT"; then
   echo "[2/2] Vite dev server 已在运行 (端口 $VITE_PORT)，跳过。"
 else
-  echo "[2/2] 启动 Vite dev server (端口 $VITE_PORT)..."
-  nohup npm run dev:h5 > "$LOG_DIR/lol-dev-$VITE_PORT.log" 2>&1 &
+  echo "[2/2] 启动 Vite dev server (端口 $VITE_PORT, script=$DEV_SCRIPT)..."
+  nohup npm run "$DEV_SCRIPT" > "$LOG_DIR/lol-dev-$VITE_PORT.log" 2>&1 &
   sleep 4
   if is_listening "$VITE_PORT"; then
     echo "      前端已就绪，日志：$LOG_DIR/lol-dev-$VITE_PORT.log"
@@ -87,5 +93,6 @@ echo ""
 echo "启动完成："
 echo "  本机： http://localhost:$VITE_PORT/#/"
 echo "  局域网： http://$IP:$VITE_PORT/#/"
+[ "$DEV_SCRIPT" = "dev:h5:stable" ] && echo "  （稳定模式：HMR 已关闭，改代码后需手动刷新页面）"
 echo ""
 echo "停止： sh scripts/start-dev.sh --stop"

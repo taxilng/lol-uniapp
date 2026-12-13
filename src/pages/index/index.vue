@@ -86,12 +86,12 @@
             @click="submit"
           ></uv-button>
         </view>
-        <view class="mr-4" v-if="failRequest.length">
+        <view class="mr-4" v-if="failHistoryRetryList.length">
           <uv-button
             :loading="loading"
             size="small"
             type="primary"
-            :text="`再次查询(${failRequest.length})`"
+            :text="`再次批量(${failHistoryRetryList.length})`"
             @click="getAllFailHistorys"
           ></uv-button>
         </view>
@@ -113,8 +113,8 @@
             @click="getAllFailOnline"
           ></uv-button>
         </view>
-        <view class="mr-4" v-if="isCzjBatch">
-          <text style="font-size: 24rpx; color: #d97706;">地址5：每账号/每页间隔2秒防封</text>
+        <view class="mr-4" v-if="isThrottledBatch">
+          <text style="font-size: 24rpx; color: #d97706;">{{ userInfo.batchBaseUrl }}：每账号/每页间隔2秒防封</text>
         </view>
         <view class="mr-4" v-if="queryProgressText">
           <text style="font-size: 24rpx; color: #6b7280;">{{ queryProgressText }}</text>
@@ -346,8 +346,11 @@ const userInfo = ref({
   batchBaseUrl: "地址1",
 });
 
-// 地址5（峡谷查个分）在底层请求做了 2 秒防封间隔，批量查询会明显变慢，界面上提示一下
-const isCzjBatch = computed(() => userInfo.value.batchBaseUrl === "地址5");
+// 地址5（峡谷查个分）/ 地址6（吾玩战绩）在底层请求做了 2 秒防封间隔，
+// 批量查询会明显变慢，界面上提示一下（批量页数越多越慢，属于正常现象）
+const isThrottledBatch = computed(
+  () => userInfo.value.batchBaseUrl === "地址5" || userInfo.value.batchBaseUrl === "地址6"
+);
 
 // 单个查询添加到批量查询的数据
 function updataTableData(data) {
@@ -415,32 +418,6 @@ function isSamePlayer(a, b) {
   return !!a?.nameInfoNew && a.nameInfoNew === b?.nameInfoNew;
 }
 
-function showBatchQueryError(error) {
-  const message = error?.message || "查询数据失败，请重试";
-  if (error?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED") {
-    uni.showModal({
-      title: "查询失败",
-      content: message,
-      showCancel: false,
-      confirmText: "知道了",
-    });
-    return;
-  }
-  if (message.length > 18) {
-    uni.showModal({
-      title: "查询失败",
-      content: message,
-      showCancel: false,
-      confirmText: "知道了",
-    });
-    return;
-  }
-  uni.showToast({
-    title: message,
-    icon: "error",
-  });
-}
-
 // 查询耗时格式化：毫秒 → "x秒"（不足10秒保留一位小数，超过10秒取整）
 function formatQueryElapsed(ms) {
   const seconds = ms / 1000;
@@ -452,6 +429,136 @@ function formatQueryElapsed(ms) {
 const queryProgressText = ref("");
 function updateQueryProgress(done, total) {
   queryProgressText.value = done < total ? `查询中 ${done}/${total}…` : "";
+}
+
+// 账号级失败（与具体玩家无关，换账号才能解决）：优先级最高，必须先告诉用户
+const ACCOUNT_FAIL_RE =
+  /封禁|被封|封号|封停|禁用|冻结|停用|账号异常|账号或密码|密码错误|账号密码错误/i;
+
+// 批量失败原因分类：账号异常（封禁/密码错） / 未授权（权限/到期/登录态） / 未找到玩家 / 其他查询失败
+function classifyBatchFailReason(reason) {
+  const message = String(reason?.message || reason?.errMsg || reason || "");
+  const code = reason?.errCode ?? reason?.code;
+  // 账号被封禁 / 密码错误这类问题跟玩家无关，命中即单独归组并优先展示
+  if (
+    reason?.errCode === "ERR_ACCOUNT_BANNED" ||
+    reason?.errCode === "ERR_ACCOUNT_DISABLED" ||
+    ACCOUNT_FAIL_RE.test(message)
+  ) {
+    return "account";
+  }
+  if (
+    reason?.errCode === "ERR_UNAUTHORIZED" ||
+    reason?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED" ||
+    code === 401 ||
+    code === 403 ||
+    /未授权|无权限|权限不足|已到期|订阅|会员|登录态|登录失效|请登录|token/i.test(
+      message
+    )
+  ) {
+    return "unauthorized";
+  }
+  if (/未找到|不存在|没有找到|查不到/.test(message)) {
+    return "notFound";
+  }
+  return "failed";
+}
+
+// 去掉「登录失败：」这类前缀，弹窗里只留真正的失败原因
+function cleanFailMessage(message) {
+  return String(message || "")
+    .replace(/^[^：:]{0,8}(失败|错误)[：:]\s*/, "")
+    .trim();
+}
+
+function batchPlayerName(row) {
+  const tag = row?.tagLine ? `#${row.tagLine}` : "";
+  return `${row?.label ?? row?.gameName ?? "未知召唤师"}${tag}`;
+}
+
+// 查询结束统计弹窗：成功/失败/耗时 + 失败玩家按「账号异常 / 未找到玩家 / 未授权 / 查询失败」分组列出
+// 账号被封禁、密码错误这类账号级问题优先展示（放最前，并带上服务端原始原因），
+// 否则用户只会看到一句模糊的「查询失败」，根本不知道是账号挂了。
+function showBatchStatsModal({
+  title,
+  successCount,
+  failRows,
+  elapsedMs,
+}) {
+  const groups = { account: [], unauthorized: [], notFound: [], failed: [] };
+  let expiredMessage = "";
+  let accountMessage = "";
+  let failedMessage = "";
+  (failRows || []).forEach(row => {
+    const reason = row?.reason;
+    if (
+      reason?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED" &&
+      !expiredMessage
+    ) {
+      expiredMessage = String(reason.message || "");
+    }
+    const group = classifyBatchFailReason(reason);
+    if (group === "account" && !accountMessage) {
+      accountMessage = cleanFailMessage(reason?.message || reason?.errMsg || reason);
+    }
+    if (group === "failed" && !failedMessage) {
+      failedMessage = cleanFailMessage(reason?.message || reason?.errMsg || reason);
+    }
+    groups[group].push(batchPlayerName(row));
+  });
+  const groupLabels = {
+    account: "账号异常",
+    notFound: "未找到玩家",
+    unauthorized: "未授权",
+    failed: "查询失败",
+  };
+  const namesOf = names =>
+    names.slice(0, 8).join("、") + (names.length > 8 ? ` 等 ${names.length} 个` : "");
+  const failTotal = (failRows || []).length;
+  const lines = [
+    `成功 ${successCount} 个，失败 ${failTotal} 个，耗时 ${formatQueryElapsed(elapsedMs)}`,
+  ];
+  // 账号级失败排第一：全部失败都是账号问题时，突出原因，玩家名单反而次要
+  if (groups.account.length) {
+    const allAccountFail = groups.account.length === failTotal;
+    const shownMessage =
+      accountMessage.length > 60 ? `${accountMessage.slice(0, 60)}…` : accountMessage;
+    lines.push("");
+    lines.push(
+      allAccountFail
+        ? `失败原因：${shownMessage || "账号异常"}`
+        : `${groupLabels.account} ${groups.account.length} 个${shownMessage ? `：${shownMessage}` : ""}`
+    );
+    if (allAccountFail) {
+      lines.push("请到设置页更换当前地址的账号后重试");
+    } else {
+      lines.push(namesOf(groups.account));
+    }
+  }
+  ["notFound", "unauthorized", "failed"].forEach(key => {
+    const names = groups[key];
+    if (!names.length) return;
+    lines.push("");
+    lines.push(`${groupLabels[key]} ${names.length} 个：`);
+    lines.push(namesOf(names));
+    if (key === "failed" && failedMessage) {
+      lines.push(
+        `原因：${failedMessage.length > 60 ? `${failedMessage.slice(0, 60)}…` : failedMessage}`
+      );
+    }
+  });
+  if (expiredMessage) {
+    lines.push("");
+    lines.push(
+      expiredMessage.length > 60 ? `${expiredMessage.slice(0, 60)}…` : expiredMessage
+    );
+  }
+  uni.showModal({
+    title,
+    content: lines.join("\n"),
+    showCancel: false,
+    confirmText: "知道了",
+  });
 }
 
 // 并发请求按“谁先返回谁先处理”回调，避免个别慢请求把已完成的数据一起卡住
@@ -618,18 +725,14 @@ async function getNewOnline(requestScope = "all") {
       } catch (saveError) {
         console.log("自动缓存失败", saveError);
       }
-      batchToastRef.value?.show({
-        message: `查询成功，耗时 ${formatQueryElapsed(Date.now() - queryStartTime)}`,
-        type: "success",
-        duration: 2500,
-      });
-    } else if (failRows.length) {
-      showBatchQueryError(
-        failRows.find(
-          v => v.reason?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED"
-        )?.reason ?? failRows[0]?.reason
-      );
     }
+    // 统计弹窗：成功几个 / 失败几个 / 耗时，失败玩家按 未找到玩家/未授权/查询失败 分组
+    showBatchStatsModal({
+      title: "在线查询结果",
+      successCount: successRows.length,
+      failRows,
+      elapsedMs: Date.now() - queryStartTime,
+    });
   } catch (error) {
     console.log("错误2", error);
   } finally {
@@ -708,18 +811,14 @@ async function getNewHistorys(requestScope = "all") {
       } catch (saveError) {
         console.log("自动缓存失败", saveError);
       }
-      batchToastRef.value?.show({
-        message: `查询成功，耗时 ${formatQueryElapsed(Date.now() - queryStartTime)}`,
-        type: "success",
-        duration: 2500,
-      });
-    } else if (failRows.length) {
-      showBatchQueryError(
-        failRows.find(
-          v => v.reason?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED"
-        )?.reason ?? failRows[0]?.reason
-      );
     }
+    // 统计弹窗：成功几个 / 失败几个 / 耗时，失败玩家按 未找到玩家/未授权/查询失败 分组
+    showBatchStatsModal({
+      title: "批量查询结果",
+      successCount: successRows.length,
+      failRows,
+      elapsedMs: Date.now() - queryStartTime,
+    });
   } catch (error) {
     console.log("有错误", error);
   } finally {
@@ -731,6 +830,13 @@ async function getNewHistorys(requestScope = "all") {
 const tableData1 = ref([]);
 const tableDataOnline = ref([]);
 const failRequest = ref([]);
+
+// 「再次批量」按钮的数据源：新链路（地址4~9）看 failHistoryData，老链路看 failRequest
+const failHistoryRetryList = computed(() =>
+  isNewChainBase(userInfo.value.batchBaseUrl)
+    ? failHistoryData.value
+    : failRequest.value
+);
 
 // 基础选项：地址4~9 支持海克斯大乱斗，地址1/2/3（lzyumi 系）不支持需隐藏
 const baseCompetitionOptions = [

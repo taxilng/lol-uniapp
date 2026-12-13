@@ -96,10 +96,7 @@ function wuwanBase() {
 }
 const POOL_KEY = "wuwanWebAccountPool";
 const INDEX_KEY = "wuwanWebAccountIndex";
-// 预置账号池：写死在代码里，首次运行时写入本地存储，设置页可继续增删
-const DEFAULT_ACCOUNT_POOL = [
-  { account: "fengxue1", password: "taxi138610" },
-];
+// 代码里不再内置任何账号：账号池完全由用户在设置页自行添加，仅存本地，不随代码分发
 const LOGIN_PATH = "/api/login";
 const CAPTCHA_CHALLENGE = "/api/captcha/challenge";
 const CAPTCHA_VERIFY = "/api/captcha/verify";
@@ -113,17 +110,10 @@ const GEETEST_CAPTCHA_ID = "938480eede3d31765601fae97189c171";
 function readPool() {
   try {
     const raw = uni.getStorageSync(POOL_KEY);
-    // 本地还没有账号池：把预置账号写入本地存储
-    if (raw === "" || raw === null || raw === undefined) {
-      uni.setStorageSync(POOL_KEY, JSON.stringify(DEFAULT_ACCOUNT_POOL));
-      return DEFAULT_ACCOUNT_POOL.map((item) => ({ ...item }));
-    }
+    // 本地还没有账号池：留空，等用户自己添加（不再回填内置账号）
+    if (raw === "" || raw === null || raw === undefined) return [];
     const list = typeof raw === "string" && raw ? JSON.parse(raw) : raw;
-    // 账号池为空时同样回填预置账号，保证开箱即用
-    if (!Array.isArray(list) || !list.length) {
-      uni.setStorageSync(POOL_KEY, JSON.stringify(DEFAULT_ACCOUNT_POOL));
-      return DEFAULT_ACCOUNT_POOL.map((item) => ({ ...item }));
-    }
+    if (!Array.isArray(list) || !list.length) return [];
     const map = new Map();
     list.forEach((item) => {
       const account = String(typeof item === "string" ? item : item?.account ?? "").trim();
@@ -198,6 +188,14 @@ let sessionPromise = null;
 let loggedAccount = "";
 let authToken = "";
 let deviceFingerprint = "";
+/**
+ * 账号级登录失败（被封禁/禁用/密码错误）缓存。
+ * 批量查询时每个召唤师都会先走 ensureLogin，账号被封的话会重复登录 N 次，
+ * 既拖时间（一次批量能拖到 20s+）又白白触发风控；这里记下来后同一账号直接快速失败，
+ * 让页面能立刻提示「账号已被封禁」。
+ */
+let accountBlockedName = "";
+let accountBlockedError = null;
 /** 握手失败后的冷却窗口：官网风控会按 IP 计数，狂点重试只会让封禁更久 */
 let handshakeBlockedUntil = 0;
 let handshakeError = null;
@@ -211,6 +209,9 @@ function resetSession() {
   authToken = "";
   handshakeBlockedUntil = 0;
   handshakeError = null;
+  // 换账号 / 换地址 / 401 重登都会走这里：账号级失败缓存一并作废
+  accountBlockedName = "";
+  accountBlockedError = null;
   try {
     uni.removeStorageSync(AUTH_TOKEN_KEY);
   } catch (error) {
@@ -352,6 +353,41 @@ function createOriginDeniedError(detail = "") {
 }
 
 /**
+ * 防封间隔（地址6 · 吾玩战绩）
+ *
+ * 吾玩和地址5 一样对请求频率极敏感：短时间连发会先升级成滑块，再严重点直接封号。
+ * 这里在底层请求做统一的「串行 + 最小间隔」节流：
+ * 所有请求（握手/登录/资料/段位/资产/每页战绩）排进同一个队列，
+ * 相邻两次请求的发送时间至少间隔 2 秒。
+ * 因此单查翻页（40 条 = 多页）和批量查询（多个账号/召唤师）都天然满足间隔要求，
+ * 不需要在业务层各自 sleep。
+ */
+export const WUWAN_REQUEST_INTERVAL_MS = 2000;
+let wuwanNextRequestAt = 0;
+let wuwanRequestChain = Promise.resolve();
+
+function wuwanSleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// 排队取号：等到自己的发送时刻，并预占「下一次允许发送的时间」
+function acquireRequestSlot() {
+  const slot = wuwanRequestChain.then(async () => {
+    const wait = wuwanNextRequestAt - Date.now();
+    if (wait > 0) await wuwanSleep(wait);
+    wuwanNextRequestAt = Date.now() + WUWAN_REQUEST_INTERVAL_MS;
+  });
+  // 队列本身不能被单次失败打断
+  wuwanRequestChain = slot.catch(() => {});
+  return slot;
+}
+
+/** 批量查询时给界面用的预估：已完成请求数 × 间隔 */
+export function getWuwanRequestIntervalMs() {
+  return WUWAN_REQUEST_INTERVAL_MS;
+}
+
+/**
  * 明文握手。
  *
  * 注意两个坑（都已实测）：
@@ -365,6 +401,8 @@ async function sendHandshake(payload) {
   const url = `${wuwanBase()}/api/crypto/handshake`;
   let res;
   try {
+    // 防封：握手也算一次请求，和后续接口共用同一个 2 秒间隔队列
+    await acquireRequestSlot();
     res = await uni.request({
       url,
       method: "POST",
@@ -440,6 +478,9 @@ async function rawRequest(method, path, body = null, { auth = false, headers: ex
   const requestUrl = `${wuwanBase()}${path}`;
   let res;
   try {
+    // 防封：所有业务请求（登录/验证码/资料/段位/资产/每页战绩）都在这里统一排队，
+    // 相邻两次请求至少间隔 2 秒，批量查询与翻页因此都是「2 秒一次」。
+    await acquireRequestSlot();
     res = await uni.request({
       url: requestUrl,
       method,
@@ -647,11 +688,18 @@ function getLoginResponseCode(data) {
   return String(data?.code || data?.error || "");
 }
 
+/** 账号状态类失败：再重试只会更慢、还会加重风控，直接快速失败 */
+const ACCOUNT_STATE_FAIL_RE = /封禁|被封|封号|封停|禁用|冻结|停用|账号异常|账号不存在/i;
+
 /** 账号密码登录。返回 { success, needCaptcha } */
 export async function wuwanWebLogin({ account, password } = {}) {
   const name = String(account || getWuwanWebCurrentAccount() || "").trim();
   const pwd = String(password ?? readPool().find((i) => i.account === name)?.password ?? "");
   if (!name || !pwd) throw new Error("请先添加账号和密码");
+  // 同一账号刚被判封禁/禁用：不再重复登录，直接把原因抛给页面
+  if (accountBlockedName && accountBlockedName === name && accountBlockedError) {
+    throw accountBlockedError;
+  }
 
   const body = buildLoginBody(name, pwd);
   let { status, data } = await rawRequest("POST", LOGIN_PATH, body);
@@ -699,6 +747,13 @@ export async function wuwanWebLogin({ account, password } = {}) {
     const reason = data?.message || data?.code || "服务端未返回原因";
     const error = new Error(`登录失败：${reason}`);
     error.code = data?.code;
+    error.serverCode = data?.code;
+    // 账号被封禁 / 禁用 / 不存在：标成账号级失败，批量查询时不再逐个重试
+    if (ACCOUNT_STATE_FAIL_RE.test(String(reason))) {
+      error.code = "ACCOUNT_BLOCKED";
+      accountBlockedName = name;
+      accountBlockedError = error;
+    }
     throw error;
   }
   loggedAccount = name;
@@ -711,12 +766,26 @@ export async function wuwanWebLogin({ account, password } = {}) {
  * 微信小程序走代理时第一次握手/登录经常失败（网络波动或代理冷启动），
  * 第二次通常就能成功。
  * 注意：验证码导致的失败不重试（重试也没用），只重试网络/握手类失败。
+ * 并发调用会合并成同一次登录（见 loginInFlight）。
  */
+let loginInFlight = null;
+
 async function ensureLogin() {
   const pool = getWuwanWebAccountPool();
   if (!pool.length) throw new Error("请先在设置页添加吾玩战绩账号");
   if (readToken()) return;
+  // 批量查询时多个召唤师会同时进来：只允许一个登录在跑，其余等它的结果。
+  // 否则同一账号会并发登录 N 次（慢，而且正是风控最敏感的高频行为）。
+  if (!loginInFlight) {
+    loginInFlight = loginWithRetry().finally(() => {
+      loginInFlight = null;
+    });
+  }
+  await loginInFlight;
+  if (!readToken()) throw new Error("登录失败，请重试");
+}
 
+async function loginWithRetry() {
   const MAX_LOGIN_RETRIES = 2;
   let lastError = null;
   let lastResult = null;
@@ -734,8 +803,14 @@ async function ensureLogin() {
       result = await wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
     } catch (error) {
       lastError = error;
-      // 验证码类错误不重试
-      if (error?.code === "CAPTCHA_SLIDER" || error?.code === "CAPTCHA_CANCELLED") throw error;
+      // 验证码 / 账号被封禁这类错误重试没用，直接抛给页面
+      if (
+        error?.code === "CAPTCHA_SLIDER" ||
+        error?.code === "CAPTCHA_CANCELLED" ||
+        error?.code === "ACCOUNT_BLOCKED"
+      ) {
+        throw error;
+      }
       // 其他错误（网络、握手失败等）继续重试
       continue;
     }
@@ -990,32 +1065,9 @@ export async function wuwanWebRequest(
     resetSession();
     handshakeBlockedUntil = 0;
     handshakeError = null;
-    // 重新登录，最多重试 2 次（第一次经常失败，第二次通常成功）
-    let loginOk = false;
-    for (let i = 0; i <= 2 && !loginOk; i += 1) {
-      if (i > 0) {
-        resetSession();
-        handshakeBlockedUntil = 0;
-        handshakeError = null;
-      }
-      const loginResult = await wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
-      if (readToken()) {
-        loginOk = true;
-        break;
-      }
-      // 验证码失败不重试
-      if (loginResult?.needCaptcha) {
-        const err = new Error(loginResult.message || "安全验证未通过，无法登录");
-        err.code = loginResult.userCancelled ? "CAPTCHA_CANCELLED" : "CAPTCHA_SLIDER";
-        err.riskLevel = loginResult.riskLevel;
-        throw err;
-      }
-    }
-    if (!loginOk) {
-      const err = new Error("重新登录失败，请检查账号或网络后重试");
-      err.code = "WUWAN_RELOGIN_FAILED";
-      throw err;
-    }
+    // 重新登录直接复用 ensureLogin：并发进来的多个请求会合并成同一次登录，
+    // 不会出现「N 个召唤师同时重登」的高频行为。
+    await ensureLogin();
     return wuwanWebRequest(method, path, data, _retryCount + 1);
   }
   if (payload?.success === false) throw new Error(payload.message || "查询失败");
@@ -1087,6 +1139,53 @@ export async function wuwanWebMatchPage(options = {}) {
 }
 
 /**
+ * 分页拉取战绩（地址6 防封版）。
+ *
+ * 服务端单页可能被截断（实测存在 10 条/页的情况），所以不再「一次请求 count 条」，
+ * 而是按页请求：每页之间由底层节流队列保证 2 秒间隔，凑够 count 条或没有更多就停。
+ * 返回的是每页的原始响应，交给 collectWuwanMatches 统一去重排序。
+ */
+async function fetchWuwanMatchPages({
+  urlPath,
+  basePayload,
+  count,
+  queueId = 0,
+  label = "战绩 matches",
+  pageSize = 20,
+}) {
+  const total = Math.max(1, Number(count) || 20);
+  const size = Math.min(total, Math.max(1, Number(pageSize) || 20));
+  const pages = [];
+  let collected = 0;
+  const MAX_PAGES = 40;
+  for (let page = 0; page < MAX_PAGES && collected < total; page += 1) {
+    const res = await wuwanWebRequest(
+      "POST",
+      urlPath,
+      {
+        ...basePayload,
+        page,
+        startIndex: page * size,
+        count: size,
+        pageSize: size,
+        queue: queueId > 0 ? String(queueId) : "",
+      },
+      0,
+      page === 0 ? label : `${label} 第${page + 1}页`
+    );
+    pages.push(res);
+    const data = res?.data && typeof res.data === "object" ? res.data : res;
+    const list = Array.isArray(data?.matches) ? data.matches : [];
+    if (!list.length) break;
+    collected += list.length;
+    const hasMore =
+      typeof data?.hasMore === "boolean" ? data.hasMore : list.length >= size;
+    if (!hasMore) break;
+  }
+  return pages;
+}
+
+/**
  * 拉取玩家完整数据，结构与 lesoFetchPlayerFull / czjFetchPlayerFull 对齐
  */
 export async function wuwanWebFetchPlayerFull({
@@ -1116,32 +1215,24 @@ export async function wuwanWebFetchPlayerFull({
     usePuuid: true,
   };
   const url = `/api/summoner/${encodeURIComponent(puuid)}`;
-  // 测试：单次请求直接带用户输入的总局数（如 60 → count:60, pageSize:60），
-  // 验证服务端是否支持一次返回指定条数；如服务端仍按 10 条封顶，需回退为分页逻辑
+  // 一次性要 count 条会被服务端按单页截断，这里改成逐页拉取（每页 20，页间 2 秒防封）
   const matchCount = Math.max(1, Number(count) || 20);
 
-  const [profile, ranks, assets, matchesRes] = await Promise.all([
+  const [profile, ranks, assets, matchPages] = await Promise.all([
     wuwanWebRequest("POST", `${url}/profile`, basePayload, 0, "玩家资料 profile"),
     wuwanWebRequest("POST", `${url}/ranks`, basePayload, 0, "段位 ranks"),
     wuwanWebRequest("POST", `${url}/assets`, basePayload, 0, "资产 assets"),
-    wuwanWebRequest(
-      "POST",
-      `${url}/matches`,
-      {
-        ...basePayload,
-        page: 0,
-        startIndex: 0,
-        count: matchCount,
-        pageSize: matchCount,
-        queue: queueId > 0 ? String(queueId) : "",
-      },
-      0,
-      "战绩 matches"
-    ),
+    fetchWuwanMatchPages({
+      urlPath: `${url}/matches`,
+      basePayload,
+      count: matchCount,
+      queueId,
+      label: "战绩 matches",
+    }),
   ]);
   const pData = profile?.data || profile;
   const s = pData?.summoner || pData || summoner;
-  const matchHistory = collectWuwanMatches([matchesRes], serverId, count);
+  const matchHistory = collectWuwanMatches(matchPages, serverId, count);
   const rankList = ranks?.data?.ranks || ranks?.ranks || [];
   const assetData = assets?.data || assets;
   // 吾玩详情返回结构是 { assets: { heroes, skins, chromas, ... }, masteries }

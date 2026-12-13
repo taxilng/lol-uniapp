@@ -4,6 +4,7 @@
   "scripts": {
     "start": "npm run dev",
     "dev": "uni --mode h5",
+    "dev:h5:stable": "node --env-file=.env.hmr-off node_modules/@dcloudio/vite-plugin-uni/bin/uni.js --mode h5",
     "dev:app": "uni -p app",
     "dev:app-android": "uni -p app-android",
     "dev:app-ios": "uni -p app-ios",
