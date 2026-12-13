@@ -35,6 +35,8 @@ export function slimYundingList(raw) {
     name: raw.name ?? "",
     tagLine: raw.tagLine ?? "",
     level: raw.level ?? "",
+    // 大区名（地址6 的 preview/profile 返回，云顶页头部展示）
+    regionName: raw.regionName ?? "",
     messageDetail: raw.messageDetail ?? "",
     privacy: raw.privacy ?? "",
     areaName: raw.areaName ?? "",

@@ -871,38 +871,114 @@ export function isWuwanApiLogEnabled() {
   return wuwanApiLogEnabled;
 }
 
-/** H5 默认折叠成一组，展开才看内容；其他端（小程序/App 的 vConsole）用普通 log */
-function logWuwanApi(direction, method, path, label, payload) {
+/** 接口路径 → 中文名，日志里一眼看出是哪个接口 */
+const WUWAN_PATH_LABELS = [
+  ["/api/crypto/handshake", "加密握手"],
+  ["/api/login", "登录"],
+  ["/api/captcha/challenge", "验证码-challenge"],
+  ["/api/captcha/verify", "验证码-verify"],
+  ["/user/check-in", "签到"],
+  ["/summoner/preview", "召唤师解析"],
+  ["/profile", "玩家资料 profile"],
+  ["/ranks", "段位 ranks"],
+  ["/assets", "资产 assets"],
+  ["/matches", "战绩 matches"],
+];
+
+function wuwanPathLabel(path = "", fallback = "") {
+  if (fallback) return fallback;
+  const hit = WUWAN_PATH_LABELS.find(([key]) => String(path).endsWith(key));
+  if (hit) return hit[1];
+  return String(path).replace(/^\/api\//, "");
+}
+
+/** 单行摘要：让折叠状态下也能看出返回了什么 */
+function wuwanPayloadBrief(payload) {
+  if (payload === undefined || payload === null) return "(空)";
+  if (typeof payload !== "object") return String(payload).slice(0, 120);
+  const data = payload.data && typeof payload.data === "object" ? payload.data : null;
+  const src = data || payload;
+  const parts = [];
+  if (src.code !== undefined) parts.push(`code=${src.code}`);
+  if (src.success !== undefined) parts.push(`success=${src.success}`);
+  if (Array.isArray(src.matches)) parts.push(`matches=${src.matches.length}`);
+  if (src.hasMore !== undefined) parts.push(`hasMore=${src.hasMore}`);
+  if (Array.isArray(src.ranks)) parts.push(`ranks=${src.ranks.length}`);
+  if (src.summoner) parts.push("summoner✓");
+  if (src.assets) parts.push("assets✓");
+  if (src.profile) parts.push("profile✓");
+  if (!parts.length) parts.push(`keys=${Object.keys(src).slice(0, 8).join(",")}`);
+  return parts.join(" · ");
+}
+
+/**
+ * 汇总日志：一次玩家查询结束后，用一条日志确认「资料/段位/资产/战绩」是否都拿到，
+ * 避免只靠逐条请求日志判断漏没漏接口。
+ */
+function logWuwanSummary(title, detail) {
   if (!wuwanApiLogEnabled) return;
-  const head = `${WUWAN_API_LOG_TAG} ${direction} ${method} ${path}`;
   try {
     // #ifdef H5
     if (typeof console.groupCollapsed === "function") {
-      console.groupCollapsed(`${head} · ${label}`);
-      console.log(payload === undefined ? "(空)" : payload);
+      console.groupCollapsed(`${WUWAN_API_LOG_TAG} ✓ ${title}`);
+      console.log(detail);
       console.groupEnd();
       return;
     }
     // #endif
-    console.log(`${head} · ${label}`, payload === undefined ? "(空)" : payload);
+    console.log(`${WUWAN_API_LOG_TAG} ✓ ${title}`, detail);
   } catch (error) {
     // 打印失败不影响业务
   }
 }
 
-export async function wuwanWebRequest(method, path, data = null, _retryCount = 0) {
-  logWuwanApi("→", method, path, "入参", data ?? {});
+/** H5 默认折叠成一组，展开才看内容；其他端（小程序/App 的 vConsole）用普通 log */
+function logWuwanApi(direction, method, path, label, payload) {
+  if (!wuwanApiLogEnabled) return;
+  const head = `${WUWAN_API_LOG_TAG} ${direction} [${label}] ${method} ${path}`;
+  const brief = direction === "←" ? ` · ${wuwanPayloadBrief(payload)}` : "";
+  try {
+    // #ifdef H5
+    if (typeof console.groupCollapsed === "function") {
+      console.groupCollapsed(`${head}${brief}`);
+      console.log(payload === undefined ? "(空)" : payload);
+      console.groupEnd();
+      return;
+    }
+    // #endif
+    console.log(`${head}${brief}`, payload === undefined ? "(空)" : payload);
+  } catch (error) {
+    // 打印失败不影响业务
+  }
+}
+
+// 模块加载时打一条：控制台没有这条，说明页面跑的还是旧包，需要硬刷新（Ctrl+Shift+R）
+try {
+  console.log(`${WUWAN_API_LOG_TAG} 接口日志已启用（setWuwanApiLogEnabled(false) 可关闭）`);
+} catch (error) {
+  // 忽略
+}
+
+export async function wuwanWebRequest(
+  method,
+  path,
+  data = null,
+  _retryCount = 0,
+  label = ""
+) {
+  const apiLabel = wuwanPathLabel(path, label);
+  logWuwanApi("→", method, path, apiLabel, data ?? {});
   await ensureLogin();
   let status = 0;
   let payload = null;
   try {
     ({ status, data: payload } = await rawRequest(method, path, data, { auth: true }));
   } catch (error) {
-    logWuwanApi("✗", method, path, "请求失败", error?.message || String(error));
+    logWuwanApi("✗", method, path, apiLabel, error?.message || String(error));
     throw error;
   }
   // 解密的业务数据（401 那次也会打印，方便看到 token 过期时的原始返回体）
-  logWuwanApi("←", method, path, `返回${status ? ` HTTP ${status}` : ""}`, payload);
+  logWuwanApi("←", method, path, `${apiLabel} 返回${status ? ` HTTP ${status}` : ""}`, payload);
   if (status === 401 || payload?.code === "UNAUTHORIZED") {
     // token 过期：清除旧 token 后重新登录，再重试一次
     // 限制最多重试 1 次，防止 401 → 登录失败 → 401 → 再登录 无限循环
@@ -1045,17 +1121,23 @@ export async function wuwanWebFetchPlayerFull({
   const matchCount = Math.max(1, Number(count) || 20);
 
   const [profile, ranks, assets, matchesRes] = await Promise.all([
-    wuwanWebRequest("POST", `${url}/profile`, basePayload),
-    wuwanWebRequest("POST", `${url}/ranks`, basePayload),
-    wuwanWebRequest("POST", `${url}/assets`, basePayload),
-    wuwanWebRequest("POST", `${url}/matches`, {
-      ...basePayload,
-      page: 0,
-      startIndex: 0,
-      count: matchCount,
-      pageSize: matchCount,
-      queue: queueId > 0 ? String(queueId) : "",
-    }),
+    wuwanWebRequest("POST", `${url}/profile`, basePayload, 0, "玩家资料 profile"),
+    wuwanWebRequest("POST", `${url}/ranks`, basePayload, 0, "段位 ranks"),
+    wuwanWebRequest("POST", `${url}/assets`, basePayload, 0, "资产 assets"),
+    wuwanWebRequest(
+      "POST",
+      `${url}/matches`,
+      {
+        ...basePayload,
+        page: 0,
+        startIndex: 0,
+        count: matchCount,
+        pageSize: matchCount,
+        queue: queueId > 0 ? String(queueId) : "",
+      },
+      0,
+      "战绩 matches"
+    ),
   ]);
   const pData = profile?.data || profile;
   const s = pData?.summoner || pData || summoner;
@@ -1064,6 +1146,25 @@ export async function wuwanWebFetchPlayerFull({
   const assetData = assets?.data || assets;
   // 吾玩详情返回结构是 { assets: { heroes, skins, chromas, ... }, masteries }
   const assetCounts = assetData?.assets || assetData || {};
+  logWuwanSummary(
+    `玩家查询完成 ${tagLine ? `${gameName}#${tagLine}` : gameName}`,
+    {
+      puuid,
+      serverId,
+      "资料 profile": {
+        头像: s.profileIconId ?? null,
+        等级: s.level ?? s.summonerLevel ?? null,
+        regionName: s.regionName ?? null,
+      },
+      "段位 ranks": rankList.length,
+      "资产 assets": {
+        heroes: assetCounts.heroes ?? assetCounts.champions ?? 0,
+        skins: assetCounts.skins ?? 0,
+        chromas: assetCounts.chromas ?? 0,
+      },
+      "战绩 matches": matchHistory.length,
+    }
+  );
 
   return {
     puuid,
@@ -1074,7 +1175,8 @@ export async function wuwanWebFetchPlayerFull({
       level: s.level ?? s.summonerLevel,
       gameName: s.gameName || gameName,
       tagLine: s.tagLine || tagLine,
-      regionName: s.regionName || serverId,
+      // 大区中文名（如「联盟三区」）：profile 里没有时回退 preview 的 summoner.regionName
+      regionName: s.regionName || summoner?.regionName || serverId,
       // 战绩公开状态：页面读取 baseInfo.privacy === "PUBLIC"
       privacy: s.privacy ?? pData?.privacy ?? summoner?.privacy ?? null,
       // 在线时间：页面读取 baseInfo.lastGameDate，详情接口在 summoner.lastGameDate
@@ -1135,22 +1237,30 @@ export async function wuwanWebFetchTftPlayerFull({
   const pageIndex = Math.max(0, Number(page) || 0);
 
   const [profile, ranks, lolRanks, matchPage] = await Promise.all([
-    wuwanWebRequest("POST", `${url}/profile`, basePayload),
-    wuwanWebRequest("POST", `${url}/ranks`, basePayload),
+    wuwanWebRequest("POST", `${url}/profile`, basePayload, 0, "云顶资料 profile"),
+    wuwanWebRequest("POST", `${url}/ranks`, basePayload, 0, "云顶段位 ranks"),
     // 峡谷全队列段位（单双排/灵活组排/云顶等）：云顶 ranks 接口只返回 3 条云顶队列
     wuwanWebRequest(
       "POST",
       `/api/summoner/${encodeURIComponent(puuid)}/ranks`,
-      basePayload
+      basePayload,
+      0,
+      "全队列段位 ranks"
     ).catch(() => null),
     // 云顶与峡谷同一套分页语义：page 0 基、pageSize 按传入值返回，一次请求取一页
-    wuwanWebRequest("POST", `${url}/matches`, {
-      ...basePayload,
-      page: pageIndex,
-      startIndex: pageIndex * total,
-      count: total,
-      pageSize: total,
-    }),
+    wuwanWebRequest(
+      "POST",
+      `${url}/matches`,
+      {
+        ...basePayload,
+        page: pageIndex,
+        startIndex: pageIndex * total,
+        count: total,
+        pageSize: total,
+      },
+      0,
+      "云顶战绩 matches"
+    ),
   ]);
 
   const tftPageData =
@@ -1198,12 +1308,30 @@ export async function wuwanWebFetchTftPlayerFull({
     };
   });
 
+  const tftRanks = ranks?.data?.ranks || ranks?.ranks || [];
+  const tftLolRanks = lolRanks?.data?.ranks || lolRanks?.ranks || [];
+  const tftProfileData = profile?.data || profile;
+  // 大区中文名（如「联盟三区」）：preview 的 summoner 一定有，profile 作为兜底
+  const tftRegionName =
+    summoner?.regionName || tftProfileData?.summoner?.regionName || region;
+  logWuwanSummary(`云顶查询完成 ${tagLine ? `${gameName}#${tagLine}` : gameName}`, {
+    puuid,
+    serverId: region,
+    regionName: tftRegionName,
+    page: pageIndex,
+    "云顶战绩 matches": normalizedMatches.length,
+    hasMore,
+    "云顶段位 ranks": tftRanks.length,
+    "全队列段位 ranks": tftLolRanks.length,
+  });
+
   return {
     puuid,
     serverId: region,
-    profile: profile?.data || profile,
-    ranks: ranks?.data?.ranks || ranks?.ranks || [],
-    lolRanks: lolRanks?.data?.ranks || lolRanks?.ranks || [],
+    regionName: tftRegionName,
+    profile: tftProfileData,
+    ranks: tftRanks,
+    lolRanks: tftLolRanks,
     matches: normalizedMatches,
     hasMore,
     page: pageIndex,

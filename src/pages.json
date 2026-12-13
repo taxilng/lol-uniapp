@@ -106,6 +106,17 @@
           }
         }
       ]
+    },
+    {
+      "root": "pages/debug",
+      "pages": [
+        {
+          "path": "index",
+          "style": {
+            "navigationBarTitleText": "接口日志"
+          }
+        }
+      ]
     }
   ],
   "globalStyle": {

@@ -57,12 +57,12 @@
             </text>
           </view>
           <view class="text-xs text-center truncate">{{ unit.name }}</view>
-          <view class="flex justify-center flex-wrap">
+          <view class="flex justify-center flex-nowrap">
             <img
               v-for="(item, itemIndex) in unit.items || []"
               v-show="item.icon"
               :key="itemIndex"
-              class="w-4 h-4 rounded m-0.5"
+              class="tft-item-lg rounded mt-0.5 shrink-0"
               :src="item.icon"
               alt=""
             />
@@ -139,12 +139,12 @@
                 {{ starText(unit.starLevel) }}
               </text>
             </view>
-            <view class="flex justify-center flex-wrap">
+            <view class="flex justify-center flex-nowrap">
               <img
                 v-for="(item, itemIndex) in unit.items || []"
                 v-show="item.icon"
                 :key="itemIndex"
-                class="w-3 h-3 rounded m-0.5"
+                class="tft-item-sm rounded mt-0.5 shrink-0"
                 :src="item.icon"
                 alt=""
               />
@@ -254,3 +254,18 @@ const durationText = computed(() => {
   return `${minutes}分${rest}秒`;
 });
 </script>
+
+<style scoped>
+/* 装备图标宽度 = 英雄格子宽度 / 3，3 件正好一行铺满、不换行 */
+/* 我的阵容：英雄格子 w-14 = 112rpx → 112 / 3 ≈ 37rpx */
+.tft-item-lg {
+  width: 37rpx;
+  height: 37rpx;
+}
+
+/* 全部玩家：英雄格子 w-10 = 80rpx → 80 / 3 ≈ 26rpx */
+.tft-item-sm {
+  width: 26rpx;
+  height: 26rpx;
+}
+</style>

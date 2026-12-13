@@ -861,22 +861,36 @@ function setParams() {
 
 const defaultDate = ref("");
 
+/**
+ * 读取本地 JSON 缓存。
+ * H5 端 uni.getStorageSync 对不存在的 key 返回空字符串，
+ * 直接 JSON.parse("") 会抛 "Unexpected end of JSON input"，这里统一兜底。
+ */
+function readJsonStorage(key, fallback) {
+  const raw = uni.getStorageSync(key);
+  if (!raw) return fallback;
+  if (typeof raw !== "string") return raw;
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    console.log(`解析缓存 ${key} 失败`, error);
+    return fallback;
+  }
+}
+
 function addUserOptions() {
   // 批量查询下拉 options 只展示设置页“显示”开关打开的召唤师（与勾选状态无关）
-  try {
-    const pool = JSON.parse(uni.getStorageSync("userList"));
-    if (!Array.isArray(pool)) return;
-    const rawVisible = uni.getStorageSync("batchVisibleUserList");
-    let visibleList = rawVisible ? JSON.parse(rawVisible) : null;
-    // 没配置过可见名单时默认全部显示
-    if (!Array.isArray(visibleList)) visibleList = pool.map(v => v.value);
-    options1.value = [
-      ...defaultUser,
-      ...pool.filter(v => visibleList.includes(v.value)),
-    ];
-  } catch (error) {
-    console.log("添加召唤师报错", error);
-  }
+  const pool = readJsonStorage("userList", []);
+  if (!Array.isArray(pool)) return;
+  const savedVisible = readJsonStorage("batchVisibleUserList", null);
+  // 没配置过可见名单时默认全部显示
+  const visibleList = Array.isArray(savedVisible)
+    ? savedVisible
+    : pool.map(v => v.value);
+  options1.value = [
+    ...defaultUser,
+    ...pool.filter(v => visibleList.includes(v.value)),
+  ];
 }
 
 function addSelectedUser() {

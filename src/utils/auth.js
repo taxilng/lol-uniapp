@@ -354,7 +354,12 @@ export function handlerso1Data(source) {
     (v.participants ?? []).some(p => p?.wasMvp !== undefined)
   );
   let baseInfo = {
-    iconId: source?.baseInfo?.profileIconId ?? source.icon_id,
+    // 翻页时会拿已渲染的 recordData 当 baseInfo 再跑一次（它只有 iconId，
+    // 没有 profileIconId），这里必须逐级回退，否则翻页后头像会丢
+    iconId:
+      source?.baseInfo?.profileIconId ??
+      source?.baseInfo?.iconId ??
+      source.icon_id,
     name: source.label,
     level: source?.baseInfo?.level,
     mlolgender: source?.baseInfo?.mlolgender,
@@ -362,6 +367,10 @@ export function handlerso1Data(source) {
     career: source?.baseInfo?.career,
     puuid: source?.baseInfo?.puuid,
     privacy: source?.baseInfo?.privacy,
+    // 大区名（如「联盟三区」）：地址6 的 preview/profile 会返回，用于页面展示
+    regionName: source?.baseInfo?.regionName,
+    // 全部段位队列（含未定级/0 场）：地址6 卡片「排位」区块展示
+    rankedQueues: source?.baseInfo?.rankedQueues,
     lastGameDate: source?.baseInfo?.lastGameDate,
     wins: 0,
     losses: 0,
@@ -878,6 +887,10 @@ const RECORD_CACHE_FIELDS = [
   "tagLine",
   "iconId",
   "level",
+  // 大区名（地址6 的 preview/profile 返回，历史页头部展示）
+  "regionName",
+  // 全部段位队列（地址6，卡片排位区块展示，含未定级）
+  "rankedQueues",
   "message",
   "messageDetail",
   "publicInfo",
@@ -1208,7 +1221,7 @@ export function handlerMergeOld(source) {
 }
 
 export function getBaseUrl() {
-  const idx = uni.getStorageSync("baseUrl");
+  const idx = getVisibleBaseUrlIndex();
   const baseUrl = baseUrlList?.[idx]?.value ?? lzyumiA;
   // 地址4/地址5 分别是搜联盟、峡谷查个分地址，不提供 lzyumi 接口，回退用地址1
   // 地址6（吾玩战绩 cha.lolcha.cn）走 /api/summoner/*，同样不提供 lzyumi 接口，回退用地址1
@@ -1228,6 +1241,31 @@ export function getBaseUrl() {
     : baseUrl;
 }
 
+/**
+ * 当前环境实际生效的接口地址下标。
+ *
+ * 设置页「接口地址」下拉里，部分地址按平台/环境隐藏了（见 utils/area.js 的 hidden 标记）：
+ * - 地址7：只在开发环境可见
+ * - 地址6：微信小程序端不可见
+ * - 地址5：正式打包的 H5 不可见
+ *
+ * 但存储里可能还留着旧下标（例如小程序之前选过地址6，正式包隐藏了地址7），
+ * 这里统一回退到地址1 并顺手修正 storage，
+ * 避免线上继续悄悄走被隐藏的线路。
+ */
+export function getVisibleBaseUrlIndex() {
+  const idx = Number(uni.getStorageSync("baseUrl"));
+  const item = baseUrlList?.[idx];
+  if (!item) return 0;
+  if (!item.hidden) return idx;
+  try {
+    uni.setStorageSync("baseUrl", "0");
+  } catch (error) {
+    /* ignore */
+  }
+  return 0;
+}
+
 /** 新链路地址（4~9）统一走各自的 Full 适配器，不走老 lzyumi 接口 */
 export function isNewChainBase(name) {
   return (
@@ -1242,8 +1280,7 @@ export function isNewChainBase(name) {
 
 // 接口地址名称（统一取设置页 baseUrl 下标，默认「地址1」）
 export function getBatchBaseUrlName() {
-  const idx = uni.getStorageSync("baseUrl");
-  return baseUrlList?.[idx]?.name ?? "地址1";
+  return baseUrlList?.[getVisibleBaseUrlIndex()]?.name ?? "地址1";
 }
 
 // 一次性迁移：2026-12-06 接口地址重排（原地址5→地址3、原地址3→地址4、原地址4→地址5），

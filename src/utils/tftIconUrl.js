@@ -20,18 +20,33 @@
  *     少数单位（红锐喙雀、各类 mini）的方形图在 hud/ 子目录里。
  *     这类单位不是可玩英雄，gtimg champion 库没有头像，只能用 CommunityDragon。
  *   装备：Data Dragon — https://ddragon.leagueoflegends.com/cdn/{ver}/img/tft-item/{id}.png
- *         ✓ TFT_Item_* / TFT16_Item_* / TFT5_Item_* 等均可用
+ *         ✓ 只覆盖「该版本在架」的装备，老赛季装备 / 纹章 / 部分神器会 403
+ *         → 缺图的走 tftItemIconFallback.js（CommunityDragon 资源路径）
+ *   装备（腾讯新赛季 S19 棱彩音乐盛典）：game.gtimg.cn
+ *         — /images/lol/act/img/tft/equip/{apiName 全小写}.png
+ *         ✓ DA_Bloodthirster / DA_Choreographer19_Emblem 这类新赛季装备、纹章、神器
+ *         （大数据来源：/images/lol/act/img/tft/js/equip.js 的 englishName + imagePath）
  *   羁绊：暂无公开 CDN（CommunityDragon / Data Dragon 均不提供 TFT trait 图标）
  *         返回空串，组件通过 v-if 降级为只显示文字名称
  */
 
 import { TFT19_UNITS } from "@/utils/tftSet19";
+import TFT_ITEM_ICON_FALLBACK from "@/utils/tftItemIconFallback";
 
 const CDN_BASE = "https://raw.communitydragon.org/latest/game";
 
 /** Data Dragon 固定版本（TFT 装备图标跨版本稳定，用 16.18.1 即可） */
 const DDRAGON_VERSION = "16.18.1";
 const DDRAGON_ITEM_BASE = `https://ddragon.leagueoflegends.com/cdn/${DDRAGON_VERSION}/img/tft-item`;
+
+/** 装备兜底表的小写索引：个别接口返回的 id 大小写不一致 */
+const ITEM_FALLBACK_LOWER = Object.create(null);
+Object.keys(TFT_ITEM_ICON_FALLBACK).forEach(key => {
+  ITEM_FALLBACK_LOWER[key.toLowerCase()] = TFT_ITEM_ICON_FALLBACK[key];
+});
+
+/** 腾讯官方云顶装备图标 CDN（S19 棱彩音乐盛典等新赛季，ddragon / cdragon 都还没收录） */
+const GT_EQUIP_BASE = "https://game.gtimg.cn/images/lol/act/img/tft/equip";
 
 /** game.gtimg.cn LOL 英雄头像 CDN（用于 DA_18 回归赛季棋子） */
 const GT_CHAMPION_BASE = "https://game.gtimg.cn/images/lol/act/img/champion";
@@ -235,12 +250,32 @@ export function tftTraitIconUrl(_traitId) {
 
 /**
  * 装备 icon URL
- * @param {string} itemId - Riot TFT item name，如 TFT_Item_Bloodthirster
- * @returns {string} Data Dragon CDN URL
+ *
+ * 三个来源，按顺序命中：
+ *   1. 腾讯系新赛季装备（id 形如 DA_Bloodthirster / DA_Choreographer19_Emblem / DA_Artifact_XXX）
+ *      → game.gtimg.cn 的 /tft/equip/{全小写}.png，ddragon、cdragon 都还没有这个赛季
+ *   2. 兜底表（老赛季装备、各类纹章、神器，ddragon 只收录「当时在架」的装备，其余都会 403）
+ *      → CommunityDragon 资源路径
+ *   3. 其余走 Data Dragon
+ *
+ * 之前只有第 3 步，所以纹章这类装备在页面上就是一个个空白方块。
+ *
+ * @param {string} itemId - Riot TFT item name，如 TFT_Item_Bloodthirster / DA_Choreographer19_Emblem
+ * @returns {string} 图标 URL
  */
 export function tftItemIconUrl(itemId) {
   const id = String(itemId || "").trim();
   if (!id) return "";
+
+  // DA_18_* 是上一个回归赛季（棱彩音乐盛典之前）的装备，走下面兜底表 / ddragon，
+  // 只有「DA_ + 字母开头」才是新赛季这套命名。
+  if (/^DA_/i.test(id) && !/^DA_\d+_/i.test(id)) {
+    return `${GT_EQUIP_BASE}/${id.toLowerCase()}.png`;
+  }
+
+  const fallback =
+    TFT_ITEM_ICON_FALLBACK[id] || ITEM_FALLBACK_LOWER[id.toLowerCase()];
+  if (fallback) return `${CDN_BASE}/${fallback}`;
   return `${DDRAGON_ITEM_BASE}/${id}.png`;
 }
 

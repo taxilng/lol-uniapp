@@ -9,14 +9,14 @@
  * 不再使用 mini.lolcha.cn 的 /api/wechat/mini-login 小程序接口。
  */
 
-import { wuwanWebFetchTftPlayerFull } from "@/api/wuwanWeb";
+import {
+  wuwanWebFetchPlayerFull,
+  wuwanWebFetchTftPlayerFull,
+} from "@/api/wuwanWeb";
 import { levelConfig } from "@/utils/area";
 
-export {
-  wuwanWebFetchPlayerFull as wuwanFetchPlayerFull,
-  wuwanWebMatchPage as wuwanMatchPage,
-  wuwanWebMatchPageWithMeta as wuwanMatchPageWithMeta,
-} from "@/api/wuwanWeb";
+export { wuwanWebMatchPage as wuwanMatchPage } from "@/api/wuwanWeb";
+export { wuwanWebMatchPageWithMeta as wuwanMatchPageWithMeta } from "@/api/wuwanWeb";
 
 /**
  * 云顶列表接口已返回完整对局详情，按 game_id 缓存在内存里，
@@ -82,14 +82,17 @@ const RANK_QUEUE_LABEL = {
   RANKED_TEAM_5x5: "战队排位",
 };
 
-/** 展示顺序：单双排 → 灵活组排 → 云顶排位 → 双人云顶 → 其他 */
+/** 展示顺序：单双排 → 灵活组排 → 云顶排位 → 双人云顶 → 五人排位 → 其他 */
 const RANK_QUEUE_ORDER = [
   "JADE_RANKED_SOLO_5x5",
   "RANKED_SOLO_5x5",
   "RANKED_FLEX_SR",
+  "RANKED_FLEX_TT",
   "RANKED_TFT",
   "RANKED_TFT_TURBO",
   "RANKED_TFT_DOUBLE_UP",
+  "RANKED_PREMADE_5x5",
+  "RANKED_TEAM_5x5",
 ];
 
 const RANK_TIER_CN = {
@@ -124,7 +127,11 @@ function wuwanRankTierText(rank) {
   return tier;
 }
 
-/** 各队列段位：单双排/灵活组排/云顶排位等，没打过的队列不返回 */
+/**
+ * 各队列段位：单双排/灵活组排/云顶排位…
+ * 没打过的队列（tier 为「未定位」、场次 0）同样保留，页面会展示成「未定级 0场」，
+ * 避免玩家刚回归/新号时排位区块整块空白。
+ */
 function wuwanRankedQueueList(rankList) {
   const list = (Array.isArray(rankList) ? [...rankList] : [])
     .filter(rank => rank && rank.queueType)
@@ -138,28 +145,67 @@ function wuwanRankedQueueList(rankList) {
       const losses = Number(rank.losses) || 0;
       const tier = wuwanRankTierText(rank);
       const played = wins + losses;
-      // 既没段位也没对局记录，说明该队列没打过，不展示
-      if (tier === "未定级" && !played) return null;
+      const highestTierRaw = String(rank.highestTierRaw || "").toUpperCase();
+      const highestTier = highestTierRaw
+        ? wuwanRankTierText({ tierRaw: highestTierRaw, rank: rank.highestRank })
+        : String(rank.highestTier || "").trim();
       return {
         queueType: rank.queueType,
         label: RANK_QUEUE_LABEL[rank.queueType] || "排位",
         tier,
+        // 未定级时页面不展示胜点
+        isUnranked: tier === "未定级",
         leaguePoints: Number(rank.leaguePoints) || 0,
         wins,
         losses,
+        played,
+        // 场次（云顶卡片模板读 total）
+        total: played,
         rate: played ? ((wins / played) * 100).toFixed(0) : "",
+        // 定位赛进度（未定级但打过定位赛时展示，如 3/5）
+        provisionalRemaining: Number(rank.provisionalGamesRemaining) || 0,
+        provisionalThreshold: Number(rank.provisionalGameThreshold) || 0,
+        winStreak: Number(rank.winStreak) || 0,
+        nextPoints: Number(rank.leaguePointsToNextRank) || 0,
+        cumulativeLp: Number(rank.cumulativeLp) || 0,
+        highestTier:
+          highestTier && highestTier !== "暂无" && highestTier !== "未定级"
+            ? highestTier
+            : "",
+        highestRank: String(rank.highestRank || "").trim(),
+        // 接口给的段位图标（未定位时是官方灰标），页面优先用它
+        tierIcon: rank.tierIcon || "",
       };
-    })
-    .filter(Boolean);
-  // JADE_RANKED_SOLO_5x5 与 RANKED_SOLO_5x5 都叫"单双排"，同名只保留场次更多的一条
+    });
+  // JADE_RANKED_SOLO_5x5 与 RANKED_SOLO_5x5 都叫「单双排」，同名只保留一条：
+  // 优先有段位/场次更多的，其次优先带定位赛进度的，都为空时保留排序靠前的那条
+  const queueScore = item =>
+    (item.isUnranked ? 0 : 100000) +
+    item.played * 100 +
+    (item.provisionalThreshold ? 1 : 0);
   const byLabel = new Map();
   list.forEach(item => {
     const prev = byLabel.get(item.label);
-    if (!prev || item.wins + item.losses > prev.wins + prev.losses) {
+    if (!prev || queueScore(item) > queueScore(prev)) {
       byLabel.set(item.label, item);
     }
   });
   return [...byLabel.values()];
+}
+
+/**
+ * 峡谷查询：在吾玩原始返回上补一份「全部段位队列」（含未定位/0 场的队列），
+ * 同时写进 base —— handlerso1Data 会把 baseInfo 展开到 recordData，
+ * 卡片「排位」区块即可直接读 recordData.rankedQueues。
+ */
+export async function wuwanFetchPlayerFull(options = {}) {
+  const full = await wuwanWebFetchPlayerFull(options);
+  const rankedQueues = wuwanRankedQueueList(full?.ranks);
+  return {
+    ...full,
+    rankedQueues,
+    base: { ...(full?.base || {}), rankedQueues },
+  };
 }
 
 /**
@@ -302,6 +348,8 @@ export async function wuwanFetchYundingRecord({
     name: gameName,
     tagLine,
     nameInfoNew,
+    // 大区名（如「联盟三区」）：preview/profile 返回，云顶页头部展示用
+    regionName: full.regionName || summoner.regionName || "",
     iconId: summoner.profileIconId ?? summoner.iconId ?? "",
     level: summoner.level ?? summoner.summonerLevel ?? "",
     privacy: summoner.privacy ?? null,

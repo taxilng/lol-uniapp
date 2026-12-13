@@ -478,9 +478,43 @@ export const haitunHistoryBase = haitunHistoryBaseValue;
 // 查询走 /api/league/*，账号密码在设置页添加，不提供 lzyumi 接口
 export const jccBase = `https://cha.888mb.cn`;
 
+/* ------------------------------------------------------------------ */
+/* 设置页「接口地址」下拉的可见性（2026-12-13）                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * import.meta.env.DEV：vite 开发服务器为 true，正式构建（uni build）为 false。
+ * 用于区分「开发环境才显示」的地址。
+ */
+const IS_DEV_BUILD = !!(import.meta.env && import.meta.env.DEV);
+
+// 地址7（我的战绩小助手 · 最近40场）：只在开发环境可见，
+// 正式打包的 H5 / 小程序 / APP 都隐藏
+const HIDE_ADDR7 = !IS_DEV_BUILD;
+
+// 地址6（吾玩战绩）：微信小程序端隐藏，H5 / APP 可见
+// #ifdef MP-WEIXIN
+const HIDE_ADDR6 = true;
+// #endif
+// #ifndef MP-WEIXIN
+const HIDE_ADDR6 = false;
+// #endif
+
+// 地址5（峡谷查个分）：开发环境、微信小程序、APP 可见；
+// 正式打包的 H5 隐藏（小程序 / APP 始终可见）
+// #ifdef H5
+const HIDE_ADDR5 = !IS_DEV_BUILD;
+// #endif
+// #ifndef H5
+const HIDE_ADDR5 = false;
+// #endif
+
 // 地址1~5：微信小程序、H5、安卓 APK 通用
 // label：设置页下拉展示用（地址N + 域名简称/中文简称）；name 保持"地址N"不变（页面判断依赖它）
 // 地址1/2/3 是同一套 lzyumi 系接口（/lzyumi/lol/info，只换域名）；地址4（搜联盟）/地址5（峡谷查个分）有专属适配器
+// 注意：hidden 只是「设置页下拉里不展示」，baseUrlList 的长度与顺序保持不变——
+// 存储的 baseUrl 是列表下标（地址4~9 依次为 3~8，userQuery.vue 等处还按硬编码下标判断），
+// 裁剪数组会让老用户存的下标指到别的地址。
 const commonBaseUrlList = [
   {
     name: "地址1",
@@ -506,6 +540,7 @@ const commonBaseUrlList = [
     name: "地址5",
     label: "地址5 · 峡谷查分",
     value: czjBase,
+    hidden: HIDE_ADDR5,
   },
 ];
 
@@ -516,8 +551,8 @@ const commonBaseUrlList = [
 // #ifdef MP-WEIXIN
 export const baseUrlList = [
   ...commonBaseUrlList,
-  { name: "地址6", label: "地址6 · 吾玩战绩", value: wuwanBase },
-  { name: "地址7", label: "地址7 · 最近40场", value: haitunBase },
+  { name: "地址6", label: "地址6 · 吾玩战绩", value: wuwanBase, hidden: HIDE_ADDR6 },
+  { name: "地址7", label: "地址7 · 最近40场", value: haitunBase, hidden: HIDE_ADDR7 },
   { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
   { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
 ];
@@ -525,8 +560,8 @@ export const baseUrlList = [
 // #ifdef H5
 export const baseUrlList = [
   ...commonBaseUrlList,
-  { name: "地址6", label: "地址6 · 吾玩战绩", value: "https://cha.lolcha.cn" },
-  { name: "地址7", label: "地址7 · 最近40场", value: haitunBase },
+  { name: "地址6", label: "地址6 · 吾玩战绩", value: "https://cha.lolcha.cn", hidden: HIDE_ADDR6 },
+  { name: "地址7", label: "地址7 · 最近40场", value: haitunBase, hidden: HIDE_ADDR7 },
   { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
   { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
 ];
@@ -534,8 +569,8 @@ export const baseUrlList = [
 // #ifdef APP-PLUS
 export const baseUrlList = [
   ...commonBaseUrlList,
-  { name: "地址6", label: "地址6 · 吾玩战绩", value: "https://cha.lolcha.cn" },
-  { name: "地址7", label: "地址7 · 最近40场", value: haitunBase },
+  { name: "地址6", label: "地址6 · 吾玩战绩", value: "https://cha.lolcha.cn", hidden: HIDE_ADDR6 },
+  { name: "地址7", label: "地址7 · 最近40场", value: haitunBase, hidden: HIDE_ADDR7 },
   { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
   { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
 ];
@@ -547,6 +582,15 @@ export const baseUrlList = commonBaseUrlList;
 // #endif
 // #endif
 // #endif
+
+/**
+ * 设置页「接口地址」下拉实际展示的条目：
+ * 过滤掉当前平台/环境隐藏的地址，但保留原始下标（index），
+ * 这样存到 storage 的 baseUrl 依旧指向 baseUrlList 里的正确位置。
+ */
+export const visibleBaseUrlList = baseUrlList
+  .map((item, index) => ({ ...item, index }))
+  .filter(item => !item.hidden);
 
 export const S5ChessList = [
   {

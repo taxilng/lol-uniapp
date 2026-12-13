@@ -15,9 +15,18 @@
               <view class="tooltipsArrow"></view>
             </view>
           </view>
-          <h2 class="text-2xl font-semibold text-gray-800">
-            {{ recordData.nameInfoNew }}
-          </h2>
+          <view class="flex items-center justify-center flex-wrap">
+            <h2 class="text-2xl font-semibold text-gray-800">
+              {{ recordData.nameInfoNew }}
+            </h2>
+            <!-- 大区名（地址9 由服务端自动匹配回传，如「联盟一区」） -->
+            <text
+              v-if="recordData.regionName"
+              class="ml-2 text-xs px-1 rounded bg-slate-200 text-gray-600"
+            >
+              {{ recordData.regionName }}
+            </text>
+          </view>
           <view class="mt-2">
             <text class="text-purple-600">
               {{ loading ? "隐藏分" : dataRankEloNum }}
@@ -174,46 +183,91 @@
         </view>
       </view> -->
 
-      <view class="grid py-3 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-        <template
-          v-for="(item, index) in recordData?.battleInfo?.mapOneInfoList"
-          :key="index"
+      <view
+        class="grid py-3 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"
+        v-if="queueRows.length"
+      >
+        <view
+          v-for="item in queueRows"
+          :key="item.key"
+          class="flex items-center p-2 mx-3 flex-wrap bg-gray-50 text-sm"
         >
-          <view
-            class="flex items-center p-2 mx-3 flex-wrap bg-gray-50 text-sm"
-            v-if="index > 1 && item.total > 1"
-            :key="index"
-          >
-            <view class="flex items-center w-full">
-              <img class="w-6 h-6 rounded-lg" :src="getDanImg(item)" alt="" />
-              <text class="ml-2">{{ item.type }}</text>
-              <text
-                class="ml-2 text-white px-1 rounded"
-                :style="{ background: getRanks(item.tier) }"
-              >
-                {{ item.tier }}
-              </text>
-            </view>
-
-            <view class="mt-1">
-              <text>
-                总场次
-                <text class="text-blue-500">{{ item.total }}</text>
-                场
-              </text>
-
-              <text class="mr-3">
-                胜点
-                <text class="text-blue-500">{{ item.winPoint }}</text>
-              </text>
-              <text>
-                胜率
-                <text class="text-blue-500">{{ item.rate }}</text>
-                %
-              </text>
-            </view>
+          <view class="flex items-center w-full">
+            <img class="w-6 h-6 rounded-lg" :src="getDanImg(item)" alt="" />
+            <text class="ml-2">{{
+              item.kind === "rank" ? item.label : item.type
+            }}</text>
+            <text
+              class="ml-2 text-white px-1 rounded"
+              :style="{ background: getRanks(item.tier) }"
+            >
+              {{ item.tier || "未定级" }}
+            </text>
           </view>
-        </template>
+
+          <view class="mt-1">
+            <text class="mr-3">
+              场次
+              <text class="text-blue-500">{{ item.total }}</text>
+            </text>
+            <text
+              class="mr-3"
+              v-if="item.kind === 'rank' && !item.isUnranked"
+            >
+              胜点
+              <text class="text-blue-500">{{ item.leaguePoints }}</text>
+            </text>
+            <text
+              class="mr-3"
+              v-else-if="item.kind === 'mode' && item.winPoint !== undefined"
+            >
+              胜点
+              <text class="text-blue-500">{{ item.winPoint }}</text>
+            </text>
+            <text class="mr-3" v-if="item.kind === 'rank'">
+              胜/负
+              <text class="text-blue-500">{{ item.wins }}/{{ item.losses }}</text>
+            </text>
+            <text v-if="item.rate">
+              胜率
+              <text class="text-blue-500">{{ item.rate }}</text>
+              %
+            </text>
+          </view>
+
+          <!-- 段位队列补充信息：定位赛进度 / 连胜 / 距下一段 / 历史最高 -->
+          <view class="mt-1" v-if="item.kind === 'rank'">
+            <text
+              class="mr-3"
+              v-if="item.isUnranked && item.provisionalThreshold"
+            >
+              定位赛
+              <text class="text-blue-500"
+                >{{ item.provisionalRemaining }}/{{
+                  item.provisionalThreshold
+                }}</text
+              >
+            </text>
+            <text class="mr-3" v-else-if="item.nextPoints">
+              距下一段
+              <text class="text-blue-500">{{ item.nextPoints }}</text>
+            </text>
+            <text class="mr-3" v-if="item.winStreak">
+              连胜
+              <text class="text-blue-500">{{ item.winStreak }}</text>
+            </text>
+            <text class="mr-3" v-if="item.cumulativeLp">
+              累计胜点
+              <text class="text-blue-500">{{ item.cumulativeLp }}</text>
+            </text>
+            <text class="mr-3" v-if="item.highestTier">
+              历史最高
+              <text class="text-blue-500"
+                >{{ item.highestTier }}{{ item.highestRank }}</text
+              >
+            </text>
+          </view>
+        </view>
       </view>
     </view>
   </view>
@@ -286,8 +340,27 @@ async function getRankElo(data) {
 }
 
 function getDanImg(item) {
-  return getRankImage(item.tier);
+  return getRankImage(item?.tier);
 }
+
+// 段位队列（地址6 吾玩提供 rankedQueues，含未定级/0 场队列）在前，
+// 旧链路的对局模式统计（battleInfo.mapOneInfoList）在后，合并成一个网格。
+const queueRows = computed(() => {
+  const rankRows = (recordData.value?.rankedQueues || []).map(item => ({
+    ...item,
+    total: item.played ?? (item.wins || 0) + (item.losses || 0),
+    kind: "rank",
+    key: `rank-${item.queueType || item.label}`,
+  }));
+  const modeRows = (recordData.value?.battleInfo?.mapOneInfoList || [])
+    .filter(item => item.total > 1)
+    .map((item, index) => ({
+      ...item,
+      kind: "mode",
+      key: `mode-${item.type || index}`,
+    }));
+  return [...rankRows, ...modeRows];
+});
 
 const ranks = [
   { name: "黑铁", color: "#6A4F4B" },
@@ -316,7 +389,8 @@ function colorRender(rate) {
 }
 
 const getRanks = tier => {
-  return ranks.find(item => item.name === tier.slice(0, 2))?.color;
+  // 未定级/未知段位回落灰色，避免白字无底色看不清
+  return ranks.find(item => item.name === String(tier || "").slice(0, 2))?.color || "#9ca3af";
 };
 
 const descriptionItems = computed(() => [

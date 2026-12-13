@@ -1,13 +1,31 @@
 <template>
+  <!-- 拖拽排序时禁止页面滚动（小程序端 catchtouchmove 拦不住页面原生滚动） -->
+  <!-- #ifdef MP -->
+  <page-meta :page-style="pageMetaStyle" />
+  <!-- #endif -->
   <view
     class="settings-page max-w-screen-xl mx-auto h-full overflow-y-auto"
+    :class="{ 'settings-dragging': draggingIndex >= 0 }"
     @touchstart="trackWuwanTouch('start', $event)"
     @touchmove="trackWuwanTouch('move', $event)"
     @touchend="trackWuwanTouch('end', $event)"
   >
     <view class="settings-header">
-      <text class="settings-title">设置</text>
-      <text class="settings-subtitle">管理查询偏好、账号和本地数据</text>
+      <view class="settings-header-copy">
+        <text class="settings-title">设置</text>
+        <text class="settings-subtitle">管理查询偏好、账号和本地数据</text>
+      </view>
+      <view
+        class="home-entry"
+        hover-class="home-entry-hover"
+        :hover-stay-time="80"
+        @click="goHome"
+      >
+        <view class="home-entry-icon">
+          <uv-icon name="home-fill" size="13" color="#ffffff"></uv-icon>
+        </view>
+        <text class="home-entry-text">回到主页</text>
+      </view>
     </view>
 
     <view class="settings-section">
@@ -20,7 +38,7 @@
           <view class="trigger-copy">
             <text class="trigger-title">批量查询的召唤师</text>
             <text class="trigger-hint">
-              {{ tableVisible ? `${tableUsers.length} 个召唤师` : "显示与删除" }}
+              {{ tableVisible ? `${tableUsers.length} 个召唤师` : "显示、删除与排序" }}
             </text>
           </view>
           <uv-icon
@@ -36,19 +54,37 @@
             <text class="w-20 text-center">删除</text>
           </view>
           <view
-            class="table-row"
+            class="table-row table-body-row"
             v-for="(row, index) in tableUsers"
             :key="row.value"
+            :class="{ 'table-row-dragging': draggingIndex === index }"
+            @touchstart="onRowPressStart(row, index, $event)"
+            @touchmove.stop="onRowPressMove($event)"
+            @touchend="onRowPressEnd($event)"
+            @touchcancel="onRowPressEnd($event)"
+            @mousedown="onRowMouseDown(row, index, $event)"
+            @mousemove="onRowMouseMove($event)"
+            @mouseup="onRowMouseUp($event)"
           >
-            <text class="flex-1 table-name">{{ row.label }}</text>
-            <view class="w-20 flex justify-center">
+            <view class="flex-1 table-name">
+              <text class="table-name-text" @click.stop="copyRowNickname(row)">{{
+                row.label
+              }}</text>
+              <text
+                class="name-tip"
+                :class="{ 'name-tip-done': copiedTip === row.value }"
+                @click.stop="copyRowNickname(row)"
+                >{{ copiedTip === row.value ? "已复制" : "点击复制" }}</text
+              >
+            </view>
+            <view class="w-20 flex justify-center" @touchstart.stop>
               <uv-switch
                 v-model="row.visible"
                 size="20"
                 @change="onVisibleChange(row)"
               ></uv-switch>
             </view>
-            <view class="w-20 flex justify-center">
+            <view class="w-20 flex justify-center" @touchstart.stop>
               <uv-button
                 size="small"
                 type="error"
@@ -90,6 +126,7 @@
           </uv-form-item>
           <uv-form-item label="vConsole调试" borderBottom>
             <uv-radio-group
+              class="vconsole-radio"
               v-model="vconsoleEnabled"
               placement="row"
               @change="onVconsoleChange"
@@ -101,6 +138,18 @@
               ></uv-radio>
               <uv-radio label="开启" :name="true"></uv-radio>
             </uv-radio-group>
+          </uv-form-item>
+          <uv-form-item label="接口日志" borderBottom @click="openDebugLogs">
+            <uv-input
+              v-model="debugLogHint"
+              disabled
+              disabledColor="#ffffff"
+              border="none"
+            >
+            </uv-input>
+            <template v-slot:right>
+              <uv-icon name="arrow-right" color="#94a3b8"></uv-icon>
+            </template>
           </uv-form-item>
           <!-- #ifdef MP-WEIXIN || APP-PLUS -->
           <uv-form-item
@@ -763,15 +812,15 @@
   </view>
 </template>
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, onMounted, onBeforeUnmount, watch, nextTick, getCurrentInstance } from "vue";
 import { onShow, onLoad } from "@dcloudio/uni-app";
 import {
   defaultUser,
   tabList,
-  baseUrlList,
+  visibleBaseUrlList,
   DisplayMode,
 } from "@/utils/area.js";
-import { getGuid } from "@/utils/auth.js";
+import { getGuid, getVisibleBaseUrlIndex } from "@/utils/auth.js";
 import { EventBus } from "@/utils/event-bus.js";
 import { getBspapp } from "@/axios/api.js";
 import {
@@ -826,6 +875,11 @@ import {
   recordKeyInput,
   recordTouchPoint,
 } from "@/utils/wuwanInteraction";
+import {
+  applyDebugSetting,
+  isDebugEnabled,
+  setDebugEnabled,
+} from "@/utils/debugConsole";
 
 // APP 端拿不到页面 WebView 的 document 事件，把真实触摸转报给验证码风控
 function trackWuwanTouch(kind, event) {
@@ -844,6 +898,19 @@ function trackWuwanTouch(kind, event) {
 onLoad(() => {
   markInteractionStart();
 });
+
+// 回到主页：上一页就是首页时直接返回（保留首页的查询状态），
+// 其它情况（从历史/详情或直接打开设置页）用 reLaunch 回到首页
+function goHome() {
+  const pages = getCurrentPages();
+  const prev = pages.length > 1 ? pages[pages.length - 2] : null;
+  const prevRoute = String(prev?.route || "");
+  if (prevRoute.indexOf("pages/index/index") > -1) {
+    uni.navigateBack({ delta: 1 });
+    return;
+  }
+  uni.reLaunch({ url: "/pages/index/index" });
+}
 
 onMounted(() => {
   init();
@@ -1192,9 +1259,9 @@ function initDefaultPage() {
 
 // 接口地址
 const pickerRef4 = ref();
-// 接口地址下拉项：带原始下标，不能让后面的下标错位
+// 接口地址下拉项：只展示当前平台/环境可见的地址，但保留原始下标，不能让后面的下标错位
 // （存储的 baseUrl 是 baseUrlList 的下标）
-const addressColumns = baseUrlList.map((item, index) => ({ ...item, index }));
+const addressColumns = visibleBaseUrlList;
 function openRolePick4() {
   pickerRef4.value.open();
 }
@@ -1210,9 +1277,12 @@ function modeconfirm4(e) {
 
 const baseUrl = ref("地址1");
 function initBaseUrl() {
-  let idx = uni.getStorageSync("baseUrl");
+  // 当前存储的地址若在当前环境被隐藏，getVisibleBaseUrlIndex() 会回退并修正 storage
+  const idx = getVisibleBaseUrlIndex();
   baseUrl.value =
-    baseUrlList?.[idx]?.label ?? baseUrlList?.[idx]?.name ?? "地址1";
+    visibleBaseUrlList.find(item => item.index === idx)?.label ??
+    visibleBaseUrlList[0]?.label ??
+    "地址1";
 }
 
 const haitunMiniAppSecretInput = ref("");
@@ -1498,52 +1568,25 @@ async function checkinWuwanWebAccount(acc) {
 }
 
 
-// vConsole 调试开关（通过 CDN 动态加载）
-const VCONSOLE_CDN = "https://unpkg.com/vconsole@3.15.1/dist/vconsole.min.js";
+// vConsole / 调试模式开关（统一走 @/utils/debugConsole）
+// H5、App：加载 vConsole 悬浮球；微信小程序：打开官方调试模式。
+// 三端都会把 uni.request 的 url、入参、返回值打到日志里，方便排查接口。
 const vconsoleEnabled = ref(false);
-let vconsoleInstance = null;
-
-function loadVconsoleScript() {
-  return new Promise((resolve, reject) => {
-    if (typeof window !== "undefined" && window.VConsole) return resolve();
-    const script = document.createElement("script");
-    script.src = VCONSOLE_CDN;
-    script.onload = resolve;
-    script.onerror = () => reject(new Error("vConsole脚本加载失败"));
-    document.head.appendChild(script);
-  });
-}
-
-async function setVconsole(enabled) {
-  if (enabled) {
-    try {
-      await loadVconsoleScript();
-      if (!vconsoleInstance) {
-        vconsoleInstance = new window.VConsole();
-      } else {
-        vconsoleInstance.show();
-      }
-    } catch (error) {
-      console.log("加载vConsole失败", error);
-      uni.showToast({
-        title: "加载vConsole失败",
-        icon: "error",
-      });
-    }
-  } else if (vconsoleInstance) {
-    vconsoleInstance.destroy();
-    vconsoleInstance = null;
-  }
-}
 
 function onVconsoleChange(val) {
-  uni.setStorageSync("vconsole", val ? "1" : "0");
-  setVconsole(val);
+  setDebugEnabled(!!val);
 }
 
 function initVconsole() {
-  vconsoleEnabled.value = uni.getStorageSync("vconsole") === "1";
-  if (vconsoleEnabled.value) setVconsole(true);
+  vconsoleEnabled.value = isDebugEnabled();
+  // 进设置页时按保存的状态再应用一次（App/小程序冷启动不会自动加载 vConsole）
+  applyDebugSetting();
+}
+
+// 接口日志：三端通用，App/小程序看不到 vConsole 时靠它排查请求
+const debugLogHint = ref("查看最近请求的地址、入参和返回值");
+function openDebugLogs() {
+  uni.navigateTo({ url: "/pages/debug/index" });
 }
 
 // 批量查询的召唤师表格：昵称 / 显示 / 删除
@@ -1617,6 +1660,244 @@ function deleteUser(index) {
   initUserTable();
   getStorageStr();
 }
+
+/* ------------------------------------------------------------------ */
+/* 昵称复制（昵称#标签）+ 长按拖拽排序                                */
+/* ------------------------------------------------------------------ */
+
+// 拖拽中的行下标，-1 表示当前没有拖拽
+const draggingIndex = ref(-1);
+// 拖拽时锁掉页面滚动（小程序端需要 page-meta 才能生效）
+const pageMetaStyle = ref("");
+
+// 长按判定时长（毫秒）：超过即进入拖拽态
+const LONG_PRESS_DELAY = 320;
+// 手指位移超过该值认为是在滚动页面，取消长按
+const MOVE_THRESHOLD = 8;
+
+let pressTimer = null;
+let pressInfo = null; // { index, startX, startY, moved, longPressed }
+// { startIndex, index }：startIndex 是按下时的原始下标（换算基准，全程不变），
+// index 是拖拽中该行当前所在下标（只用于高亮）
+let dragInfo = null;
+let lastTouchAt = 0; // 最近一次触摸时间，用来忽略触摸带来的兼容 mouse 事件
+let lastDragEndAt = 0; // 最近一次拖拽结束时间，避免松手时误触发复制
+let tipTimer = null; // 「已复制」提示的复位定时器
+const copiedTip = ref(""); // 当前显示「已复制」的行的 value
+const dragRowHeight = ref(44); // 行高（px），拖拽换位时按位移换算目标下标
+
+/** 复制昵称+标签，如 SE#47151 */
+function copyRowNickname(row) {
+  if (!row) return;
+  // 刚结束拖拽时手指抬起会补一个 click，这里忽略
+  if (Date.now() - lastDragEndAt < 300) return;
+  const text = row.value || `${row.label || ""}#${row.tagLine || ""}`;
+  if (!text || text === "#") {
+    uni.showToast({ title: "没有可复制的内容", icon: "none" });
+    return;
+  }
+  uni.setClipboardData({
+    data: text,
+    success: () => {
+      // 昵称列的提示标签短暂切成「已复制」
+      copiedTip.value = text;
+      clearTimeout(tipTimer);
+      tipTimer = setTimeout(() => {
+        copiedTip.value = "";
+      }, 1600);
+      uni.showToast({ title: `已复制 ${text}`, icon: "none" });
+    },
+    fail: () => {
+      uni.showToast({ title: "复制失败", icon: "none" });
+    },
+  });
+}
+
+/** 取事件坐标（兼容 touch / mouse） */
+function getEventPoint(e) {
+  if (!e) return null;
+  if (e.touches && e.touches.length) return e.touches[0];
+  if (e.changedTouches && e.changedTouches.length) return e.changedTouches[0];
+  return e;
+}
+
+/** 开始一次按压：短按=复制昵称，长按=进入拖拽 */
+function startPress(index, e) {
+  const point = getEventPoint(e);
+  if (!point) return;
+  pressInfo = {
+    index,
+    startX: point.clientX ?? 0,
+    startY: point.clientY ?? 0,
+    moved: false,
+    longPressed: false,
+  };
+  clearTimeout(pressTimer);
+  pressTimer = setTimeout(() => {
+    if (!pressInfo || pressInfo.moved) return;
+    pressInfo.longPressed = true;
+    beginDrag(index);
+  }, LONG_PRESS_DELAY);
+}
+
+function onRowPressStart(row, index, e) {
+  lastTouchAt = Date.now();
+  startPress(index, e);
+}
+
+function onRowMouseDown(row, index, e) {
+  // 触摸设备会补发兼容 mouse 事件，忽略
+  if (Date.now() - lastTouchAt < 700) return;
+  startPress(index, e);
+}
+
+function onRowPressMove(e) {
+  if (!pressInfo) return;
+  const point = getEventPoint(e);
+  if (!point) return;
+  const dy = (point.clientY ?? 0) - pressInfo.startY;
+  const dx = (point.clientX ?? 0) - pressInfo.startX;
+  if (!pressInfo.longPressed) {
+    // 还没到长按时间：位移大就认为是滚动页面，取消长按
+    if (Math.abs(dy) > MOVE_THRESHOLD || Math.abs(dx) > MOVE_THRESHOLD) {
+      pressInfo.moved = true;
+      clearTimeout(pressTimer);
+    }
+    return;
+  }
+  // 拖拽中：H5 需要阻止页面跟着滚动
+  if (e && typeof e.preventDefault === "function") e.preventDefault();
+  updateDrag(dy);
+}
+
+function onRowMouseMove(e) {
+  if (Date.now() - lastTouchAt < 700) return;
+  onRowPressMove(e);
+}
+
+function onRowPressEnd(e) {
+  clearTimeout(pressTimer);
+  const wasDragging = pressInfo?.longPressed;
+  pressInfo = null;
+  if (wasDragging) finishDrag();
+}
+
+function onRowMouseUp(e) {
+  if (Date.now() - lastTouchAt < 700) return;
+  onRowPressEnd(e);
+}
+
+/** 进入拖拽态 */
+function beginDrag(index) {
+  dragInfo = { startIndex: index, index };
+  draggingIndex.value = index;
+  pageMetaStyle.value = "overflow: hidden;";
+  // #ifndef H5
+  try {
+    uni.vibrateShort({ type: "light" });
+  } catch (error) {
+    /* ignore */
+  }
+  // #endif
+}
+
+/** 按手指位移把行换到新的位置 */
+function updateDrag(dy) {
+  if (!dragInfo) return;
+  const height = dragRowHeight.value || 44;
+  // dy 是相对按下点的累计位移，必须基于「起点下标」换算。
+  // 若拿 dragInfo.index 当基准，每移动一次都会把累计位移重新加一遍，
+  // 位移被反复叠加，行会瞬间窜到列表最上/最下。
+  const offset = Math.round(dy / height);
+  const from = dragInfo.index;
+  const to = Math.max(
+    0,
+    Math.min(tableUsers.value.length - 1, dragInfo.startIndex + offset)
+  );
+  if (to === from) return;
+  const list = [...tableUsers.value];
+  const [item] = list.splice(from, 1);
+  list.splice(to, 0, item);
+  tableUsers.value = list;
+  dragInfo.index = to;
+  draggingIndex.value = to;
+}
+
+/** 结束拖拽：把新顺序写回账号池 */
+function finishDrag() {
+  lastDragEndAt = Date.now();
+  draggingIndex.value = -1;
+  pageMetaStyle.value = "";
+  dragInfo = null;
+  persistUserOrder();
+  EventBus.emit("updateOption");
+  uni.showToast({ title: "顺序已保存", icon: "none" });
+}
+
+/**
+ * 把表格顺序写回 userList（首页批量查询的下拉 options 按 userList 顺序渲染）
+ * 同时把勾选名单的顺序一起对齐，不影响勾选状态
+ */
+function persistUserOrder() {
+  const order = tableUsers.value.map((u) => u.value);
+  const pool = readJsonStorage("userList");
+  const map = new Map(pool.map((u) => [u.value, u]));
+  const next = [];
+  order.forEach((value) => {
+    const item = map.get(value);
+    if (item) {
+      next.push(item);
+      map.delete(value);
+    }
+  });
+  // 不在表格里的账号保持原顺序跟在后面
+  map.forEach((item) => next.push(item));
+  uni.setStorageSync("userList", JSON.stringify(next));
+
+  const selected = readJsonStorage("selectedUserList");
+  if (Array.isArray(selected) && selected.length) {
+    const nextSelected = [];
+    order.forEach((value) => {
+      if (selected.includes(value)) nextSelected.push(value);
+    });
+    selected.forEach((value) => {
+      if (!nextSelected.includes(value)) nextSelected.push(value);
+    });
+    uni.setStorageSync("selectedUserList", JSON.stringify(nextSelected));
+  }
+}
+
+/** 量一次数据行高度，用于拖拽时按位移换算目标下标 */
+function measureRowHeight() {
+  const instance = getCurrentInstance();
+  if (!instance) return;
+  uni
+    .createSelectorQuery()
+    .in(instance)
+    .select(".table-body-row")
+    .boundingClientRect((rect) => {
+      if (rect && rect.height > 0) dragRowHeight.value = rect.height;
+    })
+    .exec();
+}
+
+watch(tableVisible, (visible) => {
+  if (visible) {
+    nextTick(() => measureRowHeight());
+  } else {
+    clearTimeout(pressTimer);
+    pressInfo = null;
+    dragInfo = null;
+    draggingIndex.value = -1;
+    pageMetaStyle.value = "";
+  }
+});
+
+onBeforeUnmount(() => {
+  clearTimeout(pressTimer);
+  clearTimeout(tipTimer);
+  pageMetaStyle.value = "";
+});
 
 onMounted(() => {
   getStorageStr();
@@ -2126,7 +2407,48 @@ function backups() {
 }
 
 .settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 0 2px;
+}
+
+.settings-header-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 回到主页：蓝色渐变胶囊 + 内高光，按下时轻微回弹 */
+.home-entry {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px 7px 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #3b82f6 0%, #4f46e5 100%);
+  box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.home-entry-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.home-entry-text {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  color: #ffffff;
+  letter-spacing: 0.3px;
 }
 
 .settings-title {
@@ -2231,10 +2553,46 @@ function backups() {
 }
 
 .table-name {
-  overflow: hidden;
+  display: flex;
+  align-items: center;
+  min-width: 0;
   color: #334155;
+}
+.table-name-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* 昵称列的复制提示标签 */
+.name-tip {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 10px;
+  line-height: 16px;
+}
+.name-tip-done {
+  background: #dcfce7;
+  color: #16a34a;
+}
+.table-body-row {
+  transition: background-color 0.15s ease;
+}
+.table-row-dragging {
+  background: #eff6ff;
+  box-shadow: 0 2px 10px rgba(59, 130, 246, 0.18);
+  border-radius: 4px;
+  /* H5：拖拽中把这一行的手势交给 JS，避免页面跟着滚 */
+  touch-action: none;
+}
+/* 拖拽时锁住滚动容器（H5 / App 的页面滚动由 preventDefault + 这个共同兜底） */
+.settings-page.settings-dragging {
+  overflow: hidden;
 }
 
 .section-divider {
@@ -2259,6 +2617,26 @@ function backups() {
 .settings-form :deep(.uv-form-item__body__left__content__label) {
   font-size: 13px;
   color: #64748b;
+}
+
+/* vConsole 开关：关闭/开启固定在同一行，不被表单宽度挤成两行 */
+.settings-form :deep(.vconsole-radio) {
+  flex: 0 0 auto;
+  width: auto;
+  flex-wrap: nowrap;
+}
+
+.settings-form :deep(.vconsole-radio .uv-radio) {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+.settings-form :deep(.vconsole-radio .uv-radio__label-wrap) {
+  flex: 0 0 auto;
+}
+
+.settings-form :deep(.vconsole-radio .uv-radio__label-wrap text) {
+  white-space: nowrap;
 }
 
 .merge-columns {
@@ -2497,5 +2875,14 @@ function backups() {
   .account-table-row {
     padding: 0 9px;
   }
+}
+</style>
+
+<style>
+/* hover-class 不会被 scoped 处理，单独放非 scoped 块（类名唯一，不影响其它页面） */
+.home-entry-hover {
+  transform: scale(0.95);
+  box-shadow: 0 3px 8px -4px rgba(37, 99, 235, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
 }
 </style>

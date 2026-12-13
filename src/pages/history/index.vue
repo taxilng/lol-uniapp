@@ -28,6 +28,11 @@
               <text class="text-xs ml-2 text-gray-800">
                 V{{ recordData.level }}
               </text>
+              <text
+                v-if="recordData.regionName"
+                class="text-xs ml-2 px-1 rounded bg-slate-200 text-gray-600"
+                >{{ recordData.regionName }}</text
+              >
             </view>
             <view class="text-purple-600 text-xs mt-1">
               {{ rankEloLoading ? "隐藏分" : dataRankEloNum }}

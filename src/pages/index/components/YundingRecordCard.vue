@@ -15,9 +15,18 @@
               <view class="tooltipsArrow"></view>
             </view>
           </view>
-          <h2 class="text-2xl font-semibold text-gray-800">
-            {{ recordData.nameInfoNew }}
-          </h2>
+          <view class="flex items-center justify-center flex-wrap">
+            <h2 class="text-2xl font-semibold text-gray-800">
+              {{ recordData.nameInfoNew }}
+            </h2>
+            <!-- 大区名（地址9 由服务端自动匹配回传，如「联盟一区」） -->
+            <text
+              v-if="recordData.regionName"
+              class="ml-2 text-xs px-1 rounded bg-slate-200 text-gray-600"
+            >
+              {{ recordData.regionName }}
+            </text>
+          </view>
           <view class="mt-2">
             <text class="text-purple-600">
               {{ loading ? "隐藏分" : dataRankEloNum }}
@@ -191,13 +200,13 @@
             </text>
           </view>
 
-          <!-- 地址5 额外字段：连胜/距下一段/定位赛进度/累计胜点/历史最高段位 -->
+          <!-- 地址5/6 额外字段：连胜/距下一段/定位赛进度/累计胜点/历史最高段位 -->
           <view class="mt-1" v-if="item.winStreak !== undefined">
-            <text class="mr-3">
+            <text class="mr-3" v-if="item.winStreak">
               连胜
               <text class="text-blue-500">{{ item.winStreak }}</text>
             </text>
-            <text class="mr-3" v-if="item.tier !== '未定级'">
+            <text class="mr-3" v-if="item.tier !== '未定级' && item.nextPoints">
               距下一段
               <text class="text-blue-500">{{ item.nextPoints }}</text>
             </text>

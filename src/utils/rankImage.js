@@ -8,6 +8,8 @@ import qingtong from "@/assets/rank/qingtong.png";
 import wangzhe from "@/assets/rank/wangzhe.png";
 import zongshi from "@/assets/rank/zongshi.png";
 import zuanshi from "@/assets/rank/zuanshi.png";
+// 未定级/未定位（接口 tier 为「未定位」或缺省）专用灰色图标，避免回落到王者图标
+import weidingji from "@/assets/rank/weidingji.png";
 
 const rankImages = {
   黑铁: heities,
@@ -22,6 +24,11 @@ const rankImages = {
   大师: dashi,
   宗师: zongshi,
   王者: wangzhe,
+  // 未定级 / 未定位 / 暂无：统一显示灰色未定级图标
+  未定: weidingji,
+  未定级: weidingji,
+  未定位: weidingji,
+  暂无: weidingji,
 };
 
 export function getRankImage(tier) {

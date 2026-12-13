@@ -5,8 +5,10 @@
  *   POST /api/public/login               body { userName, password } → data.accessToken
  *   POST /api/league/getUserInfo         query { gameName, tagLine, area } → 玩家基础信息（含 puuid）
  *   POST /api/league/getRecordPage       query { id, area, queue, pageNumber, pageSize } → 对局数组
- *   POST /api/league/getUserRank         query { id, area }
- *   POST /api/league/getUserAssets       query { id, area }
+ *   POST /api/league/getUserRank         query { id, area } → 各队列段位
+ *
+ * 注：/api/league/getUserAssets 实测查不到数据（账号权限不足时恒返回 code 1002），
+ * 已不再调用，资产区块由其他地址链路提供。
  *
  * 两个站点是同一套接口，cha/m 互为备用线路：网络失败时自动切换。
  * 站点 CORS 全开（Access-Control-Allow-Origin: *，允许 authorization/content-type），
@@ -29,6 +31,14 @@ import {
 
 /** 地址9的两个来源站点，按序尝试；第一个失败自动切到第二个 */
 export const JCC_BASES = ["https://cha.888mb.cn", "https://m.888mb.cn"];
+
+/**
+ * 单页条数上限（2026-12 实测）：
+ * 峡谷 getRecordPage / 云顶 getTftRecordPage 的 pageSize 传 10/15/20 都按量返回，
+ * 传 30 会被服务端以 `code 500 · 请不要调试接口` 拒绝（两个接口、两个站点一致）。
+ * 因此用户要 50/100 条时不能一次传给接口，必须按 20 一页串行拉取后拼接。
+ */
+export const JCC_MAX_PAGE_SIZE = 20;
 
 const POOL_KEY = "jccAccountPool";
 const INDEX_KEY = "jccAccountIndex";
@@ -319,6 +329,11 @@ export async function jccMatchPage({
   size = 20,
   queueId = 0,
 }) {
+  // 服务端单页上限 20，超过会被拒（「请不要调试接口」）
+  const pageSize = Math.min(
+    Math.max(1, Number(size) || JCC_MAX_PAGE_SIZE),
+    JCC_MAX_PAGE_SIZE
+  );
   const raw = await authedRequest("/league/getRecordPage", {
     query: {
       id: puuid,
@@ -326,7 +341,7 @@ export async function jccMatchPage({
       area: area || JCC_AREA_CACHE.get(String(puuid)) || areaNameOf(areaId),
       queue: queueId || 0,
       pageNumber: page,
-      pageSize: size,
+      pageSize,
     },
   });
   const seen = new Set();
@@ -341,7 +356,7 @@ export async function jccMatchPage({
       return true;
     })
     .sort((a, b) => (b.gameStartTimestamp || 0) - (a.gameStartTimestamp || 0))
-    .slice(0, Math.max(1, Number(size) || 20));
+    .slice(0, pageSize);
 }
 
 /** 解析召唤师 → { puuid, info, area }（大区名用接口回传的，避免灰度大区名不一致） */
@@ -380,7 +395,7 @@ function regionKeyOfAreaName(areaName) {
 
 /**
  * 拉取玩家完整数据，结构与其他地址适配器对齐：
- * { puuid, serverId, base, matchHistory, statistics, ranks, assets }
+ * { puuid, serverId, base, matchHistory, statistics, rankedQueues }
  */
 export async function jccFetchPlayerFull({
   gameName,
@@ -397,24 +412,54 @@ export async function jccFetchPlayerFull({
   const serverId = regionKeyOfAreaName(playerArea) || regionKeyOf(areaId);
   const matchCount = Math.max(1, Number(count) || 20);
 
-  // 战绩是主链路；段位/资产只用于详情页，失败不影响查询
-  const [rawMatches, rankResult, assetResult] = await Promise.all([
-    authedRequest("/league/getRecordPage", {
-      query: {
-        id: puuid,
-        area: playerArea,
-        queue: queueId || 0,
-        pageNumber: 1,
-        pageSize: matchCount,
-      },
-    }),
+  // 段位只用于卡片「排位」区块，失败不影响查询
+  const fetchRank = () =>
     authedRequest("/league/getUserRank", {
       query: { id: puuid, area: playerArea },
-    }).catch(() => null),
-    authedRequest("/league/getUserAssets", {
-      query: { id: puuid, area: playerArea },
-    }).catch(() => null),
-  ]);
+    }).catch(() => null);
+
+  let rawMatches = [];
+  let rankResult = null;
+  if (matchCount <= JCC_MAX_PAGE_SIZE) {
+    // 单页够用：战绩与段位并行，少一次往返
+    [rawMatches, rankResult] = await Promise.all([
+      authedRequest("/league/getRecordPage", {
+        query: {
+          id: puuid,
+          area: playerArea,
+          queue: queueId || 0,
+          pageNumber: 1,
+          pageSize: matchCount,
+        },
+      }),
+      fetchRank(),
+    ]);
+  } else {
+    // 超过单页上限（如用户输入 50/100 条）：固定 20 一页、页码连续，串行拉取后拼接。
+    // 每页条数固定才能让服务端的偏移量稳定（(pageNumber-1)*pageSize），避免重复/漏页。
+    const pages = [];
+    let loaded = 0;
+    let pageNumber = 1;
+    while (loaded < matchCount) {
+      const list = await authedRequest("/league/getRecordPage", {
+        query: {
+          id: puuid,
+          area: playerArea,
+          queue: queueId || 0,
+          pageNumber,
+          pageSize: JCC_MAX_PAGE_SIZE,
+        },
+      });
+      const rows = Array.isArray(list) ? list : [];
+      pages.push(...rows);
+      loaded += rows.length;
+      // 空页或不满一页说明已经到底
+      if (rows.length < JCC_MAX_PAGE_SIZE) break;
+      pageNumber += 1;
+    }
+    rawMatches = pages;
+    rankResult = await fetchRank();
+  }
 
   const seen = new Set();
   const matchHistory = (Array.isArray(rawMatches) ? rawMatches : [])
@@ -429,7 +474,8 @@ export async function jccFetchPlayerFull({
     .slice(0, matchCount);
 
   const ranks = rankResult?.queues || rankResult?.ranks || [];
-  const assets = assetResult?.assets || assetResult || undefined;
+  const rankedQueues = jccRankedQueueList(ranks);
+  const regionName = playerArea || areaNameOf(areaId);
 
   return {
     puuid,
@@ -445,14 +491,17 @@ export async function jccFetchPlayerFull({
       level: info?.level ?? info?.summonerLevel,
       gameName: info?.name || gameName,
       tagLine: info?.tagLine || tagLine,
-      regionName: playerArea,
+      // 大区名（如「联盟一区」）：服务端自动匹配后回传，页面直接展示
+      regionName,
       privacy: info?.privacy ?? null,
       lastGameDate: info?.lastGameDate ?? null,
+      // 全部段位队列（含未定级/0 场）：卡片「排位」区块读 recordData.rankedQueues
+      rankedQueues,
     },
+    rankedQueues,
     matchHistory,
     statistics: buildWuwanMatchStatistics(matchHistory, puuid),
     ranks,
-    assets,
   };
 }
 
@@ -462,8 +511,9 @@ export async function jccFetchPlayerFull({
 
 /**
  * 云顶接口 /league/getTftRecordPage 与普通战绩同一套分页参数
- * （id/area/queue/pageNumber/pageSize），实测 pageSize 10/15/20 均按量返回、
- * 第 2 页与第 1 页无重叠，因此可以直接拿来做真实分页。
+ * （id/area/queue/pageNumber/pageSize）：实测 pageSize 10/15/20 均按量返回、
+ * 第 2/3 页与第 1 页无重叠；传 30 返回 code 500「请不要调试接口」，
+ * 因此单页以 JCC_MAX_PAGE_SIZE(20) 为上限。
  */
 const JCC_TFT_PAGE_SIZE = 20;
 const JCC_TFT_CACHE = new Map();
@@ -540,13 +590,21 @@ function jccTftRankList(queues = []) {
   });
 }
 
-/** 排位队列段位（单双排/灵活组排/云顶等），没打过的队列不展示 */
+/** 已下线队列：RANKED_PREMADE_5x5/RANKED_TEAM_5x5 已不再产出数据，留在列表里只是噪音 */
+const JCC_LEGACY_RANK_QUEUES = ["RANKED_PREMADE_5x5", "RANKED_TEAM_5x5"];
+
+/**
+ * 排位队列段位（单双排/灵活组排/云顶排位/双人云顶…）。
+ * 未定级（接口不返回 tier）或 0 场的队列也要展示——云顶卡片「排位」区块靠它渲染，
+ * 否则新号/未定位的号会整块空白；此时用定位赛进度（provisional*）说明状态。
+ */
 function jccRankedQueueList(queues = []) {
   const orderIndex = queueType => {
     const index = JCC_RANK_QUEUE_ORDER.indexOf(queueType);
     return index < 0 ? 99 : index;
   };
-  return queues
+  const list = queues
+    .filter(rank => rank && !JCC_LEGACY_RANK_QUEUES.includes(rank.queueType))
     .slice()
     .sort((a, b) => orderIndex(a?.queueType) - orderIndex(b?.queueType))
     .map(rank => {
@@ -554,18 +612,47 @@ function jccRankedQueueList(queues = []) {
       const losses = Number(rank?.losses) || 0;
       const played = wins + losses;
       const tier = lesoTftRankText(rank);
-      if (tier === "未定级" && !played) return null;
+      const highestTierCode = String(rank?.highestTier || "").toUpperCase();
       return {
         queueType: rank?.queueType,
         label: JCC_RANK_QUEUE_LABEL[rank?.queueType] || "排位",
         tier,
+        // 未定级时卡片不展示胜点，改展示定位赛进度
+        isUnranked: tier === "未定级",
         leaguePoints: Number(rank?.leaguePoints) || 0,
+        total: played,
+        played,
         wins,
         losses,
-        rate: played ? ((wins / played) * 100).toFixed(0) : "",
+        // 0 场不展示胜率，改用下方的定位赛进度说明
+        rate: played ? ((wins / played) * 100).toFixed(2) : "",
+        winStreak: Number(rank?.winStreak) || 0,
+        nextPoints: Number(rank?.leaguePointsToNextRank) || 0,
+        cumulativeLp: Number(rank?.cumulativeLp) || 0,
+        provisionalRemaining: Number(rank?.provisionalGamesRemaining) || 0,
+        provisionalThreshold: Number(rank?.provisionalGameThreshold) || 0,
+        highestTier:
+          highestTierCode && highestTierCode !== "NONE"
+            ? lesoTftRankText({ tier: highestTierCode })
+            : "",
+        highestRank: String(rank?.highestRank || ""),
       };
-    })
-    .filter(Boolean);
+    });
+  // JADE_RANKED_SOLO_5x5 与 RANKED_SOLO_5x5 都叫「单双排」，只保留一条：
+  // 优先场次多的，其次定位赛进度更完整的（JADE 旧队列常是一条 0/0 的空壳）
+  const byLabel = new Map();
+  list.forEach(item => {
+    const prev = byLabel.get(item.label);
+    if (
+      !prev ||
+      item.total > prev.total ||
+      (item.total === prev.total &&
+        item.provisionalThreshold > prev.provisionalThreshold)
+    ) {
+      byLabel.set(item.label, item);
+    }
+  });
+  return [...byLabel.values()];
 }
 
 /** 按页拉云顶战绩，返回 normalizeLesoTftMatch 结构（含 8 人阵容，可直出详情） */
@@ -584,20 +671,25 @@ export async function jccTftRecordPage({
       area: area || JCC_AREA_CACHE.get(String(puuid)) || areaNameOf(areaId),
       queue: queueId || 0,
       pageNumber: Math.max(1, Number(page) || 1),
-      pageSize: Math.max(1, Number(size) || JCC_TFT_PAGE_SIZE),
+      // 服务端单页上限 20（30 会被拒：「请不要调试接口」）
+      pageSize: Math.min(
+        Math.max(1, Number(size) || JCC_TFT_PAGE_SIZE),
+        JCC_MAX_PAGE_SIZE
+      ),
     },
   });
   return (Array.isArray(raw) ? raw : [])
     .map(item => item?.json || item)
     .map(match => normalizeLesoTftMatch(match, puuid))
     .filter(Boolean)
-    .sort((a, b) => (b.gameCreation || 0) - (a.gameCreation || 0));
+    .sort((a, b) => (b.gameCreation || 0) - (a.gameCreation || 0))
+    .slice(0, Math.min(Math.max(1, Number(size) || JCC_TFT_PAGE_SIZE), JCC_MAX_PAGE_SIZE));
 }
 
 /**
  * 云顶列表数据，输出结构与 lesoFetchYundingRecord 同构，页面可直接复用。
- * - page > 0：真实分页，只请求该页（size = count）
- * - page = 0：从第一页连续拉取直到凑够 count 条
+ * - page > 0：真实分页，只请求该页（每页最多 20 条）
+ * - page = 0：从第一页连续拉取直到凑够 count 条（每页最多 20 条）
  * 传入 puuid 可跳过解析召唤师，翻页时少一次请求。
  */
 export async function jccFetchYundingRecord({
@@ -639,17 +731,19 @@ export async function jccFetchYundingRecord({
   };
 
   if (realPage > 0) {
+    // 单页最多 20 条；用户要 50 条时也按 20 取一页，再由上层多页拼接
+    const pageSize = Math.min(total, JCC_MAX_PAGE_SIZE);
     const list = await jccTftRecordPage({
       puuid,
       areaId,
       area: playerArea,
       page: realPage,
-      size: total,
+      size: pageSize,
     });
-    hasMore = list.length >= total;
+    hasMore = list.length >= pageSize;
     collect(list);
   } else {
-    const size = Math.min(total, JCC_TFT_PAGE_SIZE);
+    const size = Math.min(total, JCC_MAX_PAGE_SIZE);
     for (let pageNumber = 1; matches.length < total; pageNumber += 1) {
       const list = await jccTftRecordPage({
         puuid,
@@ -736,6 +830,8 @@ export async function jccFetchYundingRecord({
     __jccTft: true,
     puuid,
     areaId,
+    // 大区名（服务端自动匹配回传，如「联盟一区」），云顶历史页直接展示
+    regionName: playerArea || areaNameOf(areaId),
     areaName: playerArea,
     name: gameName,
     tagLine,

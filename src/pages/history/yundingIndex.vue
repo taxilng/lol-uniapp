@@ -34,6 +34,11 @@
             <text class="text-xs ml-2 text-gray-800"
               >V{{ recordData.level }}</text
             >
+            <text
+              v-if="recordData.regionName"
+              class="text-xs ml-2 px-1 rounded bg-slate-200 text-gray-600"
+              >{{ recordData.regionName }}</text
+            >
           </view>
           <view
             class="message-detail text-xs"
@@ -234,13 +239,25 @@ function currentSourceKey() {
 
 /** 把重新拉取的列表写回页面 / store / localStorage，并同步 TFT 详情缓存 */
 function applyFetchedRecord(next) {
-  recordData.value = next;
-  historyStore.setHistoryList(next);
-  uni.setStorageSync("YundingRecord", JSON.stringify(next));
-  uni.setStorageSync("yundingListCache", JSON.stringify(slimYundingList(next)));
+  const prev = recordData.value || {};
+  // 真实分页时带 puuid 跳过了解析召唤师，适配器拿不到头像/等级/大区，
+  // 用上一页已渲染的值兜底，避免翻页后头像变空
+  recordData.value = {
+    ...next,
+    iconId: next.iconId || prev.iconId,
+    level: next.level || prev.level,
+    regionName: next.regionName || prev.regionName,
+    areaName: next.areaName || prev.areaName,
+  };
+  historyStore.setHistoryList(recordData.value);
+  uni.setStorageSync("YundingRecord", JSON.stringify(recordData.value));
+  uni.setStorageSync(
+    "yundingListCache",
+    JSON.stringify(slimYundingList(recordData.value))
+  );
   const getter = PAGE_MATCH_GETTERS[currentSourceKey()];
   if (getter) {
-    const allMatches = (next.data || [])
+    const allMatches = (recordData.value.data || [])
       .map(item => getter(item.game_id))
       .filter(Boolean);
     saveAllTftMatches(allMatches);
