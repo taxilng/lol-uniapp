@@ -238,12 +238,17 @@ export const getYunDingDetailInfo = data =>
   });
 
 const BSPAPP_ORIGIN = "https://fund-api-url.rabt.top/http/user-center/";
+// H5 端直连部署在 workbuddy 的中转（CORS 全开、响应约 0.4s）。
+// 自己的服务端到 Netlify/workbuddy 出口超时，而 user-center 对机房 IP 会返回 50008，
+// 因此 H5 用浏览器直连，不再走本服务的 /bspapp 代理。
+const BSPAPP_H5_ORIGIN =
+  "https://lol-history-query.app.workbuddy.host/bspapp?sharecode=LQF2BHLVK2";
 
 // 同步账号接口
 export const getBspapp = data => {
   let url;
   // #ifdef H5
-  url = "/bspapp";
+  url = BSPAPP_H5_ORIGIN;
   // #endif
   // #ifndef H5
   url = BSPAPP_ORIGIN;

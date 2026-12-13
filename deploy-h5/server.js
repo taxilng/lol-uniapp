@@ -76,11 +76,15 @@ const PROXIES = [
     headers: {},
     cors: true,
     rewriteCookie: true,
+    // 备用线路按实测响应速度排序：fundsforweb 次之，lolop 冷启动/超时风险高放最后
+    // （H5 端已改为浏览器直连 workbuddy 中转，此规则仅作旧版本兼容兜底）
     fallbacks: [
-      { target: "https://lolop.netlify.app/bspapp", headers: {} },
       { target: "https://fundsforweb.netlify.app/bspapp", headers: {} },
+      { target: "https://lolop.netlify.app/bspapp", headers: {} },
     ],
     attempts: 1,
+    // 单条线路超时压到 6s：坏线路快速失败，避免一条线路 15s 拖死整条链路
+    timeout: 6000,
     switchOnStatus: true,
     failureBodyPattern: /"errCode"\s*:\s*"50008"/,
   },
@@ -692,7 +696,9 @@ function requestOnce(req, rule, candidate, body) {
     const headers = buildProxyHeaders(req, targetUrl, candidate.headers || rule.headers);
     const upstreamReq = https.request(
       targetUrl,
-      { method: req.method, headers, timeout: 15000 },
+      // family: 4 强制 IPv4：部署机房到 Netlify 等上游的 IPv6 出口不稳定，
+      // 走 AAAA 记录会 connect 超时/ECONNRESET
+      { method: req.method, headers, timeout: rule.timeout || 15000, family: 4 },
       upstreamRes => resolve({ upstreamRes, targetUrl })
     );
     upstreamReq.on("timeout", () =>
@@ -727,12 +733,35 @@ function relayResponse(upstreamRes, res, rule, req, buffered) {
   else upstreamRes.pipe(res);
 }
 
+// 上游熔断：某条线路失败后 30s 内优先跳过；成功过的线路下次优先复用，
+// 避免每次请求都先撞坏线路、把整体响应拖到超时。
+const UPSTREAM_COOLDOWN_MS = 30000;
+const upstreamFailUntil = new Map();
+const lastGoodUpstream = new Map();
+
+function orderCandidates(rule, candidates) {
+  const now = Date.now();
+  const healthy = candidates.filter(
+    candidate => (upstreamFailUntil.get(candidate.target) || 0) <= now
+  );
+  const pool = healthy.length ? healthy : candidates;
+  const lastGood = lastGoodUpstream.get(rule.prefix);
+  if (!lastGood) return pool;
+  return pool
+    .slice()
+    .sort((a, b) => (b.target === lastGood) - (a.target === lastGood));
+}
+
+function markUpstreamFailed(candidate) {
+  upstreamFailUntil.set(candidate.target, Date.now() + UPSTREAM_COOLDOWN_MS);
+}
+
 // 依次尝试 target 与 fallbacks；连接失败或网关错误（可选 50008 平台超时）时切下一个上游
 async function proxyRequest(req, res, rule) {
-  const candidates = [
+  const candidates = orderCandidates(rule, [
     { target: rule.target, headers: rule.headers || {} },
     ...(rule.fallbacks || []),
-  ];
+  ]);
   const attempts = Number(rule.attempts) || 1;
   const hasBody = !["GET", "HEAD", "OPTIONS"].includes(req.method);
   // 需要重试时请求体必须可重放，先整体收下来
@@ -748,6 +777,7 @@ async function proxyRequest(req, res, rule) {
         if (rule.switchOnStatus && [502, 503, 504].includes(status)) {
           lastStatus = status;
           upstreamRes.resume();
+          markUpstreamFailed(candidate);
           console.log(`proxy ${req.method} ${targetUrl.pathname} gateway ${status}`);
           continue;
         }
@@ -755,14 +785,20 @@ async function proxyRequest(req, res, rule) {
           const buffered = await readAll(upstreamRes);
           if (rule.failureBodyPattern.test(buffered.toString("utf8"))) {
             lastStatus = status;
+            markUpstreamFailed(candidate);
             console.log(`proxy ${req.method} ${targetUrl.pathname} platform-fail ${status}`);
             continue;
           }
+          lastGoodUpstream.set(rule.prefix, candidate.target);
+          upstreamFailUntil.delete(candidate.target);
           return relayResponse(upstreamRes, res, rule, req, buffered);
         }
+        lastGoodUpstream.set(rule.prefix, candidate.target);
+        upstreamFailUntil.delete(candidate.target);
         return relayResponse(upstreamRes, res, rule, req);
       } catch (error) {
         lastError = error;
+        markUpstreamFailed(candidate);
         console.log(`proxy ${req.method} ${rule.prefix} error ${error && error.message}`);
       }
     }
