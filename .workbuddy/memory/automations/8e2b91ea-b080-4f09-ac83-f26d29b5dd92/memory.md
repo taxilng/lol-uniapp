@@ -25,3 +25,5 @@
 - 2026-12-14 14:20：远端 main 仍为 `5be05b436199c4380a2c4b55c8f8f66ffcdd69da`，与 last-deployed-sha 相同，无新提交；未执行 fetch/构建/同步/发布，未改动任何文件。
 - 2026-12-14 15:00：远端 main 仍为 `5be05b436199c4380a2c4b55c8f8f66ffcdd69da`，与 last-deployed-sha 相同，无新提交；未执行 fetch/构建/同步/发布，未改动任何文件。
 - 2026-12-14 16:00：远端 main 仍为 `5be05b436199c4380a2c4b55c8f8f66ffcdd69da`，与 last-deployed-sha 相同，无新提交；未执行 fetch/构建/同步/发布，未改动任何文件。
+- 2026-12-14 17:00：远端 main 仍为 `e74773432e3180d968240887a9258fee8907db44`，与 last-deployed-sha 相同，无新提交；未执行 fetch/构建/同步/发布，未改动任何文件。
+- 2026-12-14 16:45（用户手动追加）：远端 main 更新到 `e74773432e3180d968240887a9258fee8907db44`（feat: 新增地址7 mylol 云函数支持，可查询隐藏战绩；server.js 新增 /mylol-check /mylol-summoner /mylol-matches 代理路由，并更新前端 haitunAdapter 等 18 个文件）。fetch + ff-only merge 显示 Already up to date（本地 HEAD 已一致，工作区干净）；server.js 语法检查通过；`npm run build:h5` 成功；旧 public 备份为 `dist/build/h5-public-backup-20261214164444`，rsync 全量同步 81 个文件并排除 .DS_Store，netlify.toml/edge-functions 保留，server.js/start.sh/.env.haitun.local 未改动。发布到原链接成功，链接未变。验证通过（cookie jar + sharecode）：首页 200、历史空参 400、历史假召唤师 502「未找到该玩家」（非 503）、新增 /mylol-check 空参 400 确认新路由已上线。已更新 last-deployed-sha 为 e747734。

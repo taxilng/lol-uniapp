@@ -371,25 +371,6 @@
             </view>
           </template>
         </view>
-        <view v-if="activeTab === 1" class="tab-panel">
-          <view class="form-stack">
-            <uv-input
-              v-model="checkinCode"
-              placeholder="请输入公众号获取的签到口令"
-              border="bottom"
-              clearable
-            ></uv-input>
-          </view>
-          <view class="action-row">
-            <uv-button
-              size="small"
-              type="primary"
-              text="签到"
-              :loading="checkinLoading"
-              @click="checkinIN"
-            ></uv-button>
-          </view>
-        </view>
       </view>
     </view>
 
@@ -495,12 +476,21 @@
             ></uv-icon>
           </view>
           <view v-if="czjPoolVisible" class="expand-area pool-content">
+            <view class="form-stack" style="margin-bottom: 8px;">
+              <uv-input
+                v-model="checkinCode"
+                placeholder="签到口令（公众号获取）"
+                border="bottom"
+                clearable
+                @blur="saveCheckinCode"
+              ></uv-input>
+            </view>
             <view class="account-table">
               <view class="account-table-row account-table-head">
                 <text class="flex-1">账号</text>
                 <text class="flex-1">状态</text>
                 <text class="flex-1">剩余次数</text>
-                <text class="w-20 text-center">操作</text>
+                <text class="w-28 text-center">操作</text>
               </view>
               <view
                 v-for="acc in czjAccountRows"
@@ -512,7 +502,15 @@
                 <text class="flex-1 account-name">{{ acc.name }}</text>
                 <text class="flex-1 account-muted">{{ acc.status }}</text>
                 <text class="flex-1 account-quota">{{ acc.quotaText }}</text>
-                <view class="w-20 flex justify-center" @click.stop>
+                <view class="w-28 flex justify-center gap-1" @click.stop>
+                  <uv-button
+                    size="small"
+                    :plain="true"
+                    type="warning"
+                    text="签到"
+                    :loading="acc.checkinLoading"
+                    @click="checkinCzjAccount(acc)"
+                  ></uv-button>
                   <uv-button
                     size="small"
                     :plain="true"
@@ -914,6 +912,7 @@ function goHome() {
 
 onMounted(() => {
   init();
+  initCheckinCode();
   buildCzjRows(getCzjCurrentAccount(), false);
   buildWuwanWebRows();
   buildJccRows();
@@ -1070,6 +1069,8 @@ const czjPoolVisible = ref(false);
 const czjAccountRows = ref([]);
 // 已查询到的账号额度，切换账号时不清空
 const czjAccountCache = ref({});
+// 当前正在签到的账号（单个签到防重复点击）
+const czjCheckinAccount = ref("");
 
 const czjAccountInput = ref("");
 const czjPasswordInput = ref("");
@@ -1110,14 +1111,17 @@ function deleteCzjAccount(acc) {
 }
 
 function buildCzjRows(currentName, currentOk = true) {
+  const checking = czjCheckinAccount.value;
   czjAccountRows.value = getCzjAccountPool().map(name => {
     const cache = czjAccountCache.value[name];
+    const checkinLoading = name === checking;
     if (isCzjAccountBanned(name)) {
       return {
         name,
         current: name === currentName,
         status: "已封禁",
         quotaText: cache?.quotaText || "--",
+        checkinLoading,
       };
     }
     if (name === currentName) {
@@ -1126,6 +1130,7 @@ function buildCzjRows(currentName, currentOk = true) {
         current: true,
         status: !currentOk ? "未登录" : cache?.exhausted ? "已用完" : "已登录",
         quotaText: cache?.quotaText || "--",
+        checkinLoading,
       };
     }
     return {
@@ -1133,6 +1138,7 @@ function buildCzjRows(currentName, currentOk = true) {
       current: false,
       status: cache ? (cache.exhausted ? "已用完" : "待切换") : "未查询",
       quotaText: cache?.quotaText || "--",
+      checkinLoading,
     };
   });
 }
@@ -2078,71 +2084,74 @@ const tabAccountList = [
     name: "同步账号",
     value: "synchronous",
   },
-  {
-    name: "每日签到",
-    value: "checkin",
-  },
 ];
 
-// 每日签到（峡谷查个分）
+// 每日签到（峡谷查个分）—— 单个账号签到
+const CZJ_CHECKIN_CODE_KEY = "czjCheckinCode";
 const checkinCode = ref("");
-const checkinLoading = ref(false);
 
-async function checkinIN() {
+function initCheckinCode() {
+  checkinCode.value = uni.getStorageSync(CZJ_CHECKIN_CODE_KEY) || "";
+}
+
+function saveCheckinCode() {
+  const code = checkinCode.value.trim();
+  uni.setStorageSync(CZJ_CHECKIN_CODE_KEY, code);
+}
+
+async function checkinCzjAccount(acc) {
+  const targetAccount = acc?.name;
+  if (!targetAccount) return;
+  if (czjCheckinAccount.value) return; // 防止重复点击
+
   const code = checkinCode.value.trim();
   if (!code) {
-    uni.showToast({ title: "请输入签到口令", icon: "none" });
+    uni.showToast({ title: "请先输入签到口令", icon: "none" });
     return;
   }
-  const accountPool = getCzjAccountPool();
-  if (!accountPool.length) {
-    uni.showToast({ title: "请先添加查战绩账号", icon: "none" });
-    return;
-  }
+  saveCheckinCode();
+
+  czjCheckinAccount.value = targetAccount;
+  buildCzjRows();
+  uni.showLoading({ title: `签到 ${targetAccount}...` });
 
   const originalAccount = getCzjCurrentAccount();
-  const results = [];
-  let hasFailure = false;
-
-  checkinLoading.value = true;
-  uni.showLoading({ title: `签到 1/${accountPool.length}...` });
   try {
-    for (let index = 0; index < accountPool.length; index += 1) {
-      const account = accountPool[index];
-      uni.showLoading({
-        title: `签到 ${index + 1}/${accountPool.length}...`,
+    if (targetAccount !== originalAccount) {
+      setCzjCurrentAccount(targetAccount);
+    }
+    try {
+      const res = await czjCheckin(code);
+      const alreadyCheckedIn =
+        res?.data?.alreadyCheckedIn ||
+        /已签到|已领取|重复签到/.test(
+          String(res?.message || res?.data?.message || "")
+        );
+      uni.showToast({
+        title: alreadyCheckedIn ? "今日已签到" : "签到成功",
+        icon: "success",
       });
-      if (!setCzjCurrentAccount(account)) {
-        hasFailure = true;
-        results.push(`${account}：失败，账号不存在`);
-        continue;
+    } catch (error) {
+      const errMsg = error?.message || "签到失败";
+      if (errMsg.length > 18) {
+        uni.showModal({
+          title: "签到失败",
+          content: errMsg,
+          showCancel: false,
+        });
+      } else {
+        uni.showToast({ title: errMsg, icon: "none" });
       }
-      try {
-        const res = await czjCheckin(code);
-        const alreadyCheckedIn = res?.data?.alreadyCheckedIn;
-        results.push(
-          `${account}：${alreadyCheckedIn ? "今日已签到" : "签到成功"}`
-        );
-      } catch (error) {
-        hasFailure = true;
-        results.push(
-          `${account}：失败，${error?.message || "签到失败，请稍后重试"}`
-        );
+    } finally {
+      if (targetAccount !== originalAccount && originalAccount) {
+        setCzjCurrentAccount(originalAccount);
       }
     }
   } finally {
-    if (originalAccount) setCzjCurrentAccount(originalAccount);
-    checkinLoading.value = false;
+    czjCheckinAccount.value = "";
+    buildCzjRows();
     uni.hideLoading();
   }
-
-  if (!hasFailure) checkinCode.value = "";
-  await refreshCzjAccount(false, () => {});
-  uni.showModal({
-    title: hasFailure ? "签到完成（部分失败）" : "全部签到完成",
-    content: results.join("\n"),
-    showCancel: false,
-  });
 }
 
 // 同步账号

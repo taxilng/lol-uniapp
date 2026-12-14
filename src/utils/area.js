@@ -488,9 +488,8 @@ export const jccBase = `https://cha.888mb.cn`;
  */
 const IS_DEV_BUILD = !!(import.meta.env && import.meta.env.DEV);
 
-// 地址7（我的战绩小助手 · 最近40场）：只在开发环境可见，
-// 正式打包的 H5 / 小程序 / APP 都隐藏
-const HIDE_ADDR7 = !IS_DEV_BUILD;
+// 地址7（我的战绩小助手 · 最近40场）：全平台可见
+const HIDE_ADDR7 = false;
 
 // 地址6（吾玩战绩）：微信小程序端隐藏，H5 / APP 可见
 // #ifdef MP-WEIXIN
