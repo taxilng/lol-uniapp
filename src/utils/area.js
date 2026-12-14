@@ -552,7 +552,7 @@ const commonBaseUrlList = [
 export const baseUrlList = [
   ...commonBaseUrlList,
   { name: "地址6", label: "地址6 · 吾玩战绩", value: wuwanBase, hidden: HIDE_ADDR6 },
-  { name: "地址7", label: "地址7 · 最近40场", value: haitunBase, hidden: HIDE_ADDR7 },
+  { name: "地址7", label: "地址7 · 战绩小助手", value: haitunBase, hidden: HIDE_ADDR7 },
   { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
   { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
 ];
@@ -561,7 +561,7 @@ export const baseUrlList = [
 export const baseUrlList = [
   ...commonBaseUrlList,
   { name: "地址6", label: "地址6 · 吾玩战绩", value: "https://cha.lolcha.cn", hidden: HIDE_ADDR6 },
-  { name: "地址7", label: "地址7 · 最近40场", value: haitunBase, hidden: HIDE_ADDR7 },
+  { name: "地址7", label: "地址7 · 战绩小助手", value: haitunBase, hidden: HIDE_ADDR7 },
   { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
   { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
 ];
@@ -570,7 +570,7 @@ export const baseUrlList = [
 export const baseUrlList = [
   ...commonBaseUrlList,
   { name: "地址6", label: "地址6 · 吾玩战绩", value: "https://cha.lolcha.cn", hidden: HIDE_ADDR6 },
-  { name: "地址7", label: "地址7 · 最近40场", value: haitunBase, hidden: HIDE_ADDR7 },
+  { name: "地址7", label: "地址7 · 战绩小助手", value: haitunBase, hidden: HIDE_ADDR7 },
   { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
   { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
 ];

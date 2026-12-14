@@ -3,6 +3,8 @@
 const APP_ID = "wx9906e2cbc3825763";
 const CLOUD_ENV = "cloudbase-8g2hb4u25a76c100";
 const CLOUD_FUNCTION = "lol-zhangmeng-api";
+// mylol 云函数：能查隐藏战绩，地址7专用
+const CLOUD_FUNCTION_MYLOL = "mylol";
 const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 1000;
 
@@ -373,6 +375,110 @@ async function tftDetail(request) {
   return json(200, { code: 0, data: result.data });
 }
 
+// ===== mylol 云函数（地址7专用：能查隐藏战绩）=====
+async function invokeMylol(payload) {
+  let token = await getToken();
+  const invoke = async () => {
+    const query = new URLSearchParams({
+      access_token: token,
+      env: CLOUD_ENV,
+      name: CLOUD_FUNCTION_MYLOL,
+    });
+    const response = await fetch(
+      `https://api.weixin.qq.com/tcb/invokecloudfunction?${query}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      }
+    );
+    return response.json();
+  };
+  let result = await invoke();
+  if ([40001, 40014, 42001].includes(Number(result?.errcode))) {
+    token = await getToken(true);
+    result = await invoke();
+  }
+  if (Number(result?.errcode) !== 0) {
+    const error = new Error(result?.errmsg || "调用 mylol 云函数失败");
+    error.status = 502;
+    throw error;
+  }
+  let data = result.resp_data;
+  if (typeof data === "string") data = JSON.parse(data);
+  return data || {};
+}
+
+async function mylolCheck(request) {
+  const body = await request.json();
+  const gameName = String(body.gameName || "").trim();
+  const tagLine = String(body.tagLine || "").trim();
+  if (!gameName) {
+    return json(400, { code: 400, message: "gameName 不能为空", data: null });
+  }
+  const result = await invokeMylol({
+    action: "check",
+    gameName,
+    tagLine,
+  });
+  if (Number(result?.code) !== 0) {
+    return json(502, {
+      code: result?.code || 502,
+      message: result?.message || result?.msg || "mylol check 失败",
+      data: null,
+    });
+  }
+  return json(200, { code: 0, data: result.data });
+}
+
+async function mylolSummoner(request) {
+  const body = await request.json();
+  const puuid = String(body.puuid || "").trim();
+  const re = String(body.re || "").trim();
+  if (!puuid) {
+    return json(400, { code: 400, message: "puuid 不能为空", data: null });
+  }
+  const result = await invokeMylol({
+    action: "summoner",
+    puuid,
+    re,
+  });
+  if (Number(result?.code) !== 0) {
+    return json(502, {
+      code: result?.code || 502,
+      message: result?.message || result?.msg || "mylol summoner 失败",
+      data: null,
+    });
+  }
+  return json(200, { code: 0, data: result.data });
+}
+
+async function mylolMatches(request) {
+  const body = await request.json();
+  const puuid = String(body.puuid || "").trim();
+  const re = String(body.re || "").trim();
+  const start = String(body.start ?? "0");
+  const tag = String(body.tag ?? "");
+  if (!puuid) {
+    return json(400, { code: 400, message: "puuid 不能为空", data: null });
+  }
+  const result = await invokeMylol({
+    action: "matches",
+    puuid,
+    re,
+    start,
+    tag,
+  });
+  if (Number(result?.code) !== 0) {
+    return json(502, {
+      code: result?.code || 502,
+      message: result?.message || result?.msg || "mylol matches 失败",
+      data: null,
+    });
+  }
+  return json(200, { code: 0, data: result.data });
+}
+
 export default async function handler(request) {
   if (request.method === "OPTIONS") {
     return new Response(null, {
@@ -394,6 +500,10 @@ export default async function handler(request) {
     if (pathname === "/haitun-profile") return await profile(request);
     if (pathname === "/haitun-tft-history") return await tftHistory(request);
     if (pathname === "/haitun-tft-detail") return await tftDetail(request);
+    // mylol 云函数路由（地址7专用：能查隐藏战绩）
+    if (pathname === "/mylol-check") return await mylolCheck(request);
+    if (pathname === "/mylol-summoner") return await mylolSummoner(request);
+    if (pathname === "/mylol-matches") return await mylolMatches(request);
     return json(404, { code: 404, message: "Not Found", data: null });
   } catch (error) {
     return json(Number(error?.status) || 500, {
@@ -411,5 +521,8 @@ export const config = {
     "/haitun-profile",
     "/haitun-tft-history",
     "/haitun-tft-detail",
+    "/mylol-check",
+    "/mylol-summoner",
+    "/mylol-matches",
   ],
 };

@@ -1,42 +1,34 @@
 import CryptoJS from "crypto-js";
-import { areaMap } from "@/utils/area";
+import { areaMap, platformMap } from "@/utils/area";
 
 /**
  * 「我的战绩小助手」微信小程序（wx9906e2cbc3825763）接口适配器
  *
- * 地址7：公开接口域名 https://lol.haitun.run（CORS 全开）
- *   POST /rest/loginByName  手机号 + 密码登录，换取 token（本接口本身不需要 token）
- *   POST /rest/search       解析召唤师 → puuid / lolId / areaId / 等级 / 段位
- *   POST /rest/gameLists    最近战绩窗口（不是完整历史；page=3 通常只剩 1 场）
- *   POST /rest/gameInfo     单场对局详情（wins / loses 两套完整 10 人 participants）
+ * 地址7：走 mylol 云函数（能查隐藏战绩！）
+ *   mylol 用 action 字段路由（check / summoner / matches），不用 path/httpMethod。
+ *   check    → 解析召唤师，返回 puuid / re（大区路由）
+ *   summoner → 玩家详情（等级 / 段位 / 隐私状态）
+ *   matches  → 战绩列表（一次返回 20 场，每场含完整 10 人 participants）
+ *   mylol 能查出 privacy=PRIVATE 的隐藏战绩玩家，lol-zhangmeng-api 查不到。
  *
- * 地址7 列表查询只调 /rest/gameLists 用概要组局（summaryOnly + summarySource="public"），
- * 不再逐场调 /rest/gameInfo；点开单局详情时再由 haitunHistoryEnrichMatchDetail
- * 调一次 gameInfo 补全 10 人数据（失败则保留概要视图，缺失字段已隐藏）。
+ * 地址8：走 lol-zhangmeng-api 云函数（不能查隐藏战绩）
+ *   POST /api/summoner     解析召唤师 → userId / scene / summonerName / areaName
+ *   POST /api/history      战绩列表（startIdx 游标分页，每次最多 10 条）
+ *   POST /api/detail       单场对局详情（10 人 participants + 全部强化）
+ *   POST /api/user_profile 玩家资料（等级 / IP位置 / 社区等级）
+ *   POST /api/home_card    英雄联盟生涯卡（段位 / 胜率 / 常用英雄）
+ *   POST /api/tft_card     云顶之弈生涯卡
  *
- * 地址8：完整历史来自「我的战绩小助手」云函数 /api/history，必须使用 startIdx 游标。
- *   微信小程序直连模式会使用设置页填写的 AppSecret 换取 access_token，
- *   再调用 invokecloudfunction；AppSecret 只保存在当前用户本机。
- *   关闭直连时，微信小程序、H5、APP 通过 /haitun-history、/haitun-detail、
- *   /haitun-profile 代理。
- *   单次请求最多返回 10 场（pageSize 传大值会被上游截断且 hasMore 判定失真），
- *   固定按 10 条/次请求，nextStartIdx = startIdx + 实际返回条数；
- *   需要更多时由 haitunHistoryFetchPlayerFull 循环递增 startIdx 分页拉取。
- * 云函数 /api/detail 提供真实 gameDuration、双方 10 人和全部强化；
- * 列表只调 /api/history 用概要组局（summaryOnly 标记），点开单局详情时
- * 再通过 haitunHistoryEnrichMatchDetail 查一次 /api/detail 补全 10 人数据。
- * 玩家资料和生涯来自 /api/summoner、/api/user_profile、/api/home_card、
- * /api/tft_card，在完整历史查询时并行聚合，单个资料接口失败不影响战绩主链路。
- * 地址7 的公开 gameLists 仍按 page/size 分页，地址8 使用独立游标链路；两者列表都只
- * 返回概要（summaryOnly），详情页再按各自接口补全。
+ * 地址7 和地址8 的区别：
+ *   地址7 走 mylol 云函数（能查隐藏战绩），matches 一次返回完整 10 人，不需要再查 detail；
+ *   地址8 走 lol-zhangmeng-api（不能查隐藏战绩），列表只返回概要，详情页再调 /api/detail。
+ *   地址7 用 page/size 分页（内部转换为 start 游标），地址8 用 startIdx 游标直接分页。
  *
- * 公共参数：appkey=888666、VersionCode=269、ver=7.2、plat/channel=ios、wgt=0、timestamp(秒)
- * 签名：按 key 排序拼 secret + key + value... + secret，MD5(UTF-8) 大写
- *   secret = 4e88520557f25a576452459f0738fe89
- *
- * token 策略：小程序云函数内置了一个公共查询账号，这里照做——首次请求自动登录，
- * token（30 天有效）缓存到本地，过期或服务端返回 301 时自动重登并重试一次。
- * 对外暴露 setHaitunAccount，方便日后换成自己的账号。
+ * 微信小程序直连模式（WECHAT_DIRECT_ENABLED）：
+ *   使用设置页填写的 AppSecret 换取 access_token，再调用 invokecloudfunction。
+ *   关闭直连时，微信小程序、H5、APP 通过代理（deploy-h5/server.js 或 netlify edge function）：
+ *   /mylol-check, /mylol-summoner, /mylol-matches（地址7）
+ *   /haitun-summoner, /haitun-history, /haitun-detail, /haitun-profile 等（地址8）
  *
  * 返回结构与 lesoFetchPlayerFull / czjFetchPlayerFull / wuwanWebFetchPlayerFull 对齐：
  *   { puuid, serverId, base, matchHistory, statistics, ranks }
@@ -77,6 +69,8 @@ const DEFAULT_ACCOUNT = {
 
 const WECHAT_CLOUD_ENV = "cloudbase-8g2hb4u25a76c100";
 const WECHAT_CLOUD_FUNCTION = "lol-zhangmeng-api";
+// mylol 云函数：能查隐藏战绩，地址7专用
+const WECHAT_CLOUD_FUNCTION_MYLOL = "mylol";
 const WECHAT_APP_ID = "wx9906e2cbc3825763";
 const WECHAT_TOKEN_URL = "https://api.weixin.qq.com/cgi-bin/token";
 const WECHAT_INVOKE_URL =
@@ -413,6 +407,303 @@ async function invokeWechatCloudFunction(payload) {
     }
   }
   return data || {};
+}
+
+// ===== mylol 云函数（地址7专用：能查隐藏战绩）=====
+// mylol 与 lol-zhangmeng-api 的区别：
+//   1. 云函数名是 mylol，不是 lol-zhangmeng-api
+//   2. 用 action 字段路由（check/summoner/matches），不用 path/httpMethod
+//   3. 能查隐藏战绩玩家（privacy=PRIVATE 也能返回完整 10 人数据）
+//   4. matches 一次返回完整 10 人 participants，不需要再逐场查 detail
+
+// mylol 直连模式：调用微信云函数 mylol
+async function invokeMylolCloudFunction(payload) {
+  if (!WECHAT_DIRECT_ENABLED) return null;
+
+  let token = await getWechatAccessToken();
+  const invoke = async accessToken => {
+    const query = buildQuery({
+      access_token: accessToken,
+      env: WECHAT_CLOUD_ENV,
+      name: WECHAT_CLOUD_FUNCTION_MYLOL,
+    });
+    return requestWechatApi(`${WECHAT_INVOKE_URL}?${query}`, {
+      method: "POST",
+      data: payload,
+    });
+  };
+
+  let result = await invoke(token);
+  if ([40001, 40014, 42001].includes(Number(result?.errcode))) {
+    token = await getWechatAccessToken(true);
+    result = await invoke(token);
+  }
+  if (Number(result?.errcode) !== 0) {
+    const error = new Error(
+      result?.errmsg || "调用 mylol 云函数失败，请检查 AppSecret"
+    );
+    error.code = result?.errcode || "MYLOL_INVOKE_FAILED";
+    error.data = result;
+    throw error;
+  }
+
+  let data = result.resp_data;
+  if (typeof data === "string") {
+    try {
+      data = JSON.parse(data);
+    } catch (error) {
+      throw new Error("mylol 云函数返回数据格式错误");
+    }
+  }
+  return data || {};
+}
+
+// mylol 代理模式：通过部署代理调 mylol 云函数
+function mylolBackendPost(path, data = {}) {
+  return new Promise((resolve, reject) => {
+    uni.request({
+      url: `${HAITUN_BACKEND_BASE}${path}`,
+      method: "POST",
+      data,
+      header: { "Content-Type": "application/json" },
+      timeout: 30000,
+      success: res => {
+        const payload = res?.data ?? {};
+        if (Number(res?.statusCode) >= 400 || Number(payload?.code) !== 0) {
+          const error = new Error(
+            payload?.message || `mylol 请求失败 (${res?.statusCode || 0})`
+          );
+          error.code = payload?.code || res?.statusCode;
+          error.data = payload;
+          reject(error);
+          return;
+        }
+        resolve(payload);
+      },
+      fail: error => reject(error),
+    });
+  });
+}
+
+// mylol check：解析召唤师 → puuid / re（大区路由）
+async function mylolCheck({ gameName, tagLine }) {
+  if (WECHAT_DIRECT_ENABLED) {
+    const result = await invokeMylolCloudFunction({
+      action: "check",
+      gameName,
+      tagLine,
+    });
+    if (!result || Number(result.code) !== 0) {
+      throw new Error(result?.message || result?.msg || "mylol check 失败");
+    }
+    return result.data;
+  }
+  const response = await mylolBackendPost("/mylol-check", { gameName, tagLine });
+  return response?.data;
+}
+
+// mylol summoner：获取玩家详情
+async function mylolSummoner({ puuid, re }) {
+  if (WECHAT_DIRECT_ENABLED) {
+    const result = await invokeMylolCloudFunction({
+      action: "summoner",
+      puuid,
+      re,
+    });
+    if (!result || Number(result.code) !== 0) {
+      throw new Error(result?.message || result?.msg || "mylol summoner 失败");
+    }
+    return result.data;
+  }
+  const response = await mylolBackendPost("/mylol-summoner", { puuid, re });
+  return response?.data;
+}
+
+// mylol matches：获取战绩列表（含完整 10 人 participants）
+async function mylolMatches({ puuid, re, start = "0", tag = "" }) {
+  if (WECHAT_DIRECT_ENABLED) {
+    const result = await invokeMylolCloudFunction({
+      action: "matches",
+      puuid,
+      re,
+      start: String(start),
+      tag,
+    });
+    if (!result || Number(result.code) !== 0) {
+      throw new Error(result?.message || result?.msg || "mylol matches 失败");
+    }
+    return result.data;
+  }
+  const response = await mylolBackendPost("/mylol-matches", {
+    puuid,
+    re,
+    start: String(start),
+    tag,
+  });
+  return response?.data;
+}
+
+// mylol 身份缓存（puuid/re 是稳定标识，缓存 6 小时）
+const mylolIdentityCache = new Map();
+const MYLOL_IDENTITY_TTL = 6 * 60 * 60 * 1000;
+
+async function mylolResolveIdentity({ gameName, tagLine }) {
+  const key = `${String(gameName || "").trim()}#${String(tagLine || "").trim()}`.toLowerCase();
+  const cached = mylolIdentityCache.get(key);
+  if (cached && Date.now() - cached.at < MYLOL_IDENTITY_TTL) {
+    return cached.data;
+  }
+  const checkData = await mylolCheck({ gameName, tagLine });
+  if (!checkData?.puuid) {
+    throw new Error("未找到该召唤师");
+  }
+  const identity = {
+    puuid: String(checkData.puuid),
+    re: String(checkData.re || ""),
+    gameName: checkData.game_name || gameName,
+    tagLine: checkData.tag_line || tagLine,
+    regionName: checkData.region_name || "",
+    arname: checkData.arname || "",
+    profileIconId: String(checkData.profile_icon_id || ""),
+    level: Number(checkData.level) || 0,
+  };
+  mylolIdentityCache.set(key, { at: Date.now(), data: identity });
+  return identity;
+}
+
+// 把 mylol 的玩家数据归一成 Match-V5 的 participant
+function normalizeMylolParticipant(player, options = {}) {
+  const items = Array.isArray(player?.items) ? player.items : [];
+  const spells = Array.isArray(player?.spells) ? player.spells : [];
+  const augments = Array.isArray(player?.augment_ids) ? player.augment_ids : [];
+  const damage = Number(player?.damage_dealt) || 0;
+  const damageTaken = Number(player?.damage_taken) || 0;
+  const teamDamageShare = Number(player?.team_damage_share) || 0;
+  const teamDamageTakenShare = Number(player?.team_damage_taken_share) || 0;
+  return {
+    puuid: String(player?.puuid || ""),
+    championId: Number(player?.champion_id) || 0,
+    spell1Id: Number(spells[0]?.id) || 0,
+    spell2Id: Number(spells[1]?.id) || 0,
+    item0: Number(items[0]?.id) || 0,
+    item1: Number(items[1]?.id) || 0,
+    item2: Number(items[2]?.id) || 0,
+    item3: Number(items[3]?.id) || 0,
+    item4: Number(items[4]?.id) || 0,
+    item5: Number(items[5]?.id) || 0,
+    item6: Number(items[6]?.id) || 0,
+    riotIdGameName: player?.game_name || "",
+    riotIdTagline: player?.tag_line || "",
+    summonerName: player?.display_name || `${player?.game_name || ""}#${player?.tag_line || ""}`,
+    teamId: Number(player?.team_id) || 0,
+    win: !!player?.win,
+    kills: Number(player?.kills) || 0,
+    deaths: Number(player?.deaths) || 0,
+    assists: Number(player?.assists) || 0,
+    champLevel: Number(player?.champion_level) || 0,
+    totalDamageDealtToChampions: damage,
+    physicalDamageDealtToChampions: damage,
+    magicDamageDealtToChampions: 0,
+    trueDamageDealtToChampions: 0,
+    totalDamageTaken: damageTaken,
+    physicalDamageTaken: damageTaken,
+    magicDamageTaken: 0,
+    trueDamageTaken: 0,
+    goldEarned: Number(player?.gold) || 0,
+    totalMinionsKilled: Number(player?.cs) || 0,
+    visionScore: Number(player?.vision_score) || 0,
+    pentaKills: 0,
+    largestMultiKill: 0,
+    largestKillingSpree: 0,
+    timeCCingOthers: 0,
+    profileIcon: Number(player?.profile_icon_id) || 0,
+    areaId: options.requestAreaId,
+    haitunAreaId: options.requestAreaId,
+    augments: augments.map(id => ({ id: Number(id) })),
+    playerAugment1: Number(augments[0]) || undefined,
+    playerAugment2: Number(augments[1]) || undefined,
+    playerAugment3: Number(augments[2]) || undefined,
+    playerAugment4: Number(augments[3]) || undefined,
+    playerAugment5: Number(augments[4]) || undefined,
+    playerAugment6: Number(augments[5]) || undefined,
+    challenges: {
+      teamDamagePercentage: teamDamageShare / 100,
+      damageTakenOnTeamPercentage: teamDamageTakenShare / 100,
+    },
+  };
+}
+
+// 把 mylol 的单场数据归一成 Match-V5 的 match 结构
+function buildMylolMatch(game, ctx) {
+  const player = game?.player || {};
+  const teams = Array.isArray(game?.teams) ? game.teams : [];
+  // 收集所有参与者（player 本身 + teams[].participants[]）
+  const allParticipants = [];
+  // 先加 player（is_current=true 的被查询者）
+  if (player?.puuid) {
+    allParticipants.push(normalizeMylolParticipant(player, { requestAreaId: ctx.requestAreaId }));
+  }
+  // 再加 teams 里的所有人
+  teams.forEach(team => {
+    const teamParticipants = Array.isArray(team?.participants) ? team.participants : [];
+    teamParticipants.forEach(p => {
+      if (p?.puuid && p?.puuid !== player?.puuid) {
+        allParticipants.push(
+          normalizeMylolParticipant(p, { requestAreaId: ctx.requestAreaId })
+        );
+      }
+    });
+  });
+  // 按 teamId 排序
+  allParticipants.sort((a, b) => a.teamId - b.teamId);
+  // 构建队伍统计
+  const teamIds = [...new Set(allParticipants.map(p => p.teamId))];
+  const teamsNormalized = teamIds.map(teamId => ({
+    teamId,
+    ...buildTeamInfo(allParticipants, teamId),
+  }));
+
+  return {
+    gameId: String(game?.game_id || game?.match_id || ""),
+    gameCreation: Number(game?.created_at) || 0,
+    gameStartTimestamp: Number(game?.created_at) || 0,
+    gameDuration: Number(game?.duration) || 0,
+    queueId: Number(game?.queue_id) || 0,
+    gameMode: game?.mode || "",
+    platformId: ctx.serverId,
+    areaId: ctx.areaId,
+    haitunAreaId: ctx.requestAreaId,
+    win: !!game?.win,
+    // mylol 已经返回完整 10 人，不需要再补详情
+    summaryOnly: false,
+    participants: allParticipants,
+    teams: teamsNormalized,
+  };
+}
+
+// mylol 战绩分页
+async function mylolHistoryPage({
+  puuid,
+  re,
+  start = 0,
+  ctx,
+}) {
+  const matchData = await mylolMatches({
+    puuid,
+    re,
+    start: String(start),
+    tag: "",
+  });
+  const games = Array.isArray(matchData?.games) ? matchData.games : [];
+  const matches = games.map(game => buildMylolMatch(game, ctx)).filter(Boolean);
+  // mylol 默认返回 20 场，没有明确的 hasMore 信号
+  // 返回数量 >= 20 时认为可能还有更多
+  return {
+    matches,
+    hasMore: games.length >= 20,
+    rawCount: games.length,
+    nextStartIdx: start + games.length,
+  };
 }
 
 function unwrapWechatCloudResult(result, fallbackMessage) {
@@ -819,8 +1110,7 @@ function setSummonerCache(key, value) {
   uni.setStorageSync(SUMMONER_CACHE_KEY, JSON.stringify(cache));
 }
 
-// 官方已作废小程序公共查询账号（/rest/loginByName 返回 code=102），身份解析改走
-// 微信云函数 /api/summoner（小程序/App 直连）或部署代理 /haitun-summoner（H5）。
+// 地址7 & 地址8 统一走云函数解析身份（不再依赖已废弃的 /rest/loginByName + /rest/search）
 async function haitunResolveIdentity({ gameName, tagLine }) {
   if (WECHAT_DIRECT_ENABLED) {
     return wxCloudResolveIdentity({ gameName, tagLine });
@@ -866,30 +1156,38 @@ async function buildSummonerFromCloud({ gameName, tagLine, areaId }) {
 }
 
 /**
- * H5/小程序：/haitun-profile 已包含头像、等级、大区、隐私等全部展示字段，
- * 云函数取数又由服务端按 gameName/tagLine 解析身份，client 侧不必再调 /haitun-summoner。
- * puuid 仅作「本人」占位标识，不需要真实 scene。
+ * H5/小程序：先用 /haitun-summoner 解析身份（云函数 /api/summoner），
+ * 再并行查 /haitun-profile 获取展示字段。profile 查不到（隐藏战绩等）
+ * 不阻塞身份解析，后续仍可正常拉取战绩列表。
  */
 async function buildSummonerFromProfile({ gameName, tagLine, areaId }) {
-  const career = await haitunFetchCareer({ gameName, tagLine });
-  if (!career) throw new Error("未找到该召唤师");
-  const areaName = career.areaName || "";
+  // 先解析身份（/haitun-summoner → 云函数 /api/summoner），这一步不依赖 profile
+  const identity = await haitunResolveIdentity({ gameName, tagLine });
+  // 再查生涯（profile），失败不阻塞
+  let career = null;
+  try {
+    career = await haitunFetchCareer({ gameName, tagLine });
+  } catch (error) {
+    console.log("查询战绩小助手玩家生涯失败，继续解析", error);
+  }
+  const areaName = identity?.areaName || career?.areaName || "";
   let paramAreaId = resolveAreaId(areaId, "");
   if (!paramAreaId) paramAreaId = resolveAreaId(areaName, "1");
   const finalAreaId = normalizeAreaId(paramAreaId, paramAreaId);
   return {
-    puuid: tagLine ? `${gameName}#${tagLine}` : gameName,
+    puuid: String(identity?.scene || ""),
     lolId: "",
     areaId: finalAreaId,
     haitunAreaId: paramAreaId,
     serverId: serverIdOf(finalAreaId),
     gameName,
     tagLine: tagLine || "",
-    summonerName: career.gameName || gameName,
-    profileIconId: career.profileIconId || "",
-    profileIconUrl: career.profileIconUrl || "",
-    summonerLevel: career.level ?? "",
-    isHide: !!career.isPrivate,
+    summonerName: identity?.summonerName || career?.gameName || gameName,
+    profileIconId:
+      identity?.profileIconId || career?.profileIconId || "",
+    profileIconUrl: career?.profileIconUrl || "",
+    summonerLevel: career?.level ?? "",
+    isHide: !!career?.isPrivate,
     career,
   };
 }
@@ -897,47 +1195,25 @@ async function buildSummonerFromProfile({ gameName, tagLine, areaId }) {
 /**
  * 解析召唤师 → { puuid, lolId, areaId, haitunAreaId, serverId, gameName, tagLine }
  * 结果按 `gameName#tagLine` 缓存（只缓存稳定的 puuid/lolId/areaId）
+ *
+ * 地址7 走 mylol 云函数（能查隐藏战绩），不再依赖 lol-zhangmeng-api。
  */
 export async function haitunResolveSummoner({ gameName, tagLine, areaId }) {
-  const name = tagLine ? `${gameName}#${tagLine}` : gameName;
-  const cacheKey = `${name}@${areaId ?? ""}`;
-  const cached = getSummonerCache()[cacheKey];
-  const paramAreaId = resolveAreaId(areaId);
-  let data;
-  if (cached?.puuid && cached?.lolId) {
-    data = cached;
-  } else {
-    // 地址7 保持原有的账号密码接口：公共账号失效时直接抛「账号或密码错误」，
-    // 等有可用账号后无需改代码即可恢复
-    const res = await haitunPost("/rest/search", {
-      name,
-      region: "cn",
-      areaId: paramAreaId,
-      lolId: "",
-    });
-    data = expectData(res, "未找到该召唤师");
-    if (data?.puuid && data?.lolId) {
-      // 缓存整个 search 响应：除 puuid/lolId/areaId 外还保留 profileIconId（列表头像）、
-      // summonerLevel（等级）、RANKED_*（段位）、isHide（隐私）、updateTime（在线时间），
-      // 早期版本只存 5 个身份字段导致缓存命中后头像/等级丢失
-      setSummonerCache(cacheKey, {
-        ...data,
-        gameName: data.gameName || gameName,
-        tagLine: data.tagLine || tagLine,
-      });
-    }
-  }
-  // data.areaId 是接口真实查询大区（例如 80），areaId 是页面展示大区（例如 3）。
-  // 两者不能混用：分页和详情请求必须使用 haitunAreaId。
-  const haitunAreaId = resolveAreaId(data.areaId, paramAreaId);
-  const finalAreaId = normalizeAreaId(haitunAreaId, paramAreaId);
+  // 走 mylol 云函数解析身份
+  const identity = await mylolResolveIdentity({ gameName, tagLine });
+  const finalAreaId = identity.re || "";
   return {
-    ...data,
+    puuid: identity.puuid,
+    lolId: "",
     areaId: finalAreaId,
-    haitunAreaId,
-    serverId: serverIdOf(finalAreaId),
-    gameName: data.gameName || gameName,
-    tagLine: data.tagLine || tagLine,
+    haitunAreaId: finalAreaId,
+    serverId: identity.re || "",
+    gameName: identity.gameName || gameName,
+    tagLine: identity.tagLine || tagLine,
+    profileIconId: identity.profileIconId || "",
+    summonerLevel: identity.level || 0,
+    isHide: false, // mylol 能查隐藏战绩，不需要标记为隐藏
+    career: null,
   };
 }
 
@@ -1524,7 +1800,7 @@ async function haitunOfficialDetail({
 }
 
 /**
- * 概要对局的详情补全（地址7 调 /rest/gameInfo，地址8 调云函数 /api/detail）：
+ * 概要对局的详情补全（地址7 & 地址8 统一调云函数 /api/detail）：
  * 列表里只有概要数据（summaryOnly），点开单局详情时再补全成 10 人完整 Match-V5。
  * match：列表里的 summaryOnly 对局（可被 handlerso1Data 加工过，但需保留 gameId）；
  * player：玩家上下文 { puuid, serverId, areaId, haitunAreaId, lolId, gameName, tagLine, nameInfoNew }。
@@ -1550,39 +1826,7 @@ export async function haitunHistoryEnrichMatchDetail(match, player = {}) {
     tagLine,
   };
 
-  // 地址7：列表只查了 gameLists，这里补调一次 gameInfo 拿 10 人数据
-  if (match.summarySource === "public") {
-    const mine = (Array.isArray(match.participants) ? match.participants : []).find(
-      p => p?.puuid === player.puuid
-    ) || match.participants?.[0];
-    const summary = {
-      gameId: match.gameId,
-      gameCreation: match.gameCreation ?? match.gameStartTimestamp,
-      gameDuration: match.gameDuration,
-      queueId: match.queueId,
-      gameModeId: match.gameModeId,
-      win: match.win,
-      championId: match.championId ?? mine?.championId,
-      summoner1Id: mine?.spell1Id,
-      summoner2Id: mine?.spell2Id,
-      kills: mine?.kills,
-      deaths: mine?.deaths,
-      assists: mine?.assists,
-    };
-    // 海克斯强化只在 gameLists 概要有，列表加工后存成 augmentIds，这里还原
-    (Array.isArray(match.augmentIds) ? match.augmentIds : [])
-      .slice(0, 6)
-      .forEach((id, index) => {
-        summary[`playerAugment${index + 1}`] = id;
-      });
-    const full = await buildPublicMatch(summary, ctx);
-    // gameInfo 不可用时只回退出一名参与者，保留列表的概要视图更完整
-    return Array.isArray(full?.participants) && full.participants.length > 1
-      ? full
-      : match;
-  }
-
-  // 地址8：补调云函数 /api/detail
+  // 地址7 & 地址8 统一调云函数 /api/detail 补全 10 人数据
   const summary = {
     gameId: match.gameId,
     gameCreation: match.gameCreation ?? match.gameStartTimestamp,
@@ -1592,6 +1836,12 @@ export async function haitunHistoryEnrichMatchDetail(match, player = {}) {
     championId: match.championId,
     championBattleUrl: match.championBattleUrl,
   };
+  // 还原概要里的海克斯强化
+  (Array.isArray(match.augmentIds) ? match.augmentIds : [])
+    .slice(0, 6)
+    .forEach((id, index) => {
+      summary[`playerAugment${index + 1}`] = id;
+    });
   const detail = await haitunOfficialDetail({ gameName, tagLine, summary });
   if (!detail) return match;
   return buildOfficialMatch(summary, detail, ctx);
@@ -1646,9 +1896,12 @@ export async function haitunHistoryMatchPageWithMeta({
 }
 
 /**
- * 地址7公开战绩分页：严格保留 /rest/gameLists 的 page/size 语义。
- * 上游这个窗口本身不提供完整历史，page=3 只剩 1 条时不能推断为完整历史。
- * 列表只调一次 gameLists 用概要组局，不再逐场调 gameInfo（详情页再补全）。
+ * 地址7 战绩分页：走 mylol 云函数 matches 接口，使用 start 游标。
+ * page 参数被转换为 start = (page - 1) * size，保持与页面滚动加载兼容。
+ * mylol 一次返回完整 10 人 participants，不需要再逐场查 detail。
+ *
+ * 注意：地址7的 puuid 和 serverId 来自 mylol check（不是 lol-zhangmeng-api 的 scene），
+ * serverId 存的是 mylol 的 re 值（如 CQ100），直接传给 mylol matches 使用。
  */
 export async function haitunMatchPage({
   puuid,
@@ -1665,42 +1918,49 @@ export async function haitunMatchPage({
 }) {
   const paramAreaId = resolveAreaId(haitunAreaId ?? areaId);
   const viewAreaId = normalizeAreaId(displayAreaId ?? areaId, paramAreaId);
-  const res = await haitunPost("/rest/gameLists", {
-    name: lolId || gameName || "",
-    puuid: puuid || "",
-    region: "cn",
-    mode: queueId > 0 ? String(queueId) : "all",
-    page: String(page),
-    areaId: paramAreaId,
-    lolId: lolId || "",
-  });
-  const list = expectData(res, "获取战绩失败");
-  if (!Array.isArray(list)) return [];
+  // mylol 的 matches 接口固定返回 20 场，用 start 游标分页（不传 size）
+  // page 从1开始，转换为 start 游标
+  const mylolPageSize = 20;
+  const startIdx = (Math.max(1, Number(page) || 1) - 1) * mylolPageSize;
+
+  // mylol 需要 puuid 和 re（大区路由）。
+  // puuid 直接用传入的（来自 mylol check），re 用 serverId（haitunFetchPlayerFull 存的是 re）
+  const re = String(serverId || haitunAreaId || areaId || "");
   const ctx = {
     puuid,
-    serverId: serverId || serverIdOf(viewAreaId),
+    serverId: re,
     areaId: viewAreaId,
     requestAreaId: paramAreaId,
-    lolId,
     gameName,
     tagLine,
   };
-  return list
-    .slice(0, size)
-    .map(summary => buildPublicSummaryMatch(summary, ctx));
+  const pageResult = await mylolHistoryPage({
+    puuid,
+    re,
+    start: startIdx,
+    ctx,
+  });
+  let matches = pageResult.matches;
+  // 按 queueId 过滤
+  if (Number(queueId) > 0) {
+    matches = matches.filter(m => Number(m.queueId) === Number(queueId));
+  }
+  return matches;
 }
 
 /**
- * 地址7公开接口的兼容入口。
+ * 地址7 分页（带元信息）：走 mylol 云函数 matches。
  */
 export async function haitunMatchPageWithMeta(options) {
   const matches = await haitunMatchPage(options);
+  // mylol 固定每次返回 20 场，分页大小不受 DEFAULT_HAITUN_HISTORY_PAGE_SIZE（10）截断
+  const mylolPageSize = 20;
   return {
     matches,
-    hasMore: false,
+    hasMore: matches.length >= mylolPageSize,
     rawCount: matches.length,
-    nextStartIdx: 0,
-    source: "public",
+    nextStartIdx: (Math.max(1, Number(options?.page) || 1) - 1) * mylolPageSize + matches.length,
+    source: "mylol",
   };
 }
 
@@ -1746,6 +2006,117 @@ function getLatestMatchTime(matchHistory) {
   return latest || null;
 }
 
+/** mylol 排位队列中文名（与地址6/9 保持一致） */
+const MYLOL_RANK_QUEUE_LABEL = {
+  JADE_RANKED_SOLO_5X5: "单双排",
+  RANKED_SOLO_5X5: "单双排",
+  RANKED_FLEX_SR: "灵活组排",
+  RANKED_FLEX_TT: "灵活组排",
+  RANKED_TFT: "云顶排位",
+  RANKED_TFT_TURBO: "云顶狂暴",
+  RANKED_TFT_DOUBLE_UP: "双人云顶",
+  RANKED_PREMADE_5X5: "五人排位",
+};
+
+/** mylol 排位队列展示顺序 */
+const MYLOL_RANK_QUEUE_ORDER = [
+  "JADE_RANKED_SOLO_5X5",
+  "RANKED_SOLO_5X5",
+  "RANKED_FLEX_SR",
+  "RANKED_FLEX_TT",
+  "RANKED_TFT",
+  "RANKED_TFT_TURBO",
+  "RANKED_TFT_DOUBLE_UP",
+  "RANKED_PREMADE_5X5",
+];
+
+/** 已废弃的队列：接口仍返回占位（全 0），不展示 */
+const MYLOL_LEGACY_RANK_QUEUES = ["RANKED_PREMADE_5X5", "RANKED_TEAM_5X5"];
+
+/**
+ * 把 mylol summoner 接口的 ranked_stats.queues 转成卡片「各队列段位」区块的数据。
+ * 与地址6 wuwanRankedQueueList / 地址9 jccRankedQueueList 格式对齐，
+ * 含未定级/0 场队列（页面会展示成「未定级 0场」）。
+ */
+function mylolRankedQueueList(queues) {
+  if (!Array.isArray(queues)) return [];
+  const list = queues
+    .filter(q => q && q.queueType && !MYLOL_LEGACY_RANK_QUEUES.includes(q.queueType))
+    .slice()
+    .sort((a, b) => {
+      const orderA = MYLOL_RANK_QUEUE_ORDER.indexOf(a.queueType);
+      const orderB = MYLOL_RANK_QUEUE_ORDER.indexOf(b.queueType);
+      return (orderA < 0 ? 99 : orderA) - (orderB < 0 ? 99 : orderB);
+    })
+    .map(q => {
+      const wins = Number(q.wins) || 0;
+      const losses = Number(q.losses) || 0;
+      const played = wins + losses;
+      // mylol 接口已返回中文段位标签（tier_label），优先使用
+      const tierLabel = String(q.tier_label || "").trim();
+      const tier = tierLabel && tierLabel !== "未定级" ? tierLabel : "未定级";
+      const rankLabel = String(q.rank_label || "").trim();
+      const tierText = tier === "未定级" ? "未定级" : (rankLabel ? `${tier} ${rankLabel}` : tier);
+      // 历史最高段位
+      const highestTierLabel = String(q.highest_tier_label || "").trim();
+      const highestRankLabel = String(q.highest_rank_label || "").trim();
+      const highestTier =
+        highestTierLabel && highestTierLabel !== "未定级"
+          ? (highestRankLabel ? `${highestTierLabel} ${highestRankLabel}` : highestTierLabel)
+          : "";
+      return {
+        queueType: q.queueType,
+        label: q.queue_label || MYLOL_RANK_QUEUE_LABEL[q.queueType] || "排位",
+        tier: tierText,
+        isUnranked: tier === "未定级",
+        leaguePoints: Number(q.leaguePoints) || 0,
+        wins,
+        losses,
+        played,
+        total: played,
+        rate: played ? ((wins / played) * 100).toFixed(0) : "",
+        winStreak: Number(q.winStreak) || 0,
+        nextPoints: Number(q.leaguePointsToNextRank) || 0,
+        cumulativeLp: Number(q.cumulativeLp) || 0,
+        provisionalRemaining: Number(q.provisionalGamesRemaining) || 0,
+        provisionalThreshold: Number(q.provisionalGameThreshold) || 0,
+        highestTier,
+        highestRank: highestRankLabel,
+        // 接口给的段位图标（未定位时是官方灰标），页面优先用它
+        tierIcon: q.tier_image || "",
+      };
+    });
+  // JADE_RANKED_SOLO_5X5 与 RANKED_SOLO_5X5 都叫「单双排」，同名只保留一条
+  const queueScore = item =>
+    (item.isUnranked ? 0 : 100000) +
+    item.played * 100 +
+    (item.provisionalThreshold ? 1 : 0);
+  const byLabel = new Map();
+  list.forEach(item => {
+    const prev = byLabel.get(item.label);
+    if (!prev || queueScore(item) > queueScore(prev)) {
+      byLabel.set(item.label, item);
+    }
+  });
+  return [...byLabel.values()];
+}
+
+function resolveRegionName(finalAreaId, serverId) {
+  // 1. 先查 areaMap（数字 id → 艾欧尼亚/祖安…）
+  const areaName = areaMap?.[String(finalAreaId)]?.name;
+  if (areaName) return areaName;
+  // 2. 再查 platformMap（合并大区 key → 联盟一~五区）
+  //    finalAreaId 可能是 "GZ100" 这类合并大区代码，areaMap 里没有，
+  //    但 platformMap 有 "GZ100" → "联盟二区" 的映射
+  const platformName = platformMap?.[String(finalAreaId)];
+  if (platformName) return platformName;
+  // 3. serverId 可能也是合并大区代码
+  const serverPlatformName = platformMap?.[String(serverId)];
+  if (serverPlatformName) return serverPlatformName;
+  // 4. 都查不到时回退到 serverId 原值
+  return serverId || "";
+}
+
 function buildPlayerBase(summoner, matchHistory, finalAreaId, serverId) {
   const { puuid, gameName: finalName, tagLine: finalTag } = summoner;
   return {
@@ -1754,7 +2125,7 @@ function buildPlayerBase(summoner, matchHistory, finalAreaId, serverId) {
     level: summoner.summonerLevel ?? summoner.level,
     gameName: finalName,
     tagLine: finalTag,
-    regionName: areaMap?.[String(finalAreaId)]?.name || serverId,
+    regionName: resolveRegionName(finalAreaId, serverId),
     // 战绩公开状态：页面读取 baseInfo.privacy === "PUBLIC"
     privacy: summoner.isHide ? "PRIVATE" : "PUBLIC",
     // 在线时间：页面读取 baseInfo.lastGameDate
@@ -1779,7 +2150,9 @@ function applyCareerToPlayerBase(base, career) {
 }
 
 /**
- * 地址7：公开 /rest/gameLists 的 page/size 分页。
+ * 地址7：走 mylol 云函数完整历史查询，能查隐藏战绩。
+ * mylol 的 matches 接口一次返回 20 场且包含完整 10 人 participants，
+ * 不需要再逐场查 detail。初始查 20 场，滚动分页由 haitunMatchPageWithMeta 继续。
  */
 export async function haitunFetchPlayerFull({
   gameName,
@@ -1788,76 +2161,118 @@ export async function haitunFetchPlayerFull({
   count = 20,
   queueId = 0,
 }) {
-  const summoner = await haitunResolveSummoner({ gameName, tagLine, areaId });
-  const {
-    puuid,
-    lolId,
-    areaId: finalAreaId,
-    haitunAreaId,
-    serverId,
-    gameName: finalName,
-    tagLine: finalTag,
-  } = summoner;
-  if (!puuid) throw new Error("未找到该召唤师");
+  // 走 mylol 云函数解析身份
+  const identity = await mylolResolveIdentity({ gameName, tagLine });
+  if (!identity?.puuid) throw new Error("未找到该召唤师");
 
-  const targetCount = Math.max(1, Number(count) || 20);
-  const totalPages = Math.max(1, Math.ceil(targetCount / 20));
-  const pageResults = [];
-  for (let page = 1; page <= totalPages; page += 1) {
-    try {
-      pageResults.push(
-        await haitunMatchPage({
-          puuid,
-          serverId,
-          page,
-          size: 20,
-          lolId,
-          areaId: finalAreaId,
-          haitunAreaId,
-          displayAreaId: finalAreaId,
-          gameName: finalName,
-          tagLine: finalTag,
-          queueId,
-        })
-      );
-    } catch (error) {
-      if (page === 1) throw error;
-      pageResults.push([]);
-    }
+  // 并行查 summoner（段位/等级/隐私）和 matches（战绩列表）
+  const [summonerData, matchData] = await Promise.all([
+    mylolSummoner({ puuid: identity.puuid, re: identity.re }).catch(error => {
+      console.log("mylol summoner 查询失败", error);
+      return null;
+    }),
+    mylolMatches({ puuid: identity.puuid, re: identity.re, start: "0", tag: "" }),
+  ]);
+
+  const summoner = summonerData?.summoner || {};
+  const privacy = String(summoner.privacy || "").toUpperCase();
+  const isPrivate = privacy === "PRIVATE";
+
+  const ctx = {
+    puuid: identity.puuid,
+    serverId: identity.re || identity.arname || "",
+    areaId: identity.re || "",
+    requestAreaId: identity.re || "",
+    gameName: identity.gameName,
+    tagLine: identity.tagLine,
+  };
+
+  const games = Array.isArray(matchData?.games) ? matchData.games : [];
+  let matches = games.map(game => buildMylolMatch(game, ctx)).filter(Boolean);
+
+  // 按 queueId 过滤
+  if (Number(queueId) > 0) {
+    matches = matches.filter(m => Number(m.queueId) === Number(queueId));
   }
 
-  // 按 gameId 去重、按开始时间倒序（最新在前）
+  // 按 gameId 去重、按开始时间倒序
   const seen = new Set();
   const matchHistory = [];
-  pageResults
-    .flat()
-    .forEach(m => {
-      if (m?.gameId && !seen.has(m.gameId)) {
-        seen.add(m.gameId);
-        matchHistory.push(m);
-      }
-    });
+  matches.forEach(match => {
+    if (match?.gameId && !seen.has(match.gameId)) {
+      seen.add(match.gameId);
+      matchHistory.push(match);
+    }
+  });
   matchHistory.sort(
     (a, b) => (b.gameStartTimestamp || 0) - (a.gameStartTimestamp || 0)
   );
 
-  // 段位（search 直接返回两套段位）
-  const ranks = [summoner.RANKED_SOLO_5x5, summoner.RANKED_FLEX_SR].filter(Boolean);
+  // 从 ranked_stats 提取段位（完整队列，含未定级/0 场，与地址6/9 对齐）
+  const rawQueues = Array.isArray(summonerData?.ranked_stats?.queues)
+    ? summonerData.ranked_stats.queues
+    : [];
+  const rankedQueueList = mylolRankedQueueList(rawQueues);
+  // ranks 只保留有场次的队列（兼容旧逻辑）
+  const ranks = rankedQueueList.filter(
+    q => q && (Number(q.wins) > 0 || Number(q.losses) > 0)
+  );
+
+  // 提取玩家资产（英雄/皮肤/炫彩/守卫/图标/表情数量）
+  const playerAssets = summonerData?.player_assets || null;
+  const assets = playerAssets
+    ? {
+        heroes: Number(playerAssets.heroes) || 0,
+        skins: Number(playerAssets.skins) || 0,
+        chromas: Number(playerAssets.chromas) || 0,
+        wards: Number(playerAssets.wards) || 0,
+        icons: Number(playerAssets.icons) || 0,
+        emotes: Number(playerAssets.emotes) || 0,
+        levelPercentile: Number(playerAssets.level_percentile) || 0,
+      }
+    : undefined;
+
+  // 构建玩家信息
+  const regionInfo = summonerData?.region || {};
+  // 优先用接口返回的大区中文名（如「联盟二区」），
+  // 其次用 resolveRegionName 查 platformMap（GZ100→联盟二区）
+  const regionName =
+    regionInfo.name ||
+    identity.regionName ||
+    resolveRegionName(identity.re, identity.re) ||
+    "";
+  const finalAreaId = identity.re || "";
+
+  const base = {
+    puuid: identity.puuid,
+    profileIconId: String(summoner.profileIconId || identity.profileIconId || ""),
+    level: Number(summoner.level) || identity.level || 0,
+    gameName: identity.gameName,
+    tagLine: identity.tagLine,
+    regionName,
+    privacy: isPrivate ? "PRIVATE" : "PUBLIC",
+    lastGameDate: summoner.lastGameDate
+      ? Number(summoner.lastGameDate)
+      : getLatestMatchTime(matchHistory),
+    // 全部段位队列（含未定级/0 场），卡片「排位」区块展示
+    rankedQueues: rankedQueueList,
+  };
 
   return {
-    puuid,
-    lolId,
+    puuid: identity.puuid,
+    lolId: "",
     areaId: finalAreaId,
-    haitunAreaId,
-    serverId,
-    base: buildPlayerBase(summoner, matchHistory, finalAreaId, serverId),
+    haitunAreaId: finalAreaId,
+    serverId: identity.re || "",
+    base,
     matchHistory,
-    hasMore: false,
-    nextStartIdx: matchHistory.length,
-    historySource: "public",
-    recentOnly: true,
-    statistics: buildStatistics(matchHistory, puuid),
+    hasMore: games.length >= 20,
+    nextStartIdx: games.length,
+    historySource: "mylol",
+    recentOnly: false,
+    statistics: buildStatistics(matchHistory, identity.puuid),
     ranks,
+    assets,
   };
 }
 
@@ -1956,10 +2371,10 @@ export async function haitunHistoryFetchPlayerFull({
   };
 }
 
-// 登录并自检（设置页"测试连接"用）
+// 测试连接（设置页用）：地址7改造后走云函数，不再需要登录测试
 export async function haitunLoginAndMe() {
-  const token = await ensureHaitunToken(true);
-  return { token: token ? "ok" : "" };
+  // 云函数模式不需要登录，返回 ok 表示适配器就绪
+  return { token: "cloud" };
 }
 
 // ===== 10 人海克斯补全 =====

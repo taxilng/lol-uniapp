@@ -431,11 +431,11 @@ export function handlerso1Data(source) {
         return (
           CompetitionTime >=
             new Date(
-              `${source.dataRange?.before?.replaceAll("-", "/")} 00:00:00`
+              `${(source.dataRange?.before || "").split("-").join("/")} 00:00:00`
             ).getTime() &&
           CompetitionTime <
             new Date(
-              `${source.dataRange?.after?.replaceAll("-", "/")} 00:00:00`
+              `${(source.dataRange?.after || "").split("-").join("/")} 00:00:00`
             ).getTime() +
               1000 * 3600 * 24
         );
@@ -476,8 +476,8 @@ export function handlerso1Data(source) {
     const list = effectiveCompetition.map(v => {
       baseInfo.platformId = v.platformId;
       baseInfo.areaId = platform2areaId[v.platformId];
-      // 重开局只展示，不参与任何统计累计
-      const counted = !isRemakeMode(v);
+      // 重开局 + 时长 <180 秒（3分钟以下）的对局只展示，不参与任何统计累计
+      const counted = !isRemakeMode(v) && (v.gameDuration > 180 || !v.gameDuration);
       const yours = v.participants.find(
         x => x.puuid === source.baseInfo?.puuid
       );
@@ -797,6 +797,36 @@ export function handlerso1Data(source) {
       baseInfo.avgAssists = +(baseInfo.assists / baseInfo.totalGames).toFixed(
         0
       );
+    }
+    // 输出/承伤占比：从 list 中每条记录的 damageAllPer / bearingInjuriesPer
+    // 重新计算（排除重开局 + 时长 ≤180 秒的对局），覆盖后端返回的值，
+    // 确保口径与列表展示的 damageAllPer 一致
+    const _isRemakeForStats = v =>
+      String(v?.gameMode || "").trim() === "重开局模式";
+    const _countedForStats = list.filter(
+      v => !_isRemakeForStats(v) && (v.gameDuration > 180 || !v.gameDuration)
+    );
+    const _dmgPerValues = _countedForStats
+      .map(v => {
+        const num = parseFloat(v?.damageAllPer);
+        return Number.isFinite(num) ? num : null;
+      })
+      .filter(v => v !== null);
+    const _bearPerValues = _countedForStats
+      .map(v => {
+        const num = parseFloat(v?.bearingInjuriesPer);
+        return Number.isFinite(num) ? num : null;
+      })
+      .filter(v => v !== null);
+    if (_dmgPerValues.length) {
+      baseInfo.avgDamageShareOfTeam = +(
+        _dmgPerValues.reduce((a, b) => a + b, 0) / _dmgPerValues.length / 100
+      ).toFixed(4);
+    }
+    if (_bearPerValues.length) {
+      baseInfo.avgDamageTakenShareOfTeam = +(
+        _bearPerValues.reduce((a, b) => a + b, 0) / _bearPerValues.length / 100
+      ).toFixed(4);
     }
     // console.log("新列表", list, baseInfo);
     const match2PlayersList = yourMatchPlayersList
@@ -1127,6 +1157,36 @@ export function handlerMerge(source) {
           avgDeaths: +(newTarget.deaths / newTarget.totalGames).toFixed(0),
           avgAssists: +(newTarget.assists / newTarget.totalGames).toFixed(0),
         };
+        // 合并后重新计算输出/承伤占比：从 list 中每条记录的 damageAllPer / bearingInjuriesPer
+        // 提取百分比值，按所有有效局数求和再取平均（与 handlerso1Data 的 counted 口径一致：
+        // 排除重开局 + 时长 ≤180 秒的对局）
+        const isRemakeForMerge = v =>
+          String(v?.gameMode || "").trim() === "重开局模式";
+        const countedForMerge = newTarget.list.filter(
+          v => !isRemakeForMerge(v) && (v.gameDuration > 180 || !v.gameDuration)
+        );
+        const perValues = countedForMerge
+          .map(v => {
+            const num = parseFloat(v?.damageAllPer);
+            return Number.isFinite(num) ? num : null;
+          })
+          .filter(v => v !== null);
+        const bearValues = countedForMerge
+          .map(v => {
+            const num = parseFloat(v?.bearingInjuriesPer);
+            return Number.isFinite(num) ? num : null;
+          })
+          .filter(v => v !== null);
+        if (perValues.length) {
+          newTarget.avgDamageShareOfTeam = +(
+            perValues.reduce((a, b) => a + b, 0) / perValues.length / 100
+          ).toFixed(4);
+        }
+        if (bearValues.length) {
+          newTarget.avgDamageTakenShareOfTeam = +(
+            bearValues.reduce((a, b) => a + b, 0) / bearValues.length / 100
+          ).toFixed(4);
+        }
         const list = newTarget.list.sort(
           (a, b) => b.gameStartTimestamp - a.gameStartTimestamp
         );

@@ -511,10 +511,9 @@ onLoad(() => {
 });
 
 function renderImg(messageDetail) {
-  return messageDetail?.replaceAll(
-    '<img style="margin-left:0.3rem;width: 0.36rem;" src="./image/zd.png">',
-    ""
-  );
+  return (messageDetail || "").split(
+    '<img style="margin-left:0.3rem;width: 0.36rem;" src="./image/zd.png">'
+  ).join("");
 }
 
 const loading = ref(false);

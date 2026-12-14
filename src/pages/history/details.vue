@@ -385,8 +385,6 @@ import {
   haitunFetchPlayerFull,
   haitunHistoryFetchPlayerFull,
   haitunHistoryEnrichMatchDetail,
-  haitunEnrichMatchAugments,
-  isHaitunAugmentMode,
 } from "@/api/haitunAdapter";
 import { jccFetchPlayerFull } from "@/api/jcc";
 import {
@@ -879,13 +877,9 @@ onMounted(() => {
     userHistoryDetails1.value.summaryOnly &&
     userHistoryDetails1.value.gameId &&
     (userHistory.value?.puuid || userHistory.value?.nameInfoNew);
-  // 地址7海克斯模式（海克斯大乱斗/斗魂竞技场）：gameInfo 不带海克斯，
-  // 补全详情后按 puuid 逐玩家查概要补全 10 人海克斯（内部有缓存与并发控制）
-  const needAugmentEnrich =
-    getBatchBaseUrlName() === "地址7" &&
-    isHaitunAugmentMode(userHistoryDetails1.value.queueId);
+  // 地址7/8 改造后详情走云函数 /api/detail，已自带海克斯强化，不再需要单独补全
 
-  if (needEnrichDetail || needAugmentEnrich) {
+  if (needEnrichDetail) {
     loading.value = true;
     (async () => {
       if (needEnrichDetail) {
@@ -901,12 +895,7 @@ onMounted(() => {
           console.log("补全对局详情失败", error);
         }
       }
-      if (needAugmentEnrich) {
-        await haitunEnrichMatchAugments(userHistoryDetails1.value);
-        // 触发 participants 重新渲染
-        userHistoryDetails1.value = { ...userHistoryDetails1.value };
-      }
-    })().finally(() => {
+})().finally(() => {
       loading.value = false;
     });
   }

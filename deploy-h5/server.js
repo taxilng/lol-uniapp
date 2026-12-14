@@ -11,6 +11,8 @@ const PUBLIC_DIR = path.join(__dirname, "public");
 const WECHAT_APP_ID = "wx9906e2cbc3825763";
 const WECHAT_CLOUD_ENV = "cloudbase-8g2hb4u25a76c100";
 const WECHAT_CLOUD_FUNCTION = "lol-zhangmeng-api";
+// mylol 云函数：能查隐藏战绩，地址7专用
+const WECHAT_CLOUD_FUNCTION_MYLOL = "mylol";
 const WECHAT_TOKEN_URL = "https://api.weixin.qq.com/cgi-bin/token";
 const WECHAT_INVOKE_URL =
   "https://api.weixin.qq.com/tcb/invokecloudfunction";
@@ -275,6 +277,130 @@ async function invokeWechatCloudFunction(payload) {
     }
   }
   return data || {};
+}
+
+// ===== mylol 云函数（地址7专用：能查隐藏战绩）=====
+// mylol 的调用格式与 lol-zhangmeng-api 不同：
+//   不用 path/httpMethod，而是用 action 字段路由（check / summoner / matches）
+//   云函数名是 mylol，不是 lol-zhangmeng-api
+async function invokeMylolCloudFunction(payload) {
+  let token = await getWechatAccessToken();
+  const invoke = () => {
+    const query = new URLSearchParams({
+      access_token: token,
+      env: WECHAT_CLOUD_ENV,
+      name: WECHAT_CLOUD_FUNCTION_MYLOL,
+    });
+    return requestJson(`${WECHAT_INVOKE_URL}?${query}`, {
+      method: "POST",
+      body: payload,
+      timeout: 25000,
+    });
+  };
+  let response = await invoke();
+  if ([40001, 40014, 42001].includes(Number(response?.errcode))) {
+    token = await getWechatAccessToken(true);
+    response = await invoke();
+  }
+  if (Number(response?.errcode) !== 0) {
+    throw httpError(
+      502,
+      response?.errmsg || "调用 mylol 云函数失败"
+    );
+  }
+  let data = response.resp_data;
+  if (typeof data === "string") {
+    try {
+      data = JSON.parse(data);
+    } catch (error) {
+      throw httpError(502, "mylol 云函数返回数据格式错误");
+    }
+  }
+  return data || {};
+}
+
+// mylol check：解析召唤师 → puuid / re（大区路由）
+async function handleMylolCheck(req, res) {
+  if (req.method !== "POST") {
+    return sendJson(res, 405, { code: 405, message: "只支持 POST", data: null });
+  }
+  const body = await readJsonBody(req);
+  const gameName = String(body.gameName || "").trim();
+  const tagLine = String(body.tagLine || "").trim();
+  if (!gameName) {
+    return sendJson(res, 400, { code: 400, message: "gameName 不能为空", data: null });
+  }
+  const result = await invokeMylolCloudFunction({
+    action: "check",
+    gameName,
+    tagLine,
+  });
+  if (Number(result?.code) !== 0) {
+    return sendJson(res, 502, {
+      code: result?.code || 502,
+      message: result?.message || result?.msg || "mylol check 失败",
+      data: null,
+    });
+  }
+  return sendJson(res, 200, { code: 0, data: result.data });
+}
+
+// mylol summoner：获取玩家详情（昵称/等级/段位/图标等）
+async function handleMylolSummoner(req, res) {
+  if (req.method !== "POST") {
+    return sendJson(res, 405, { code: 405, message: "只支持 POST", data: null });
+  }
+  const body = await readJsonBody(req);
+  const puuid = String(body.puuid || "").trim();
+  const re = String(body.re || "").trim();
+  if (!puuid) {
+    return sendJson(res, 400, { code: 400, message: "puuid 不能为空", data: null });
+  }
+  const result = await invokeMylolCloudFunction({
+    action: "summoner",
+    puuid,
+    re,
+  });
+  if (Number(result?.code) !== 0) {
+    return sendJson(res, 502, {
+      code: result?.code || 502,
+      message: result?.message || result?.msg || "mylol summoner 失败",
+      data: null,
+    });
+  }
+  return sendJson(res, 200, { code: 0, data: result.data });
+}
+
+// mylol matches：获取战绩列表
+async function handleMylolMatches(req, res) {
+  if (req.method !== "POST") {
+    return sendJson(res, 405, { code: 405, message: "只支持 POST", data: null });
+  }
+  const body = await readJsonBody(req);
+  const puuid = String(body.puuid || "").trim();
+  const re = String(body.re || "").trim();
+  const start = String(body.start ?? "0");
+  const tag = String(body.tag ?? "");
+  if (!puuid) {
+    return sendJson(res, 400, { code: 400, message: "puuid 不能为空", data: null });
+  }
+  const result = await invokeMylolCloudFunction({
+    action: "matches",
+    puuid,
+    re,
+    start,
+    tag,
+  });
+  if (Number(result?.code) !== 0) {
+    return sendJson(res, 502, {
+      code: result?.code || 502,
+      message: result?.message || result?.msg || "mylol matches 失败",
+      data: null,
+    });
+  }
+  const data = result.data;
+  // mylol 可能返回数组或对象，统一透传
+  return sendJson(res, 200, { code: 0, data });
 }
 
 const summonerIdentityCache = new Map();
@@ -641,6 +767,19 @@ async function handleHaitunRoute(req, res) {
     }
     if (req.url === "/haitun-tft-detail") {
       await handleHaitunTftDetail(req, res);
+      return true;
+    }
+    // mylol 云函数路由（地址7专用：能查隐藏战绩）
+    if (req.url === "/mylol-check") {
+      await handleMylolCheck(req, res);
+      return true;
+    }
+    if (req.url === "/mylol-summoner") {
+      await handleMylolSummoner(req, res);
+      return true;
+    }
+    if (req.url === "/mylol-matches") {
+      await handleMylolMatches(req, res);
       return true;
     }
   } catch (error) {

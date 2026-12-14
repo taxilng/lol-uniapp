@@ -873,7 +873,7 @@ watch(
 
 const options1 = ref([...defaultUser]);
 
-// 从缓存读取战绩列表，每次显示页面都会刷新（如从 history 页 updateRecord 更新后回到本页）
+// 从缓存读取战绩列表（首次加载时读取总胜场 + 在线时间两份数据）
 function refreshCacheData() {
   const lol = uni.getStorageSync("lol");
   const lolOnline = uni.getStorageSync("lolOnline");
@@ -886,6 +886,21 @@ function refreshCacheData() {
     }
   } catch (error) {
     console.log("缓存的默认批量战绩错误", error);
+  }
+}
+
+// 仅刷新在线时间缓存（onShow 时调用）
+// 历史列表页刷新会通过 persistLolRecord 把单个玩家的新数据（默认10条）写回 lol 缓存，
+// 如果 onShow 时也重新读 lol，总胜场 tab 会从批量查询的20条被覆盖成10条。
+// 在线时间 tab 需要取最新在线状态，所以只刷新 lolOnline，不动 lol。
+function refreshOnlineCacheData() {
+  const lolOnline = uni.getStorageSync("lolOnline");
+  try {
+    if (lolOnline && Array.isArray(JSON.parse(lolOnline))) {
+      tableDataOnline.value = JSON.parse(lolOnline);
+    }
+  } catch (error) {
+    console.log("缓存在线战绩错误", error);
   }
 }
 
@@ -935,8 +950,11 @@ function initBatchGameMode() {
 }
 
 onShow(() => {
-  // 每次显示都刷新缓存战绩，保证从 history 页 updateRecord 更新后回到本页自动同步
-  refreshCacheData();
+  // 只刷新在线时间缓存（lolOnline），不刷新总胜场缓存（lol）
+  // 历史列表页刷新后 persistLolRecord 会把当前玩家数据（默认10条）写回 lol 缓存，
+  // 如果这里也读 lol，总胜场 tab 的20条会被覆盖成10条。
+  // 在线时间 tab 需要最新在线状态，所以只刷新 lolOnline。
+  refreshOnlineCacheData();
   addUserOptions();
   // 页面重新可见后让 RecordList 重挂载 tabs，重新测量滑块位置（避免在后台时量出 0 宽度导致滑块停在最左边）
   EventBus.emit("resizeTabs");
@@ -1164,7 +1182,7 @@ async function getHistorys(searchType = "history", searchRange = "all") {
       nickname: `${v.label}*~*~*${v.tagLine}`,
       allCount,
       areaId: v.areaId,
-      areaName: areaMap[v.areaId]?.name,
+      areaName: areaMap[v.areaId]?.name || v.regionName || "",
       seleMe: 1,
       filter,
       openId: "",

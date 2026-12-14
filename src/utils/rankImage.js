@@ -32,8 +32,10 @@ const rankImages = {
 };
 
 export function getRankImage(tier) {
-  const rank = String(tier || "").slice(0, 2);
-  const image = rankImages[rank] || rankImages.王者;
+  const text = String(tier || "");
+  // 不屈白银/不屈黑铁 等全称段位名：取最后两个字匹配
+  const rank = text.length > 2 ? text.slice(-2) : text.slice(0, 2);
+  const image = rankImages[rank] || rankImages.未定级;
   // #ifdef APP-PLUS
   if (typeof plus !== "undefined" && image.startsWith("/")) {
     return plus.io.convertLocalFileSystemURL(`_www${image}`);

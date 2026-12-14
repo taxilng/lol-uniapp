@@ -21,6 +21,18 @@
         <text class="asset-label">炫彩:</text>
         <text class="asset-value">{{ assets.chromas }}</text>
       </view>
+      <view v-if="assets.wards != null" class="asset-badge">
+        <text class="asset-label">守卫:</text>
+        <text class="asset-value">{{ assets.wards }}</text>
+      </view>
+      <view v-if="assets.icons != null" class="asset-badge">
+        <text class="asset-label">图标:</text>
+        <text class="asset-value">{{ assets.icons }}</text>
+      </view>
+      <view v-if="assets.emotes != null" class="asset-badge">
+        <text class="asset-label">表情:</text>
+        <text class="asset-value">{{ assets.emotes }}</text>
+      </view>
     </view>
   </view>
 </template>
@@ -45,7 +57,7 @@ const props = defineProps({
 });
 
 const hasAssets = computed(() =>
-  ["heroes", "skins", "chromas"].some(
+  ["heroes", "skins", "chromas", "wards", "icons", "emotes"].some(
     key =>
       props.assets?.[key] !== undefined &&
       props.assets?.[key] !== null &&

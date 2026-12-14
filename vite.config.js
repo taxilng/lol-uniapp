@@ -160,6 +160,16 @@ export default defineConfig({
       "/haitun-tft-detail": {
         target: "http://127.0.0.1:3100",
       },
+      // mylol 云函数代理（地址7专用：能查隐藏战绩）
+      "/mylol-check": {
+        target: "http://127.0.0.1:3100",
+      },
+      "/mylol-summoner": {
+        target: "http://127.0.0.1:3100",
+      },
+      "/mylol-matches": {
+        target: "http://127.0.0.1:3100",
+      },
     },
   },
 });

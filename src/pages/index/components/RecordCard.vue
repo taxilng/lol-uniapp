@@ -340,6 +340,8 @@ async function getRankElo(data) {
 }
 
 function getDanImg(item) {
+  // 优先用接口返回的段位图标 URL（如 mylol 返回的 tier_image）
+  if (item?.tierIcon) return item.tierIcon;
   return getRankImage(item?.tier);
 }
 
@@ -389,8 +391,10 @@ function colorRender(rate) {
 }
 
 const getRanks = tier => {
-  // 未定级/未知段位回落灰色，避免白字无底色看不清
-  return ranks.find(item => item.name === String(tier || "").slice(0, 2))?.color || "#9ca3af";
+  const text = String(tier || "");
+  // 不屈白银/不屈黑铁 等全称段位名：取最后两个字匹配
+  const shortTier = text.length > 2 ? text.slice(-2) : text.slice(0, 2);
+  return ranks.find(item => item.name === shortTier)?.color || "#9ca3af";
 };
 
 const descriptionItems = computed(() => [

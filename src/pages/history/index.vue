@@ -388,9 +388,9 @@ import {
 } from "@/api/wuwanAdapter";
 import {
   haitunFetchPlayerFull,
-  haitunMatchPage,
   haitunHistoryFetchPlayerFull,
   haitunHistoryMatchPageWithMeta,
+  haitunMatchPageWithMeta,
   haitunResolveCloudSummoner,
 } from "@/api/haitunAdapter";
 import { jccFetchPlayerFull, jccMatchPage } from "@/api/jcc";
@@ -423,7 +423,7 @@ watch(
 
 function goHistoryList() {
   const userHistory = historyStore.historyList ?? {};
-  const { name: areaName } = areaMap[userHistory.areaId];
+  const areaName = areaMap[userHistory.areaId]?.name || userHistory.regionName || "";
   loading.value = true;
   searchPlayerAll({
     nickname: userHistory.nameInfoNew?.replace("#", "*~*~*"),
@@ -716,7 +716,7 @@ async function update3(init) {
         serverId: full.serverId,
         ...(detailCtx || {}),
       };
-      if (isHaitunHistory) {
+      if (isHaitunPublic || isHaitunHistory) {
         setHaitunPagination(
           full.nextStartIdx ?? full.matchHistory.length,
           full.hasMore
@@ -765,18 +765,27 @@ async function update3(init) {
         matchList = pageResult.matches;
         setHaitunPagination(pageResult.nextStartIdx, pageResult.hasMore);
       } else if (isHaitunPublic) {
-        matchList = await haitunMatchPage({
+        // 地址7 走 mylol 云函数分页（能查隐藏战绩）
+        // mylol 的 puuid 和 serverId(re) 在初始查询时已由 haitunFetchPlayerFull 存入 recordData
+        const loadedCount = Array.isArray(recordData.value?.list)
+          ? recordData.value.list.length
+          : 0;
+        const startIdx = Math.max(haitunNextStartIdx.value, loadedCount);
+        const page = Math.floor(startIdx / 20) + 1;
+        const pageResult = await haitunMatchPageWithMeta({
           puuid: recordData.value.puuid,
           serverId: recordData.value.serverId,
-          page,
-          size: 20,
-          lolId: recordData.value.lolId,
-          areaId: recordData.value.haitunAreaId || recordData.value.areaId,
-          haitunAreaId: recordData.value.haitunAreaId,
+          lolId: recordData.value.lolId || "",
+          areaId: recordData.value.areaId,
+          haitunAreaId: recordData.value.haitunAreaId || recordData.value.serverId,
           displayAreaId: recordData.value.areaId,
           gameName,
           tagLine,
+          page,
+          size: 20,
         });
+        matchList = pageResult.matches;
+        setHaitunPagination(pageResult.nextStartIdx, pageResult.hasMore);
       } else if (isJcc) {
         matchList = await jccMatchPage({
           puuid: recordData.value.puuid,
@@ -872,6 +881,21 @@ const lesoHasMore = ref(true);
 // 首次进入时列表是查询流程按 size=20 预拉的，先本地裁剪到 pageSize 作为第 1 页；
 // 一旦翻页/换条数走过接口，列表本身就是「恰好一页」，直接整段渲染。
 const lesoRealFetched = ref(false);
+// 合并数据第一页：当前是合并数据且还未翻过页（lessoRealFetched=false）时，
+// 一次性展示全部合并战绩，不分页切片。翻到第二页后走正常远程分页。
+function isMergedFirstPage() {
+  if (lesoRealFetched.value) return false;
+  try {
+    const mergeListStr = uni.getStorageSync("mergeList");
+    if (!mergeListStr) return false;
+    const mergeList = JSON.parse(mergeListStr);
+    if (!Array.isArray(mergeList)) return false;
+    const currentValue = recordData.value?.value || recordData.value?.nameInfoNew;
+    return mergeList.some(x => x.target === currentValue);
+  } catch {
+    return false;
+  }
+}
 // 当前渲染的列表：新链路用 recordData.list，旧链路用 effectiveCompetition
 const activeList = computed(
   () => recordData.value?.list || recordData.value?.effectiveCompetition || []
@@ -886,6 +910,11 @@ const pageStart = computed(() =>
 );
 const pagedList = computed(() => {
   if (isRealPaging.value) {
+    // 合并数据第一页：一次性全部展示（上下滚动看完所有合并战绩）
+    // 翻到第二页后 lesoRealFetched=true，走接口返回的单页数据
+    if (isMergedFirstPage()) {
+      return activeList.value;
+    }
     return lesoRealFetched.value
       ? activeList.value
       : activeList.value.slice(0, pageSize.value);
@@ -970,7 +999,8 @@ async function fetchLesoRealPage(target, size) {
 // 再拉一页（地址5-8 增量追加 20 场；地址1/2/3 扩大 allCount 后整页替换），返回新增条数
 async function loadMore() {
   if (pageLoading.value) return 0;
-  if (getBatchBaseUrlName() === "地址8" && !haitunHasMore.value) {
+  const baseName = getBatchBaseUrlName();
+  if ((baseName === "地址7" || baseName === "地址8") && !haitunHasMore.value) {
     return;
   }
   const before = activeList.value.length;
@@ -1102,7 +1132,7 @@ function persistLolRecord() {
 
 function updateRecord() {
   const userHistory = historyStore.historyList ?? {};
-  const { name: areaName } = areaMap[userHistory.areaId];
+  const areaName = areaMap[userHistory.areaId]?.name || userHistory.regionName || "";
   loading.value = true;
   return searchPlayerAll({
     nickname: userHistory.nameInfoNew?.replace("#", "*~*~*"),

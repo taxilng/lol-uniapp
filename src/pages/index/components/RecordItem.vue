@@ -114,19 +114,19 @@
           >
             <view v-if="item.damageMax" class="inline-block">
               <i class="mr-1 honor16 honor16-hurt2"></i>
-              {{ percentageConversion(item.damageMax, 0) }}
+              {{ percentageConversion(item.damageMax) }}
             </view>
             <view v-if="item.defenseMax" class="inline-block">
               <i class="mr-1 ml-2 honor16 honor16-hurt"></i>
-              {{ percentageConversion(item.defenseMax, 0) }}
+              {{ percentageConversion(item.defenseMax) }}
             </view>
             <view v-if="item.killsMax" class="inline-block">
               <i class="mr-1 ml-2 honor16 honor16-kill"></i>
-              {{ percentageConversion(item.killsMax, 0) }}
+              {{ percentageConversion(item.killsMax) }}
             </view>
             <view v-if="item.assistsMax" class="inline-block">
               <i class="mr-1 ml-2 honor16 honor16-attack"></i>
-              {{ percentageConversion(item.assistsMax, 0) }}
+              {{ percentageConversion(item.assistsMax) }}
             </view>
             <view v-if="item.pentaKills" class="inline-block">
               <i class="mr-1 ml-2 honor16 honor16-kill5"></i>
@@ -146,7 +146,7 @@
             </view>
             <view v-if="item.healMax" class="inline-block">
               <text class="mr-1 ml-2 text-green-500 font-bold">奶</text>
-              {{ item.healMax }}
+              {{ percentageConversion(item.healMax) }}
             </view>
             <view v-if="item.mvp" class="inline-block">
               <i class="mr-1 ml-2 icon-mvp"></i>
@@ -241,7 +241,7 @@
           </view>
           <view v-if="item.healMax">
             <text class="mr-1 ml-2 text-green-500 font-bold">奶</text>
-            {{ item.healMax }}
+            {{ percentageConversion(item.healMax) }}
           </view>
           <view v-if="item.mvp">
             <i class="mr-1 ml-2 icon-mvp"></i>
@@ -369,11 +369,12 @@ EventBus.on("updateBaseUrl", () => {
   batchBaseUrl.value = getBatchBaseUrlName();
 });
 
-function percentageConversion(val, decimal = 2) {
-  if (item.value.totalGames < 10) {
+function percentageConversion(val, decimal = 0) {
+  if (!item.value.totalGames || item.value.totalGames < 10) {
     return val;
   }
-  return ((val / item.value.totalGames) * 100).toFixed(decimal);
+  const pct = ((val / item.value.totalGames) * 100).toFixed(decimal);
+  return `${pct}%`;
 }
 
 // 兼容旧缓存：缓存瘦身曾遗漏场均 KDA 字段，可按累计数据补算。
@@ -696,7 +697,9 @@ const userInfos = computed(() =>
     },
     {
       label: "所属大区",
-      value: areaMap[item.value.areaId]?.name,
+      // 优先用接口返回的 regionName（合并大区名如「联盟二区」），
+      // 没有时才回退到 areaMap（areaMap 对 GZ100 这类合并大区会映射到旧大区如「诺克萨斯」，不正确）
+      value: item.value.regionName || areaMap[item.value.areaId]?.name,
       visible: mode.value === "detailed",
     },
     {
