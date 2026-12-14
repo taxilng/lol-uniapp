@@ -1084,6 +1084,13 @@ export function restoreLolRecord(nameInfoNew) {
   }
 }
 
+// 查询耗时格式化：毫秒 → "x秒"（不足10秒保留一位小数，超过10秒取整）
+export function formatQueryElapsed(ms) {
+  const seconds = ms / 1000;
+  if (seconds >= 10) return `${Math.round(seconds)}秒`;
+  return `${parseFloat(seconds.toFixed(1))}秒`;
+}
+
 export function handlerMerge(source) {
   const mergeListStr = uni.getStorageSync("mergeList");
   let mergeList = [];
@@ -1094,6 +1101,8 @@ export function handlerMerge(source) {
   } catch (error) {
     console.log("合并数据有问题", error);
   }
+  // 关闭开关的合并行不参与合并（旧数据无 enabled 字段视为开启）
+  mergeList = mergeList.filter(x => x.enabled !== false);
   if (!mergeList.length) {
     return source;
   }
@@ -1208,6 +1217,8 @@ export function handlerMergeOld(source) {
   } catch (error) {
     console.log("合并数据有问题", error);
   }
+  // 关闭开关的合并行不参与合并（旧数据无 enabled 字段视为开启）
+  mergeList = mergeList.filter(x => x.enabled !== false);
   if (!mergeList.length) {
     return source;
   }

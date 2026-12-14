@@ -3,7 +3,12 @@ import {
   getMiniProgramSessionCookie,
   saveMiniProgramSessionCookie,
 } from "@/utils/miniProgramCookie";
-import { tftUnitIconUrl, tftUnitCnName, tftTraitIconUrl, tftItemIconUrl } from "@/utils/tftIconUrl";
+import {
+  tftUnitIconUrl,
+  tftUnitCnName,
+  tftTraitIconUrl,
+  tftItemIconUrl,
+} from "@/utils/tftIconUrl";
 import { tftCharacterCnName, tftTraitCnName } from "@/utils/tftCnNames";
 
 /**
@@ -29,11 +34,46 @@ const CZJ_POOL_KEY = "czjAccountPool";
 const CZJ_SESSION_COOKIE_KEY = "czjSessionCookie";
 const CZJ_LOGIN_PATH = "/User/login_password.php";
 
+// 会话是否已就绪：批量查询时先登录一次，避免 N 个并发请求各自先吃一次 401「请先完成登录」
+let czjSessionReady = false;
+
+// 今日查询次数用尽（账号池全部没额度）：缓存错误，后续请求直接快速失败，不再打接口
+let quotaExhaustedError = null;
+let quotaExhaustedDay = "";
+
+function czjTodayKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+function clearQuotaExhausted() {
+  quotaExhaustedError = null;
+  quotaExhaustedDay = "";
+}
+
+function getQuotaExhaustedError() {
+  if (!quotaExhaustedError) return null;
+  return quotaExhaustedDay === czjTodayKey() ? quotaExhaustedError : null;
+}
+
+function createQuotaExhaustedError(resData) {
+  const err = new Error(
+    resData?.message || "今日免费查询次数已用完，请更换账号或明日再试",
+  );
+  err.code = resData?.code ?? 403;
+  err.errCode = "ERR_QUOTA_EXHAUSTED";
+  err.data = resData?.data;
+  err.quotaExhausted = true;
+  quotaExhaustedError = err;
+  quotaExhaustedDay = czjTodayKey();
+  return err;
+}
+
 function normalizeCzjAccountPool(list) {
   const accountMap = new Map();
   list.forEach(item => {
     const account = String(
-      typeof item === "string" ? item : item?.account ?? ""
+      typeof item === "string" ? item : (item?.account ?? ""),
     ).trim();
     if (!account) return;
     const rawPassword =
@@ -73,10 +113,15 @@ export function setCzjAccountPool(list) {
   const cleaned = normalizeCzjAccountPool(list);
   uni.setStorageSync(CZJ_POOL_KEY, JSON.stringify(cleaned));
   const currentIndex = cleaned.findIndex(
-    item => item.account === previousAccount
+    item => item.account === previousAccount,
   );
-  uni.setStorageSync(CZJ_ACCOUNT_INDEX_KEY, currentIndex >= 0 ? currentIndex : 0);
+  uni.setStorageSync(
+    CZJ_ACCOUNT_INDEX_KEY,
+    currentIndex >= 0 ? currentIndex : 0,
+  );
   loginPromise = null;
+  czjSessionReady = false;
+  clearQuotaExhausted();
   clearMiniProgramSessionCookie(CZJ_SESSION_COOKIE_KEY);
   return cleaned.map(item => item.account);
 }
@@ -95,6 +140,8 @@ export function setCzjCurrentAccount(name) {
   if (idx < 0) return false;
   uni.setStorageSync(CZJ_ACCOUNT_INDEX_KEY, idx);
   loginPromise = null;
+  czjSessionReady = false;
+  clearQuotaExhausted();
   clearMiniProgramSessionCookie(CZJ_SESSION_COOKIE_KEY);
   return true;
 }
@@ -138,10 +185,25 @@ function czjAcquireRequestSlot() {
 // 供界面提示用（批量查询/单查翻页时提示用户当前有 2 秒防封间隔）
 export const CZJ_REQUEST_INTERVAL_MS = CZJ_REQUEST_INTERVAL;
 
-async function czjRawRequest(pathWithQuery, { method = "GET", body } = {}) {
+async function czjRawRequest(
+  pathWithQuery,
+  { method = "GET", body, skipQuotaCheck = false } = {},
+) {
+  const path = pathWithQuery.split("?")[0];
+  const isLogin = path === CZJ_LOGIN_PATH;
+  const checkQuota = !isLogin && !skipQuotaCheck;
+  // 今日次数用尽：登录之外的请求直接快速失败，不再占用 2 秒队列、也不再打接口
+  if (checkQuota) {
+    const cached = getQuotaExhaustedError();
+    if (cached) throw cached;
+  }
   // 防封：任何请求（登录/授权/分页/资产）都按 2 秒最小间隔串行发出
   await czjAcquireRequestSlot();
-  const path = pathWithQuery.split("?")[0];
+  // 排队期间前面的请求可能已经把「次数用尽」写进缓存，这里再拦一次
+  if (checkQuota) {
+    const cached = getQuotaExhaustedError();
+    if (cached) throw cached;
+  }
   const header = { "Content-Type": "application/json" };
   // #ifndef H5
   // 服务端会用 Origin 校验请求是否来自本站，小程序和 App 也需要显式携带。
@@ -164,7 +226,7 @@ async function czjRawRequest(pathWithQuery, { method = "GET", body } = {}) {
   saveMiniProgramSessionCookie(
     CZJ_SESSION_COOKIE_KEY,
     res?.header,
-    res?.cookies
+    res?.cookies,
   );
   return res?.data ?? {};
 }
@@ -212,7 +274,7 @@ export function addCzjAccount(account, password) {
   }
   const entries = readCzjAccountEntries();
   const existingIndex = entries.findIndex(
-    item => item.account === normalized.account
+    item => item.account === normalized.account,
   );
   if (existingIndex >= 0) {
     entries[existingIndex] = normalized;
@@ -226,7 +288,7 @@ export function addCzjAccount(account, password) {
 
 export function removeCzjAccount(account) {
   const entries = readCzjAccountEntries().filter(
-    item => item.account !== account
+    item => item.account !== account,
   );
   bannedAccounts.delete(account);
   exhaustedAccounts.delete(account);
@@ -242,7 +304,7 @@ function switchCzjAccount() {
   if (!switchingPromise) {
     exhaustedAccounts.add(getCzjCurrentAccount());
     const next = getCzjAccountPool().find(
-      name => !exhaustedAccounts.has(name) && !bannedAccounts.has(name)
+      name => !exhaustedAccounts.has(name) && !bannedAccounts.has(name),
     );
     if (!next) {
       return Promise.resolve(false);
@@ -265,10 +327,10 @@ function ensureCzjLogin() {
   if (!loginPromise) {
     const account = getCzjCurrentAccount();
     const current = readCzjAccountEntries().find(
-      item => item.account === account
+      item => item.account === account,
     );
     if (!current) {
-      return Promise.reject(new Error("请先添加查战绩账号"));
+      return Promise.reject(new Error("请先添加峡谷查个分账号"));
     }
     loginPromise = czjRawRequest(CZJ_LOGIN_PATH, {
       method: "POST",
@@ -287,6 +349,7 @@ function ensureCzjLogin() {
           err.banned = isCzjBannedRes(resData);
           throw err;
         }
+        czjSessionReady = true;
         return resData.data;
       })
       .finally(() => {
@@ -298,20 +361,46 @@ function ensureCzjLogin() {
 
 async function czjRequestResponse(
   pathWithQuery,
-  { method = "GET", body } = {}
+  { method = "GET", body, skipQuotaCheck = false } = {},
 ) {
   const path = pathWithQuery.split("?")[0];
-  let resData = await czjRawRequest(pathWithQuery, { method, body });
-  if (path !== CZJ_LOGIN_PATH) {
+  const isLogin = path === CZJ_LOGIN_PATH;
+  const checkQuota = !isLogin && !skipQuotaCheck;
+  if (!isLogin) {
+    // 今日次数已用尽（账号池全部试过）：后续玩家/分页直接快速失败，不再打接口
+    if (checkQuota) {
+      const cached = getQuotaExhaustedError();
+      if (cached) throw cached;
+    }
+    // 会话未就绪：先登录一次再发业务请求，避免 N 个并发请求各自吃一次 401「请先完成登录」
+    if (!czjSessionReady) {
+      await ensureCzjLogin();
+    }
+  }
+  let resData = await czjRawRequest(pathWithQuery, {
+    method,
+    body,
+    skipQuotaCheck,
+  });
+  if (!isLogin) {
     if (isCzjAuthExpired(resData)) {
       // 未登录 / 会话失效：自动登录一次并重试（只重试一次，避免死循环）
+      czjSessionReady = false;
       await ensureCzjLogin();
-      resData = await czjRawRequest(pathWithQuery, { method, body });
+      resData = await czjRawRequest(pathWithQuery, {
+        method,
+        body,
+        skipQuotaCheck,
+      });
     } else if (isCzjQuotaExhausted(resData)) {
       // 今日免费查询次数用完：切换到下一个账号并重试
       const switched = await switchCzjAccount();
       if (switched) {
-        resData = await czjRawRequest(pathWithQuery, { method, body });
+        resData = await czjRawRequest(pathWithQuery, {
+          method,
+          body,
+          skipQuotaCheck,
+        });
       }
     }
   }
@@ -320,6 +409,10 @@ async function czjRequestResponse(
   }
   if (isCzjBannedRes(resData)) {
     bannedAccounts.add(getCzjCurrentAccount());
+  }
+  // 换账号后依然没额度：抛「次数用尽」并缓存，剩余请求不再打接口
+  if (isCzjQuotaExhausted(resData)) {
+    throw createQuotaExhaustedError(resData);
   }
   const err = new Error(resData.message || "峡谷查个分接口请求失败");
   err.code = resData.code;
@@ -349,7 +442,7 @@ export async function czjPlayerAssets({ region, puuid }) {
     heroes: normalizeAssetCount(data?.heros ?? data?.heroes ?? data?.hero),
     skins: normalizeAssetCount(data?.skins ?? data?.skin),
     chromas: normalizeAssetCount(
-      data?.colorfuls ?? data?.chromas ?? data?.chroma ?? data?.colorful
+      data?.colorfuls ?? data?.chromas ?? data?.chroma ?? data?.colorful,
     ),
   };
 }
@@ -486,7 +579,7 @@ export async function czjFetchPlayerFull({
           size: 20,
           queueId,
           authorized: true,
-        })
+        }),
       );
     } catch (error) {
       // 首页错误（未登录/额度用完）需要抛给调用方，后续页失败则按空页处理
@@ -497,14 +590,12 @@ export async function czjFetchPlayerFull({
   // 按开始时间去重、倒序（最新在前）
   const seen = new Set();
   const matchHistory = [];
-  pages
-    .flat()
-    .forEach(m => {
-      if (m?.gameId && !seen.has(m.gameId)) {
-        seen.add(m.gameId);
-        matchHistory.push(m);
-      }
-    });
+  pages.flat().forEach(m => {
+    if (m?.gameId && !seen.has(m.gameId)) {
+      seen.add(m.gameId);
+      matchHistory.push(m);
+    }
+  });
   matchHistory.sort((a, b) => b.gameStartTimestamp - a.gameStartTimestamp);
 
   // 该玩家场均输出/承伤占比（取每局 challenges 中的队伍占比再平均）
@@ -513,9 +604,7 @@ export async function czjFetchPlayerFull({
   matchHistory.forEach(m => {
     const yours = (m.participants ?? []).find(p => p.puuid === puuid);
     const damageShare = Number(yours?.challenges?.teamDamagePercentage);
-    const takenShare = Number(
-      yours?.challenges?.damageTakenOnTeamPercentage
-    );
+    const takenShare = Number(yours?.challenges?.damageTakenOnTeamPercentage);
     if (Number.isFinite(damageShare)) damageShares.push(damageShare);
     if (Number.isFinite(takenShare)) takenShares.push(takenShare);
   });
@@ -555,6 +644,128 @@ export async function czjFetchPlayerFull({
     statistics,
     assets,
   };
+}
+
+// 次数用尽错误（抛出的 Error 或 rawResponse 都算）
+export function isCzjQuotaError(error) {
+  return (
+    error?.errCode === "ERR_QUOTA_EXHAUSTED" ||
+    error?.quotaExhausted === true ||
+    /次数已用完|没有查询次数|查询次数不足/.test(String(error?.message || ""))
+  );
+}
+
+/**
+ * 解析接口（region=auto）返回的基础信息统一成页面字段。
+ * 该接口不消耗查询次数，次数用尽时仍可拿到玩家昵称/等级/头像/最后游戏时间。
+ */
+function normalizeCzjSummonerBase(raw) {
+  const sources = [raw, raw?.summoner, raw?.base, raw?.info, raw?.profile].filter(
+    item => item && typeof item === "object",
+  );
+  const pick = keys => {
+    for (const source of sources) {
+      for (const key of keys) {
+        const value = source[key];
+        if (value !== undefined && value !== null && value !== "") return value;
+      }
+    }
+    return undefined;
+  };
+  return {
+    puuid: pick(["puuid"]),
+    serverId: pick(["region", "serverId", "regionName"]),
+    profileIconId: pick(["profileIconId", "icon", "iconId", "profile_icon_id"]),
+    level: pick(["level", "summonerLevel", "summoner_level"]),
+    privacy: pick(["privacy"]),
+    lastGameDate: pick([
+      "lastGameDate",
+      "lastGameTime",
+      "last_game_date",
+      "last_game_time",
+      "lastOnline",
+      "last_online",
+    ]),
+  };
+}
+
+/**
+ * 只解析玩家基础信息（不拉战绩、不消耗查询次数）。
+ * 次数用尽时单查峡谷用它兜底展示头像/昵称/等级/最后在线时间。
+ */
+export async function czjFetchSummonerPreview({ gameName, tagLine }) {
+  const data = await czjRequest("/api/get_puuid.php", {
+    method: "POST",
+    body: { region: "auto", name: gameName, wb: tagLine },
+    skipQuotaCheck: true,
+  });
+  const base = normalizeCzjSummonerBase(data);
+  if (base.puuid && base.serverId) {
+    setSummonerCache(`${gameName}#${tagLine}`, {
+      puuid: base.puuid,
+      serverId: base.serverId,
+    });
+  }
+  return base;
+}
+
+/**
+ * 地址5 在线查询（批量 tab 专用）：两段式调用，次数用尽也能把玩家展示出来
+ * 1) 先按昵称解析全部玩家（region=auto，不消耗查询次数）：puuid/大区/等级/头像/最后游戏时间
+ * 2) 再逐个按 puuid 授权（消耗查询次数）：第一个返回「次数已用完」立即中断，不再继续调
+ * 返回 { results, quotaError }，results 与入参 players 顺序一致
+ * onProgress(done, total)：每解析完一个玩家回调一次，供页面显示「查询中 x/N」
+ * onAuthorizeProgress(done, total)：第二段授权阶段每成功一个回调一次
+ */
+export async function czjFetchOnlinePlayers({
+  players = [],
+  onProgress,
+  onAuthorizeProgress,
+} = {}) {
+  const results = [];
+  for (const player of players) {
+    try {
+      const data = await czjRequest("/api/get_puuid.php", {
+        method: "POST",
+        body: { region: "auto", name: player.gameName, wb: player.tagLine },
+        // 解析接口不耗次数：忽略「次数用尽」缓存，保证仍能拿到基础信息
+        skipQuotaCheck: true,
+      });
+      const base = normalizeCzjSummonerBase(data);
+      if (base.puuid && base.serverId) {
+        setSummonerCache(`${player.gameName}#${player.tagLine}`, {
+          puuid: base.puuid,
+          serverId: base.serverId,
+        });
+      }
+      results.push({ ...player, base, overview: null, error: null });
+    } catch (error) {
+      results.push({ ...player, base: null, overview: null, error });
+    }
+    onProgress?.(results.length, players.length);
+  }
+  // 第二段：逐个授权（耗次数），第一个提示次数用尽就中断
+  let quotaError = null;
+  let authorized = 0;
+  for (const item of results) {
+    if (quotaError) break;
+    if (!item.base?.puuid || !item.base?.serverId) continue;
+    try {
+      item.overview = await czjArmQuery({
+        region: item.base.serverId,
+        puuid: item.base.puuid,
+      });
+    } catch (error) {
+      item.error = error;
+      if (isCzjQuotaError(error)) {
+        quotaError = error;
+        break;
+      }
+    }
+    authorized += 1;
+    onAuthorizeProgress?.(authorized, results.length);
+  }
+  return { results, quotaError };
 }
 
 /* ------------------------------------------------------------------ */
@@ -726,7 +937,7 @@ function tftSetNumber(raw, info) {
     info?.set_number,
     info?.setNumber,
     tftParseJson(raw)?.tft_set_number,
-    tftParseJson(raw)?.tftSetNumber
+    tftParseJson(raw)?.tftSetNumber,
   );
   if (explicit > 0) return explicit;
   const tag = tftTagList(raw, info).find(item => /^TFTSet\d+$/i.test(item));
@@ -739,7 +950,7 @@ function tftQueueId(raw, info) {
     info?.queue_id,
     info?.queueId,
     tftParseJson(raw)?.queue_id,
-    tftParseJson(raw)?.queueId
+    tftParseJson(raw)?.queueId,
   );
 }
 
@@ -782,18 +993,21 @@ function tftNormalizeUnit(raw) {
     unit.character_id,
     unit.characterId,
     unit.hero_EN_name,
-    unit.name
+    unit.name,
   );
   const items = Array.isArray(unit.itemNames)
     ? unit.itemNames
     : Array.isArray(unit.items)
-    ? unit.items
-    : Array.isArray(unit.item_names)
-    ? unit.item_names
-    : [];
+      ? unit.items
+      : Array.isArray(unit.item_names)
+        ? unit.item_names
+        : [];
   return {
     id,
-    name: tftUnitCnName(id) || tftCharacterCnName(id) || tftPrettyName(unit.name || id),
+    name:
+      tftUnitCnName(id) ||
+      tftCharacterCnName(id) ||
+      tftPrettyName(unit.name || id),
     icon: tftUnitIconUrl(id),
     starLevel: Math.max(1, tftNumber(unit.tier, unit.star, unit.stars) || 1),
     items: items.map(item => {
@@ -812,12 +1026,13 @@ function tftNormalizeTrait(raw) {
   const id = tftText(trait.id, trait.name);
   return {
     id,
-    name: tftTraitCnName(id) || tftText(trait.displayName, trait.name, tftPrettyName(id)),
+    name:
+      tftTraitCnName(id) ||
+      tftText(trait.displayName, trait.name, tftPrettyName(id)),
     icon: tftTraitIconUrl(id),
     units: tftNumber(trait.num_units, trait.numUnits, trait.unitCount),
     style: tftNumber(trait.style, trait.tier_current, trait.tierCurrent),
-    active:
-      tftNumber(trait.style, trait.tier_current, trait.tierCurrent) > 0,
+    active: tftNumber(trait.style, trait.tier_current, trait.tierCurrent) > 0,
   };
 }
 
@@ -838,32 +1053,35 @@ function tftNormalizeParticipant(raw, puuid) {
       source.gameName,
       source.summonerName,
       source.name,
-      playerPuuid ? `玩家 ${playerPuuid.slice(0, 6)}` : "玩家"
+      playerPuuid ? `玩家 ${playerPuuid.slice(0, 6)}` : "玩家",
     ),
-    tagLine: tftText(source.riotIdTagline, source.riot_id_tagline, source.tagLine),
+    tagLine: tftText(
+      source.riotIdTagline,
+      source.riot_id_tagline,
+      source.tagLine,
+    ),
     placement: tftNumber(source.placement, source.rank, source.finishPosition),
     level: tftNumber(source.level, source.player_level, source.playerLevel),
     goldLeft: tftNumber(source.gold_left, source.goldLeft),
     damage: tftNumber(
       source.total_damage_to_players,
       source.totalDamageToPlayers,
-      source.damageToPlayers
+      source.damageToPlayers,
     ),
     playersEliminated: tftNumber(
       source.players_eliminated,
-      source.playersEliminated
+      source.playersEliminated,
     ),
     lastRound: tftText(
       source.last_round,
       source.lastRound,
       source.stage,
-      source.eliminatedRound
+      source.eliminatedRound,
     ),
     traits: traits
       .filter(trait => trait.active)
       .sort(
-        (left, right) =>
-          right.style - left.style || right.units - left.units
+        (left, right) => right.style - left.style || right.units - left.units,
       ),
     units,
     raw: source,
@@ -879,7 +1097,7 @@ function tftNormalizeMatch(raw, puuid) {
   if (!allParticipants.length) return null;
 
   const participants = allParticipants.map(item =>
-    tftNormalizeParticipant(item, puuid)
+    tftNormalizeParticipant(item, puuid),
   );
   const me =
     participants.find(player => player.isMe) ||
@@ -891,11 +1109,11 @@ function tftNormalizeMatch(raw, puuid) {
     info.tft_game_type,
     info.tftGameType,
     info.game_type,
-    info.gameType
+    info.gameType,
   );
   const modeName = tftModeName(
     queueId,
-    /^standard$/i.test(rawGameType) ? "" : rawGameType
+    /^standard$/i.test(rawGameType) ? "" : rawGameType,
   );
   const rawCreation = tftNumber(
     info.game_datetime,
@@ -903,18 +1121,17 @@ function tftNormalizeMatch(raw, puuid) {
     info.gameCreation,
     info.game_creation,
     source.gameCreation,
-    source.game_datetime
+    source.game_datetime,
   );
   // Match-V5 用毫秒；部分代理会降级成秒，这里统一成毫秒
-  const gameCreation = rawCreation > 0 && rawCreation < 1e11
-    ? rawCreation * 1000
-    : rawCreation;
+  const gameCreation =
+    rawCreation > 0 && rawCreation < 1e11 ? rawCreation * 1000 : rawCreation;
   const gameDuration = tftNumber(
     info.game_length,
     info.gameLength,
     info.duration,
     source.game_length,
-    source.gameLength
+    source.gameLength,
   );
   const matchId = tftText(
     source?.metadata?.match_id,
@@ -922,7 +1139,7 @@ function tftNormalizeMatch(raw, puuid) {
     source.matchId,
     info.game_id,
     info.gameId,
-    `${gameCreation}-${me.puuid || "tft"}`
+    `${gameCreation}-${me.puuid || "tft"}`,
   );
   const modeType = tftModeType(queueId, modeName);
   const placement = Math.max(0, me.placement);
@@ -958,7 +1175,7 @@ function tftRankEntries(payload) {
   if (Array.isArray(queues)) return queues;
   if (!queues || typeof queues !== "object") return [];
   return Object.entries(queues).map(([queueType, rank]) =>
-    rank && typeof rank === "object" ? { queueType, ...rank } : { queueType }
+    rank && typeof rank === "object" ? { queueType, ...rank } : { queueType },
   );
 }
 
@@ -993,7 +1210,7 @@ function czjRankedQueueList(ranks) {
     .sort(
       (a, b) =>
         (CZJ_RANK_QUEUE_ORDER.indexOf(tftRankQueueType(a)) + 1 || 99) -
-        (CZJ_RANK_QUEUE_ORDER.indexOf(tftRankQueueType(b)) + 1 || 99)
+        (CZJ_RANK_QUEUE_ORDER.indexOf(tftRankQueueType(b)) + 1 || 99),
     )
     .map(rank => {
       const queueType = tftRankQueueType(rank);
@@ -1038,7 +1255,7 @@ function tftFormatTime(seconds) {
   if (Number.isNaN(date.getTime())) return "";
   const pad = value => String(value).padStart(2, "0");
   return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
-    date.getHours()
+    date.getHours(),
   )}:${pad(date.getMinutes())}`;
 }
 
@@ -1068,10 +1285,10 @@ async function czjTftMatchPage({
   const list = Array.isArray(payload)
     ? payload
     : Array.isArray(payload?.games)
-    ? payload.games
-    : Array.isArray(resData?.games)
-    ? resData.games
-    : [];
+      ? payload.games
+      : Array.isArray(resData?.games)
+        ? resData.games
+        : [];
   const pageInfo = resData?.page || payload?.page || {};
   return {
     list,
@@ -1151,7 +1368,7 @@ export async function czjFetchYundingRecord({
   const matches = rawMatches.slice(0, total);
   // 0 场也能出卡片：只要段位接口还有该玩家的云顶队列数据，就按 0 场展示
   const hasTftRank = ranks.some(rank =>
-    CZJ_TFT_RANK_QUEUES.includes(tftRankQueueType(rank))
+    CZJ_TFT_RANK_QUEUES.includes(tftRankQueueType(rank)),
   );
   if (!matches.length && !hasTftRank) {
     throw new Error("未查询到云顶战绩");
@@ -1190,7 +1407,7 @@ export async function czjFetchYundingRecord({
 
   const mapOneInfoList = [...groups.values()].map(group => {
     const queueType = Object.keys(TFT_QUEUE_MODE_TYPE).find(
-      key => TFT_QUEUE_MODE_TYPE[key] === group.type
+      key => TFT_QUEUE_MODE_TYPE[key] === group.type,
     );
     const rank = queueType ? rankByType.get(queueType) : null;
     const tier = rank ? tftRankTierText(rank) : "未定级";
@@ -1213,7 +1430,11 @@ export async function czjFetchYundingRecord({
   const losses = totalGames - wins;
   const rate = totalGames ? ((wins / totalGames) * 100).toFixed(2) : "0.00";
 
-  const highestRankQueue = ["RANKED_TFT", "RANKED_TFT_TURBO", "RANKED_TFT_DOUBLE_UP"]
+  const highestRankQueue = [
+    "RANKED_TFT",
+    "RANKED_TFT_TURBO",
+    "RANKED_TFT_DOUBLE_UP",
+  ]
     .map(queueType => rankByType.get(queueType))
     .find(rank => rank && String(rank.tier || "").toUpperCase() !== "NONE");
   const highestRank = highestRankQueue

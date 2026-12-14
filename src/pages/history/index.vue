@@ -28,9 +28,11 @@
               <text class="text-xs ml-2 text-gray-800">
                 V{{ recordData.level }}
               </text>
+            </view>
+            <!-- 大区名单独一行（名字下方），避免和超长昵称、等级挤在一行被压成竖排 -->
+            <view v-if="recordData.regionName" class="mt-1">
               <text
-                v-if="recordData.regionName"
-                class="text-xs ml-2 px-1 rounded bg-slate-200 text-gray-600"
+                class="text-xs px-1 rounded bg-slate-200 text-gray-600 whitespace-nowrap"
                 >{{ recordData.regionName }}</text
               >
             </view>
@@ -891,7 +893,10 @@ function isMergedFirstPage() {
     const mergeList = JSON.parse(mergeListStr);
     if (!Array.isArray(mergeList)) return false;
     const currentValue = recordData.value?.value || recordData.value?.nameInfoNew;
-    return mergeList.some(x => x.target === currentValue);
+    // 仅有开启开关的合并行才算合并数据（旧数据无 enabled 字段视为开启）
+    return mergeList.some(
+      x => x.enabled !== false && x.target === currentValue
+    );
   } catch {
     return false;
   }

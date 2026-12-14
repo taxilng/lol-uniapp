@@ -84,16 +84,19 @@
           class="mt-1 text-xs"
           v-if="mode === 'mini' && !activeTab?.name?.includes('黑')"
         >
-          <text class="mt-1 text-xs mr-2">
+          <text
+            class="mt-1 text-xs mr-2"
+            v-if="item.wins !== undefined && item.losses !== undefined"
+          >
             胜: {{ item.wins - item.losses }}
           </text>
           <text v-if="!isNewChain" class="mt-1 text-xs mr-2">
             胜率: {{ `${item.rate}%` }}
           </text>
-          <text v-if="isNewChain" class="mt-1 text-xs mr-2">
+          <text v-if="isNewChain && item.totalGames !== undefined" class="mt-1 text-xs mr-2">
             总场次: {{ item.totalGames }}
           </text>
-          <text v-else class="mt-1 text-xs mr-2">
+          <text v-else-if="!isNewChain" class="mt-1 text-xs mr-2">
             总CARRY:
             {{
               `${item.mvp + item.svp}/${item.totalGames} (${(
@@ -460,7 +463,8 @@ const userInfos = computed(() =>
       label: "净胜场",
       value: item.value.wins - item.value.losses,
       visible:
-        mode.value === "detailed" || !activeTab.value.name?.includes("黑"),
+        (mode.value === "detailed" || !activeTab.value.name?.includes("黑")) &&
+        hasValue(item.value.wins, item.value.losses),
     },
     {
       label: "开黑净胜场",
@@ -473,7 +477,8 @@ const userInfos = computed(() =>
       label: "胜率",
       value: item.value.rate + "%",
       visible:
-        mode.value === "detailed" || !activeTab.value.name?.includes("黑"),
+        (mode.value === "detailed" || !activeTab.value.name?.includes("黑")) &&
+        hasValue(item.value.rate),
     },
     {
       label: "开黑胜率",
@@ -555,7 +560,8 @@ const userInfos = computed(() =>
         item.value.assists
       )}`,
       visible:
-        mode.value === "detailed" || !activeTab.value.name?.includes("黑"),
+        (mode.value === "detailed" || !activeTab.value.name?.includes("黑")) &&
+        hasValue(item.value.totalGames),
     },
     {
       label: "伤害占比",
@@ -644,8 +650,9 @@ const userInfos = computed(() =>
       label: "有效场次",
       value: item.value.totalGames,
       visible:
-        ["detailed"].includes(mode.value) ||
-        !activeTab.value.name?.includes("黑"),
+        (["detailed"].includes(mode.value) ||
+          !activeTab.value.name?.includes("黑")) &&
+        hasValue(item.value.totalGames),
     },
     {
       label: "神队友",
@@ -693,19 +700,23 @@ const userInfos = computed(() =>
     {
       label: "首场时间",
       value: item.value.startTime,
-      visible: ["normal", "detailed"].includes(mode.value),
+      visible:
+        ["normal", "detailed"].includes(mode.value) &&
+        hasValue(item.value.startTime),
     },
     {
       label: "所属大区",
       // 优先用接口返回的 regionName（合并大区名如「联盟二区」），
       // 没有时才回退到 areaMap（areaMap 对 GZ100 这类合并大区会映射到旧大区如「诺克萨斯」，不正确）
       value: item.value.regionName || areaMap[item.value.areaId]?.name,
-      visible: mode.value === "detailed",
+      visible:
+        mode.value === "detailed" &&
+        hasValue(item.value.regionName || areaMap[item.value.areaId]?.name),
     },
     {
       label: "战绩隐藏",
       value: item.value.publicInfo,
-      visible: mode.value === "detailed",
+      visible: mode.value === "detailed" && hasValue(item.value.publicInfo),
     },
     {
       label: "性别",

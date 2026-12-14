@@ -154,7 +154,11 @@
         </view>
       </view>
 
-      <view class="w-full bg-gray-400 text-center text-white text-sm p-1">
+      <!-- 没有任何排位/模式数据时整块隐藏，避免只剩一条空标题 -->
+      <view
+        v-if="queueRows.length"
+        class="w-full bg-gray-400 text-center text-white text-sm p-1"
+      >
         排位
       </view>
 
@@ -181,7 +185,11 @@
           </view>
 
           <view class="mt-1">
-            <text class="mr-3" v-if="item.total !== undefined">
+            <!-- 地址4~9 的排位队列 losses 恒为 0，此时不展示场次/胜率，胜负只显示胜场 -->
+            <text
+              class="mr-3"
+              v-if="item.total !== undefined && item.losses > 0"
+            >
               场次
               <text class="text-blue-500">{{ item.total }}</text>
             </text>
@@ -189,11 +197,15 @@
               胜点
               <text class="text-blue-500">{{ item.leaguePoints }}</text>
             </text>
-            <text class="mr-3">
+            <text class="mr-3" v-if="item.losses > 0">
               胜/负
               <text class="text-blue-500">{{ item.wins }}/{{ item.losses }}</text>
             </text>
-            <text v-if="item.rate">
+            <text class="mr-3" v-else>
+              胜场
+              <text class="text-blue-500">{{ item.wins }}</text>
+            </text>
+            <text v-if="item.rate && item.losses > 0">
               胜率
               <text class="text-blue-500">{{ item.rate }}</text>
               %
@@ -411,12 +423,21 @@ const getRanks = tier => {
 // 排位队列与对局模式合并成一个网格数据源：
 // 队列在前（单双排/灵活组排/云顶排位…），对局模式在后（匹配赛/恭喜发财…），
 // 避免模式卡片另起一个网格而单独换行
+// JADE_RANKED_SOLO_5X5 是旧单双排队列，排位区块统一不展示
+const HIDDEN_RANK_QUEUE_RE = /jade_ranked_solo/i;
 const queueRows = computed(() => {
-  const rankRows = (recordData.value?.rankedQueues || []).map(item => ({
-    ...item,
-    kind: "rank",
-    key: `rank-${item.queueType}`,
-  }));
+  const rankRows = (recordData.value?.rankedQueues || [])
+    .filter(
+      item =>
+        !HIDDEN_RANK_QUEUE_RE.test(
+          String(item?.queueType || item?.label || "")
+        )
+    )
+    .map(item => ({
+      ...item,
+      kind: "rank",
+      key: `rank-${item.queueType}`,
+    }));
   const modeRows = (recordData.value?.battleInfo?.mapOneInfoList || [])
     .filter(item => item.total > 1)
     .map((item, index) => ({
@@ -501,8 +522,8 @@ const descriptionItems = computed(() => [
   { label: "输", value: recordData.value.losses },
   {
     label: "胜率",
-    value:
-      recordData.value.rate !== undefined ? `${recordData.value.rate}%` : "",
+    // 没有场次数据时 rate 为空，不能拼成孤零零的「%」
+    value: recordData.value.rate ? `${recordData.value.rate}%` : "",
   },
   { label: "MVP", value: recordData.value.mvp },
   { label: "SVP", value: recordData.value.svp },

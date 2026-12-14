@@ -14,7 +14,7 @@
  * 站点 CORS 全开（Access-Control-Allow-Origin: *，允许 authorization/content-type），
  * 所以 H5 可以直连，不需要代理；小程序需把两个域名加入 request 合法域名。
  *
- * 账号密码由用户在设置页添加，和搜联盟/查战绩账号池一样只存本机。
+ * 账号密码由用户在设置页添加，和搜联盟/峡谷查个分账号池一样只存本机。
  */
 
 import { areaMap, platformMap } from "@/utils/area";
@@ -60,7 +60,7 @@ function readPool() {
     const map = new Map();
     list.forEach(item => {
       const account = String(
-        typeof item === "string" ? item : item?.account ?? ""
+        typeof item === "string" ? item : (item?.account ?? ""),
       ).trim();
       if (!account) return;
       map.set(account, {
@@ -168,11 +168,14 @@ function buildQuery(query) {
   // 注意：空字符串要保留（`area=`）——地址9 用空 area 表示「自动搜索大区」，
   // 若被过滤掉，后端可能拿不到该参数而报错。
   const entries = Object.entries(query || {}).filter(
-    ([, value]) => value !== undefined && value !== null
+    ([, value]) => value !== undefined && value !== null,
   );
   if (!entries.length) return "";
   return `?${entries
-    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+    .map(
+      ([key, value]) =>
+        `${encodeURIComponent(key)}=${encodeURIComponent(value)}`,
+    )
     .join("&")}`;
 }
 
@@ -190,8 +193,14 @@ function parsePayload(data) {
  * 底层请求。失败时自动切换到另一个站点。
  * 业务码非 200 时抛出带 code 的错误，方便上层识别 401/403 重登。
  */
-async function jccRequest(path, { method = "POST", query = {}, body = {}, auth = true } = {}) {
-  const order = [activeBaseIndex, ...JCC_BASES.map((_, i) => i).filter(i => i !== activeBaseIndex)];
+async function jccRequest(
+  path,
+  { method = "POST", query = {}, body = {}, auth = true } = {},
+) {
+  const order = [
+    activeBaseIndex,
+    ...JCC_BASES.map((_, i) => i).filter(i => i !== activeBaseIndex),
+  ];
   let lastError = null;
 
   for (const baseIndex of order) {
@@ -229,14 +238,17 @@ async function jccRequest(path, { method = "POST", query = {}, body = {}, auth =
     const code = Number(payload.code);
     if (code === 200) return payload.data;
 
-    const error = new Error(payload.msg || payload.message || `查询失败（${code || httpStatus}）`);
+    const error = new Error(
+      payload.msg || payload.message || `查询失败（${code || httpStatus}）`,
+    );
     error.code = code || httpStatus;
     error.responseData = payload;
     // 业务拒绝（额度不足、账号被封等）不换线路重试，直接抛给调用方展示原文
     throw error;
   }
 
-  const raw = lastError?.errMsg || lastError?.message || String(lastError || "");
+  const raw =
+    lastError?.errMsg || lastError?.message || String(lastError || "");
   const networkError = new Error(`无法连接绩查查接口：${raw}`);
   networkError.code = "JCC_NETWORK";
   networkError.detail = raw;
@@ -247,7 +259,7 @@ async function jccRequest(path, { method = "POST", query = {}, body = {}, auth =
 export async function jccLogin({ account, password } = {}) {
   const name = String(account || getJccCurrentAccount() || "").trim();
   const pwd = String(
-    password ?? readPool().find(item => item.account === name)?.password ?? ""
+    password ?? readPool().find(item => item.account === name)?.password ?? "",
   );
   if (!name || !pwd) throw new Error("请先填写账号和密码");
   loginPromise = null;
@@ -290,7 +302,7 @@ function isAuthError(error) {
   if (code !== 500 && code !== 0) return false;
   const message = String(error?.message || "");
   return /登录态失效|重新登录|登录已过期|登录过期|token\s*(无效|失效)/i.test(
-    message
+    message,
   );
 }
 
@@ -332,7 +344,7 @@ export async function jccMatchPage({
   // 服务端单页上限 20，超过会被拒（「请不要调试接口」）
   const pageSize = Math.min(
     Math.max(1, Number(size) || JCC_MAX_PAGE_SIZE),
-    JCC_MAX_PAGE_SIZE
+    JCC_MAX_PAGE_SIZE,
   );
   const raw = await authedRequest("/league/getRecordPage", {
     query: {
@@ -385,10 +397,12 @@ async function jccResolveSummoner({ gameName, tagLine }) {
 function regionKeyOfAreaName(areaName) {
   const name = String(areaName || "").trim();
   if (!name) return "";
-  const matched = Object.values(areaMap || {}).find(item => item?.name === name);
+  const matched = Object.values(areaMap || {}).find(
+    item => item?.name === name,
+  );
   if (matched?.strid) return matched.strid;
   const platform = Object.entries(platformMap || {}).find(
-    ([, value]) => value === name
+    ([, value]) => value === name,
   );
   return platform ? platform[0] : "";
 }
@@ -404,7 +418,11 @@ export async function jccFetchPlayerFull({
   count = 20,
   queueId = 0,
 }) {
-  const { puuid, info, area: playerArea } = await jccResolveSummoner({
+  const {
+    puuid,
+    info,
+    area: playerArea,
+  } = await jccResolveSummoner({
     gameName,
     tagLine,
   });
@@ -483,7 +501,7 @@ export async function jccFetchPlayerFull({
     // 接口不返回 userId，用「昵称#尾标」作为身份标识（与地址8 的 lolId 语义一致）
     lolId: `${info?.name || gameName}#${info?.tagLine || tagLine}`.replace(
       /#$/,
-      ""
+      "",
     ),
     base: {
       puuid,
@@ -537,7 +555,7 @@ function jccTftFormatTime(seconds) {
   if (Number.isNaN(date.getTime())) return "";
   const pad = value => String(value).padStart(2, "0");
   return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
-    date.getHours()
+    date.getHours(),
   )}:${pad(date.getMinutes())}`;
 }
 
@@ -674,7 +692,7 @@ export async function jccTftRecordPage({
       // 服务端单页上限 20（30 会被拒：「请不要调试接口」）
       pageSize: Math.min(
         Math.max(1, Number(size) || JCC_TFT_PAGE_SIZE),
-        JCC_MAX_PAGE_SIZE
+        JCC_MAX_PAGE_SIZE,
       ),
     },
   });
@@ -683,7 +701,13 @@ export async function jccTftRecordPage({
     .map(match => normalizeLesoTftMatch(match, puuid))
     .filter(Boolean)
     .sort((a, b) => (b.gameCreation || 0) - (a.gameCreation || 0))
-    .slice(0, Math.min(Math.max(1, Number(size) || JCC_TFT_PAGE_SIZE), JCC_MAX_PAGE_SIZE));
+    .slice(
+      0,
+      Math.min(
+        Math.max(1, Number(size) || JCC_TFT_PAGE_SIZE),
+        JCC_MAX_PAGE_SIZE,
+      ),
+    );
 }
 
 /**
@@ -707,9 +731,7 @@ export async function jccFetchYundingRecord({
   let puuid = String(providedPuuid || "");
   // 大区：显式传入 > 解析缓存 > 本地映射（冷启动翻页时缓存可能为空）
   let playerArea =
-    String(area || "") ||
-    JCC_AREA_CACHE.get(puuid) ||
-    areaNameOf(areaId);
+    String(area || "") || JCC_AREA_CACHE.get(puuid) || areaNameOf(areaId);
   let playerInfo = null;
   if (!puuid) {
     const resolved = await jccResolveSummoner({ gameName, tagLine });
@@ -796,7 +818,7 @@ export async function jccFetchYundingRecord({
       game_score: Math.min(placement || 7, 7),
       game_match_type: type,
       end_time: Math.floor(
-        (Number(match.gameCreation) + Number(match.gameDuration) * 1000) / 1000
+        (Number(match.gameCreation) + Number(match.gameDuration) * 1000) / 1000,
       ),
       set_number: match.setNumber,
     };
@@ -822,7 +844,7 @@ export async function jccFetchYundingRecord({
   const losses = totalGames - wins;
   const rate = totalGames ? ((wins / totalGames) * 100).toFixed(2) : "0.00";
   const highestRank = ranks.find(
-    rank => rank.highestTier && rank.highestTier !== "未定级"
+    rank => rank.highestTier && rank.highestTier !== "未定级",
   );
   const nameInfoNew = tagLine ? `${gameName}#${tagLine}` : gameName;
 
@@ -852,9 +874,7 @@ export async function jccFetchYundingRecord({
     mvp: 0,
     svp: 0,
     blackoutTimes: 0,
-    startTime: jccTftFormatTime(
-      data[data.length - 1].end_time
-    ),
+    startTime: jccTftFormatTime(data[data.length - 1].end_time),
     endTime: jccTftFormatTime(data[0].end_time),
     data,
     battleInfo: {

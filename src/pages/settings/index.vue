@@ -31,14 +31,15 @@
     <view class="settings-section">
       <text class="section-label">查询设置</text>
       <view class="settings-list">
-        <view
-          class="collapse-trigger"
-          @click="tableVisible = !tableVisible"
-        >
+        <view class="collapse-trigger" @click="tableVisible = !tableVisible">
           <view class="trigger-copy">
             <text class="trigger-title">批量查询的召唤师</text>
             <text class="trigger-hint">
-              {{ tableVisible ? `${tableUsers.length} 个召唤师` : "显示、删除与排序" }}
+              {{
+                tableVisible
+                  ? `${tableUsers.length} 个召唤师`
+                  : "显示、删除与排序"
+              }}
             </text>
           </view>
           <uv-icon
@@ -67,15 +68,16 @@
             @mouseup="onRowMouseUp($event)"
           >
             <view class="flex-1 table-name">
-              <text class="table-name-text" @click.stop="copyRowNickname(row)">{{
-                row.label
-              }}</text>
+              <text class="table-name-text" @click.stop="copyRowNickname(row)">
+                {{ row.label }}
+              </text>
               <text
                 class="name-tip"
                 :class="{ 'name-tip-done': copiedTip === row.value }"
                 @click.stop="copyRowNickname(row)"
-                >{{ copiedTip === row.value ? "已复制" : "点击复制" }}</text
               >
+                {{ copiedTip === row.value ? "已复制" : "点击复制" }}
+              </text>
             </view>
             <view class="w-20 flex justify-center" @touchstart.stop>
               <uv-switch
@@ -105,8 +107,7 @@
               disabledColor="#ffffff"
               placeholder="请选择"
               border="none"
-            >
-            </uv-input>
+            ></uv-input>
             <template v-slot:right>
               <uv-icon name="arrow-right" color="#94a3b8"></uv-icon>
             </template>
@@ -118,8 +119,7 @@
               disabledColor="#ffffff"
               placeholder="请选择"
               border="none"
-            >
-            </uv-input>
+            ></uv-input>
             <template v-slot:right>
               <uv-icon name="arrow-right" color="#94a3b8"></uv-icon>
             </template>
@@ -145,8 +145,7 @@
               disabled
               disabledColor="#ffffff"
               border="none"
-            >
-            </uv-input>
+            ></uv-input>
             <template v-slot:right>
               <uv-icon name="arrow-right" color="#94a3b8"></uv-icon>
             </template>
@@ -190,10 +189,7 @@
     <view class="settings-section">
       <text class="section-label">数据整理</text>
       <view class="settings-list">
-        <view
-          class="collapse-trigger"
-          @click="mergeVisible = !mergeVisible"
-        >
+        <view class="collapse-trigger" @click="mergeVisible = !mergeVisible">
           <view class="trigger-copy">
             <text class="trigger-title">数据合并</text>
             <text class="trigger-hint">将账号数据合并到目标表格</text>
@@ -208,6 +204,7 @@
           <view class="merge-columns">
             <text class="merge-column">源数据</text>
             <text class="merge-column">合并到</text>
+            <text class="merge-switch-label">合并</text>
             <text class="merge-action-label"></text>
           </view>
           <view
@@ -215,31 +212,26 @@
             v-for="(single, index) in mergeList"
             :key="index"
           >
-            <view
-              class="merge-field"
-              @click="openMergePick('source', index)"
-            >
+            <view class="merge-field" @click="openMergePick('source', index)">
               <uv-input
                 v-model="single.sourceName"
                 disabled
                 disabledColor="#ffffff"
                 placeholder="请选择"
                 border="none"
-              >
-              </uv-input>
+              ></uv-input>
             </view>
-            <view
-              class="merge-field"
-              @click="openMergePick('target', index)"
-            >
+            <view class="merge-field" @click="openMergePick('target', index)">
               <uv-input
                 v-model="single.targetName"
                 disabled
                 disabledColor="#ffffff"
                 placeholder="请选择"
                 border="none"
-              >
-              </uv-input>
+              ></uv-input>
+            </view>
+            <view class="merge-switch">
+              <uv-switch v-model="single.enabled" size="20"></uv-switch>
             </view>
             <uv-button
               class="merge-delete"
@@ -247,13 +239,14 @@
               :plain="true"
               type="error"
               @click="deleteLine(index)"
-              >删除</uv-button
             >
+              删除
+            </uv-button>
           </view>
           <view class="action-row">
-            <uv-button size="small" type="success" @click="addLine"
-              >添加一行</uv-button
-            >
+            <uv-button size="small" type="success" @click="addLine">
+              添加一行
+            </uv-button>
             <uv-button
               size="small"
               type="primary"
@@ -298,8 +291,9 @@
                 :plain="true"
                 :loading="loading"
                 @click="logout"
-                >退出</uv-button
               >
+                退出
+              </uv-button>
             </view>
             <view class="action-row account-actions">
               <uv-button
@@ -387,9 +381,12 @@
               <text
                 class="trigger-title pool-title-action"
                 @click.stop="onPoolTitleClick"
-                >搜联盟账号池</text
               >
-              <text class="trigger-hint">{{ lesoAccountRows.length }} 个账号</text>
+                搜联盟账号池
+              </text>
+              <text class="trigger-hint">
+                {{ lesoAccountRows.length }} 个账号
+              </text>
             </view>
             <uv-icon
               :name="lesoPoolVisible ? 'arrow-down' : 'arrow-right'"
@@ -455,7 +452,7 @@
           </view>
         </view>
 
-        <!-- 查战绩账号池（峡谷查个分） -->
+        <!-- 峡谷查个分账号池（峡谷查个分） -->
         <view class="pool-block">
           <view
             class="collapse-trigger"
@@ -465,9 +462,12 @@
               <text
                 class="trigger-title pool-title-action"
                 @click.stop="onCzjPoolTitleClick"
-                >查战绩账号池</text
               >
-              <text class="trigger-hint">{{ czjAccountRows.length }} 个账号</text>
+                峡谷查个分账号池
+              </text>
+              <text class="trigger-hint">
+                {{ czjAccountRows.length }} 个账号
+              </text>
             </view>
             <uv-icon
               :name="czjPoolVisible ? 'arrow-down' : 'arrow-right'"
@@ -476,7 +476,7 @@
             ></uv-icon>
           </view>
           <view v-if="czjPoolVisible" class="expand-area pool-content">
-            <view class="form-stack" style="margin-bottom: 8px;">
+            <view class="form-stack" style="margin-bottom: 8px">
               <uv-input
                 v-model="checkinCode"
                 placeholder="签到口令（公众号获取）"
@@ -557,7 +557,9 @@
           >
             <view class="trigger-copy">
               <text class="trigger-title">吾玩战绩网页账号池</text>
-              <text class="trigger-hint">{{ wuwanWebAccountRows.length }} 个账号</text>
+              <text class="trigger-hint">
+                {{ wuwanWebAccountRows.length }} 个账号
+              </text>
             </view>
             <uv-icon
               :name="wuwanWebPoolVisible ? 'arrow-down' : 'arrow-right'"
@@ -661,7 +663,9 @@
           >
             <view class="trigger-copy">
               <text class="trigger-title">绩查查账号池（地址9）</text>
-              <text class="trigger-hint">{{ jccAccountRows.length }} 个账号</text>
+              <text class="trigger-hint">
+                {{ jccAccountRows.length }} 个账号
+              </text>
             </view>
             <uv-icon
               :name="jccPoolVisible ? 'arrow-down' : 'arrow-right'"
@@ -810,7 +814,14 @@
   </view>
 </template>
 <script setup>
-import { ref, onMounted, onBeforeUnmount, watch, nextTick, getCurrentInstance } from "vue";
+import {
+  ref,
+  onMounted,
+  onBeforeUnmount,
+  watch,
+  nextTick,
+  getCurrentInstance,
+} from "vue";
 import { onShow, onLoad } from "@dcloudio/uni-app";
 import {
   defaultUser,
@@ -1064,7 +1075,7 @@ onShow(() => {
   refreshLesoAccounts();
 });
 
-// 查战绩（峡谷查个分）账号池：当前登录账号与每日查询额度
+// 峡谷查个分（峡谷查个分）账号池：当前登录账号与每日查询额度
 const czjPoolVisible = ref(false);
 const czjAccountRows = ref([]);
 // 已查询到的账号额度，切换账号时不清空
@@ -1200,7 +1211,7 @@ async function onCzjPoolTitleClick() {
   const accountPool = getCzjAccountPool();
   if (!accountPool.length) {
     buildCzjRows("", false);
-    uni.showToast({ title: "请先添加查战绩账号", icon: "none" });
+    uni.showToast({ title: "请先添加峡谷查个分账号", icon: "none" });
     return;
   }
   const original = getCzjCurrentAccount();
@@ -1229,7 +1240,7 @@ async function onCzjPoolTitleClick() {
       content: uniqueFailures
         .map(
           item =>
-            `${item.name}：${item.error?.message || "登录或查询失败，请稍后重试"}`
+            `${item.name}：${item.error?.message || "登录或查询失败，请稍后重试"}`,
         )
         .join("\n"),
       showCancel: false,
@@ -1299,10 +1310,10 @@ defaultHaitunDirectMode = "1";
 const haitunDirectEnabled = !["0", "false", "off", "no"].includes(
   String(
     (import.meta.env && import.meta.env.VITE_HAITUN_WECHAT_CLOUD) ??
-      defaultHaitunDirectMode
+      defaultHaitunDirectMode,
   )
     .trim()
-    .toLowerCase()
+    .toLowerCase(),
 );
 function initHaitunMiniAppSecret() {
   haitunMiniAppSecretInput.value = getHaitunMiniAppSecret();
@@ -1351,7 +1362,12 @@ function buildWuwanWebRows() {
   wuwanWebAccountRows.value = getWuwanWebAccountPool().map(name => ({
     name,
     current: name === current,
-    status: name === current && loggedIn ? "已登录" : name === current ? "当前" : "待切换",
+    status:
+      name === current && loggedIn
+        ? "已登录"
+        : name === current
+          ? "当前"
+          : "待切换",
     checkinLoading: name === checking,
   }));
 }
@@ -1376,7 +1392,12 @@ function buildJccRows() {
   jccAccountRows.value = getJccAccountPool().map(name => ({
     name,
     current: name === current,
-    status: name === current && loggedIn ? "已登录" : name === current ? "当前" : "待切换",
+    status:
+      name === current && loggedIn
+        ? "已登录"
+        : name === current
+          ? "当前"
+          : "待切换",
   }));
 }
 
@@ -1467,11 +1488,16 @@ function onWuwanWebAccountClick(acc) {
 async function testWuwanWebLogin() {
   wuwanWebTesting.value = true;
   try {
-    const result = await wuwanWebLogin({ account: getWuwanWebCurrentAccount() });
+    const result = await wuwanWebLogin({
+      account: getWuwanWebCurrentAccount(),
+    });
     if (result?.needCaptcha) {
       // 用户主动取消滑块 → 轻提示，可重新点击
       if (result.userCancelled) {
-        uni.showToast({ title: result.message || "滑块验证已取消", icon: "none" });
+        uni.showToast({
+          title: result.message || "滑块验证已取消",
+          icon: "none",
+        });
         return;
       }
       // 滑块验证失败或超时 → 展示提示
@@ -1500,7 +1526,12 @@ async function testWuwanWebLogin() {
       return;
     }
     // 网络/网关类错误信息较长，Toast 会截断，改用弹窗完整展示
-    if (message.length > 18) uni.showModal({ title: "登录失败", content: `${message}${detail}`, showCancel: false });
+    if (message.length > 18)
+      uni.showModal({
+        title: "登录失败",
+        content: `${message}${detail}`,
+        showCancel: false,
+      });
     else uni.showToast({ title: message, icon: "none" });
   } finally {
     wuwanWebTesting.value = false;
@@ -1527,7 +1558,10 @@ async function checkinWuwanWebAccount(acc) {
       // 被风控拦截，需要滑块验证
       if (res?.needCaptcha) {
         if (res.userCancelled) {
-          uni.showToast({ title: res.message || "滑块验证已取消", icon: "none" });
+          uni.showToast({
+            title: res.message || "滑块验证已取消",
+            icon: "none",
+          });
           return;
         }
         const level = res.riskLevel ? `（风险等级：${res.riskLevel}）` : "";
@@ -1544,7 +1578,7 @@ async function checkinWuwanWebAccount(acc) {
       const alreadyCheckedIn =
         res?.data?.alreadyCheckedIn ||
         /已签到|已领取|重复签到/.test(
-          String(res?.message || res?.data?.message || "")
+          String(res?.message || res?.data?.message || ""),
         );
       uni.showToast({
         title: alreadyCheckedIn ? "今日已签到" : "签到成功",
@@ -1572,7 +1606,6 @@ async function checkinWuwanWebAccount(acc) {
     buildWuwanWebRows();
   }
 }
-
 
 // vConsole / 调试模式开关（统一走 @/utils/debugConsole）
 // H5、App：加载 vConsole 悬浮球；微信小程序：打开官方调试模式。
@@ -1622,7 +1655,9 @@ function initUserTable() {
   const pool = readJsonStorage("userList");
   // 可见名单独立于勾选名单；没配置过时默认全部显示
   const rawVisible = uni.getStorageSync("batchVisibleUserList");
-  const visibleList = rawVisible ? readJsonStorage("batchVisibleUserList") : null;
+  const visibleList = rawVisible
+    ? readJsonStorage("batchVisibleUserList")
+    : null;
   tableUsers.value = [...defaultUser, ...pool].map(u => ({
     ...u,
     visible: visibleList ? visibleList.includes(u.value) : true,
@@ -1651,14 +1686,14 @@ function deleteUser(index) {
   const pool = readJsonStorage("userList").filter(v => v.value !== row.value);
   uni.setStorageSync("userList", JSON.stringify(pool));
   const selected = readJsonStorage("selectedUserList").filter(
-    v => v !== row.value
+    v => v !== row.value,
   );
   uni.setStorageSync("selectedUserList", JSON.stringify(selected));
   const visibleList = readJsonStorage("batchVisibleUserList", null);
   if (Array.isArray(visibleList)) {
     uni.setStorageSync(
       "batchVisibleUserList",
-      JSON.stringify(visibleList.filter(v => v !== row.value))
+      JSON.stringify(visibleList.filter(v => v !== row.value)),
     );
   }
   uni.showToast({ title: "已删除", icon: "success" });
@@ -1818,7 +1853,7 @@ function updateDrag(dy) {
   const from = dragInfo.index;
   const to = Math.max(
     0,
-    Math.min(tableUsers.value.length - 1, dragInfo.startIndex + offset)
+    Math.min(tableUsers.value.length - 1, dragInfo.startIndex + offset),
   );
   if (to === from) return;
   const list = [...tableUsers.value];
@@ -1845,11 +1880,11 @@ function finishDrag() {
  * 同时把勾选名单的顺序一起对齐，不影响勾选状态
  */
 function persistUserOrder() {
-  const order = tableUsers.value.map((u) => u.value);
+  const order = tableUsers.value.map(u => u.value);
   const pool = readJsonStorage("userList");
-  const map = new Map(pool.map((u) => [u.value, u]));
+  const map = new Map(pool.map(u => [u.value, u]));
   const next = [];
-  order.forEach((value) => {
+  order.forEach(value => {
     const item = map.get(value);
     if (item) {
       next.push(item);
@@ -1857,16 +1892,16 @@ function persistUserOrder() {
     }
   });
   // 不在表格里的账号保持原顺序跟在后面
-  map.forEach((item) => next.push(item));
+  map.forEach(item => next.push(item));
   uni.setStorageSync("userList", JSON.stringify(next));
 
   const selected = readJsonStorage("selectedUserList");
   if (Array.isArray(selected) && selected.length) {
     const nextSelected = [];
-    order.forEach((value) => {
+    order.forEach(value => {
       if (selected.includes(value)) nextSelected.push(value);
     });
-    selected.forEach((value) => {
+    selected.forEach(value => {
       if (!nextSelected.includes(value)) nextSelected.push(value);
     });
     uni.setStorageSync("selectedUserList", JSON.stringify(nextSelected));
@@ -1881,13 +1916,13 @@ function measureRowHeight() {
     .createSelectorQuery()
     .in(instance)
     .select(".table-body-row")
-    .boundingClientRect((rect) => {
+    .boundingClientRect(rect => {
       if (rect && rect.height > 0) dragRowHeight.value = rect.height;
     })
     .exec();
 }
 
-watch(tableVisible, (visible) => {
+watch(tableVisible, visible => {
   if (visible) {
     nextTick(() => measureRowHeight());
   } else {
@@ -1949,12 +1984,7 @@ function applyStorageSnapshot(storageObj) {
     uni.setStorageSync(key, storageObj[key]);
   });
   // #ifdef MP-WEIXIN || APP-PLUS
-  if (
-    Object.prototype.hasOwnProperty.call(
-      storageObj,
-      "haitunMiniAppSecret"
-    )
-  ) {
+  if (Object.prototype.hasOwnProperty.call(storageObj, "haitunMiniAppSecret")) {
     setHaitunMiniAppSecret(storageObj.haitunMiniAppSecret);
   }
   initHaitunMiniAppSecret();
@@ -2003,7 +2033,7 @@ function exportStorage() {
 }
 
 const mergeList = ref([
-  { source: "", sourceName: "", target: "", targetName: "" },
+  { source: "", sourceName: "", target: "", targetName: "", enabled: true },
 ]);
 const mergeVisible = ref(false);
 
@@ -2013,6 +2043,7 @@ function addLine() {
     sourceName: "",
     target: "",
     targetName: "",
+    enabled: true,
   });
 }
 
@@ -2034,18 +2065,23 @@ function initMergeList() {
         let sourceName = v.sourceName;
         if (!sourceName) {
           sourceName = allUserOptions.value.find(
-            x => x.value === v.source
+            x => x.value === v.source,
           )?.label;
         }
 
         let targetName = v.targetName;
         if (!targetName) {
           targetName = allUserOptions.value.find(
-            x => x.value === v.target
+            x => x.value === v.target,
           )?.label;
         }
 
-        return { ...v, sourceName, targetName };
+        return {
+          ...v,
+          enabled: v.enabled !== false,
+          sourceName,
+          targetName,
+        };
       });
     }
   } catch (error) {
@@ -2125,7 +2161,7 @@ async function checkinCzjAccount(acc) {
       const alreadyCheckedIn =
         res?.data?.alreadyCheckedIn ||
         /已签到|已领取|重复签到/.test(
-          String(res?.message || res?.data?.message || "")
+          String(res?.message || res?.data?.message || ""),
         );
       uni.showToast({
         title: alreadyCheckedIn ? "今日已签到" : "签到成功",
@@ -2437,9 +2473,12 @@ function backups() {
   padding: 7px 13px 7px 8px;
   border-radius: 999px;
   background: linear-gradient(135deg, #3b82f6 0%, #4f46e5 100%);
-  box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.55),
+  box-shadow:
+    0 6px 16px -6px rgba(37, 99, 235, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease;
 }
 
 .home-entry-icon {
@@ -2665,6 +2704,12 @@ function backups() {
   margin-left: 10px;
 }
 
+.merge-switch-label {
+  flex: 0 0 46px;
+  width: 46px;
+  text-align: center;
+}
+
 .merge-action-label {
   flex: 0 0 52px;
   width: 52px;
@@ -2683,6 +2728,12 @@ function backups() {
 
 .merge-field + .merge-field {
   margin-left: 10px;
+}
+
+.merge-switch {
+  flex: 0 0 46px;
+  display: flex;
+  justify-content: center;
 }
 
 .merge-delete {
@@ -2891,7 +2942,8 @@ function backups() {
 /* hover-class 不会被 scoped 处理，单独放非 scoped 块（类名唯一，不影响其它页面） */
 .home-entry-hover {
   transform: scale(0.95);
-  box-shadow: 0 3px 8px -4px rgba(37, 99, 235, 0.45),
+  box-shadow:
+    0 3px 8px -4px rgba(37, 99, 235, 0.45),
     inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
 }
 </style>

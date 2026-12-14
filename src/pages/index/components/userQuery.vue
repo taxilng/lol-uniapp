@@ -144,7 +144,11 @@
 import { ref, computed, onMounted, onActivated, nextTick, watch } from "vue";
 import { searchPlayerAll } from "@/axios/api.js";
 import { lesoFetchPlayerFull } from "@/api/leso";
-import { czjFetchPlayerFull } from "@/api/czj";
+import {
+  czjFetchPlayerFull,
+  czjFetchSummonerPreview,
+  isCzjQuotaError,
+} from "@/api/czj";
 import { wuwanFetchPlayerFull } from "@/api/wuwanAdapter";
 import {
   haitunFetchPlayerFull,
@@ -161,6 +165,7 @@ import {
   handlerso1Data,
   dataProcessing,
   getVisibleBaseUrlIndex,
+  formatQueryElapsed,
 } from "@/utils/auth";
 import RecordCard from "./RecordCard.vue";
 import PasswordVerifiers from "./PasswordVerifiers.vue";
@@ -171,6 +176,8 @@ const areaList = Object.values(areaMap);
 const collapseVisible = ref(true);
 const activeName = ref("batch");
 const loading = ref(false);
+// 单次查询开始时间：查询完成后在成功提示里展示耗时
+let queryStartTime = 0;
 const shareLoading = ref(false);
 
 const calendarsRef = ref();
@@ -439,6 +446,59 @@ function divideBy200(num) {
 }
 
 const passwordVerifiersRef = ref();
+
+// 地址5 次数用尽时的兜底：只展示解析接口拿到的基础信息（无战绩）
+async function showCzjBaseOnly(gameName, tagLine) {
+  try {
+    const base = await czjFetchSummonerPreview({ gameName, tagLine });
+    if (!base?.puuid) throw new Error("未找到该玩家");
+    recordData.value = {
+      ...handlerso1Data({
+        // label 必须传：handlerso1Data 用 source.label 生成 recordData.name，
+        // 没有 name 时卡片顶部的头像/昵称/大区整块都会被隐藏
+        label: gameName,
+        tagLine,
+        baseInfo: {
+          puuid: base.puuid,
+          profileIconId: base.profileIconId,
+          level: base.level,
+          privacy: base.privacy,
+          lastGameDate: base.lastGameDate,
+          regionName: base.serverId,
+        },
+        allrequestParams: [],
+        list: [],
+        dataRange: dataRange.value,
+      }),
+      label: gameName,
+      tagLine,
+      nameInfoNew: `${gameName}#${tagLine}`,
+      value: userInfo.value.nickname,
+      areaId: userInfo.value.areaId,
+      puuid: base.puuid,
+      serverId: base.serverId,
+      // 没有场次数据：胜场/总场次/胜率等不展示
+      wins: undefined,
+      losses: undefined,
+      totalGames: undefined,
+      rate: undefined,
+    };
+    uni.showModal({
+      title: "提示",
+      content:
+        "今日查询次数已用完",
+      showCancel: false,
+      confirmText: "知道了",
+    });
+  } catch (previewError) {
+    console.log("地址5基础信息查询失败", previewError);
+    uni.showToast({
+      title: previewError?.message || "查询数据失败，请重试",
+      icon: "none",
+    });
+  }
+}
+
 async function getHistoryOne() {
   if (loading.value) return;
   console.log("大区", userInfo.value.areaId);
@@ -463,6 +523,7 @@ async function getHistoryOne() {
   //   return;
   // }
 
+  queryStartTime = Date.now();
   // 取「当前环境实际生效」的地址下标：部分地址按平台/环境被隐藏，
   // 存储里可能还留着旧下标，getVisibleBaseUrlIndex() 会回退到地址1 并修正 storage
   const baseUrl = String(getVisibleBaseUrlIndex());
@@ -550,6 +611,12 @@ async function getHistoryOne() {
       handleAfterSuccess();
     } catch (error) {
       console.log("错误2", error);
+      // 地址5（下标 "4"）今日查询次数用尽：退化成只展示解析到的基础信息，
+      // 头像/昵称/等级/最后在线时间照样能看到
+      if (baseUrl === "4" && isCzjQuotaError(error)) {
+        await showCzjBaseOnly(nicknameArr[0], nicknameArr[1]);
+        return;
+      }
       if (error?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED") {
         uni.showModal({
           title: "查询失败",
@@ -627,7 +694,7 @@ async function getHistoryOne() {
 
 function handleAfterSuccess() {
   uni.showToast({
-    title: "查询数据成功!!",
+    title: `查询成功 耗时${formatQueryElapsed(Date.now() - queryStartTime)}`,
     icon: "success",
   });
   const flag = searchHistory.value.some(

@@ -527,7 +527,11 @@ export async function lesoFetchPlayerFull({ gameName, tagLine, count = 20, queue
   return {
     puuid,
     serverId,
-    base: overview?.base ?? {},
+    // rankedQueues 供战绩卡「排位」区块展示（单双排/灵活组排等）
+    base: {
+      ...(overview?.base ?? {}),
+      rankedQueues: lesoRankedQueueList(overview),
+    },
     matchHistory,
     statistics,
   };
@@ -654,10 +658,20 @@ function lesoRankedQueueList(overview) {
         queueType,
         label: LESO_RANK_QUEUE_LABEL[queueType] || "排位",
         tier: lesoTftRankText(rank),
+        isUnranked: !tierCode || tierCode === "NONE",
         leaguePoints: Number(rank.leaguePoints) || 0,
         wins,
         losses,
+        played,
+        total: played,
         rate: played ? ((wins / played) * 100).toFixed(0) : "",
+        cumulativeLp: Number(rank.cumulativeLp) || 0,
+        provisionalRemaining: Number(rank.provisionalGamesRemaining) || 0,
+        provisionalThreshold: Number(rank.provisionalGameThreshold) || 0,
+        highestTier: rank.highestTier
+          ? lesoTftRankText({ tier: rank.highestTier, rank: rank.highestRank })
+          : "",
+        highestRank: "",
       };
     })
     .filter(Boolean);

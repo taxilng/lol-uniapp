@@ -172,7 +172,11 @@
         </view>
       </view>
 
-      <view class="w-full bg-gray-400 text-center text-white text-sm p-1">
+      <!-- 没有任何排位/模式数据时整块隐藏，避免只剩一条空标题 -->
+      <view
+        v-if="queueRows.length"
+        class="w-full bg-gray-400 text-center text-white text-sm p-1"
+      >
         排位
       </view>
       <!-- 颜色展示 -->
@@ -206,7 +210,8 @@
           </view>
 
           <view class="mt-1">
-            <text class="mr-3">
+            <!-- 地址4~9 的排位队列 losses 恒为 0，此时不展示场次/胜率，胜负只显示胜场 -->
+            <text class="mr-3" v-if="item.kind !== 'rank' || item.losses > 0">
               场次
               <text class="text-blue-500">{{ item.total }}</text>
             </text>
@@ -224,11 +229,15 @@
               胜点
               <text class="text-blue-500">{{ item.winPoint }}</text>
             </text>
-            <text class="mr-3" v-if="item.kind === 'rank'">
+            <text class="mr-3" v-if="item.kind === 'rank' && item.losses > 0">
               胜/负
               <text class="text-blue-500">{{ item.wins }}/{{ item.losses }}</text>
             </text>
-            <text v-if="item.rate">
+            <text class="mr-3" v-else-if="item.kind === 'rank'">
+              胜场
+              <text class="text-blue-500">{{ item.wins }}</text>
+            </text>
+            <text v-if="item.rate && (item.kind !== 'rank' || item.losses > 0)">
               胜率
               <text class="text-blue-500">{{ item.rate }}</text>
               %
@@ -347,13 +356,22 @@ function getDanImg(item) {
 
 // 段位队列（地址6 吾玩提供 rankedQueues，含未定级/0 场队列）在前，
 // 旧链路的对局模式统计（battleInfo.mapOneInfoList）在后，合并成一个网格。
+// JADE_RANKED_SOLO_5X5 是旧单双排队列（地址7 等数据源仍会返回），排位区块统一不展示
+const HIDDEN_RANK_QUEUE_RE = /jade_ranked_solo/i;
 const queueRows = computed(() => {
-  const rankRows = (recordData.value?.rankedQueues || []).map(item => ({
-    ...item,
-    total: item.played ?? (item.wins || 0) + (item.losses || 0),
-    kind: "rank",
-    key: `rank-${item.queueType || item.label}`,
-  }));
+  const rankRows = (recordData.value?.rankedQueues || [])
+    .filter(
+      item =>
+        !HIDDEN_RANK_QUEUE_RE.test(
+          String(item?.queueType || item?.label || "")
+        )
+    )
+    .map(item => ({
+      ...item,
+      total: item.played ?? (item.wins || 0) + (item.losses || 0),
+      kind: "rank",
+      key: `rank-${item.queueType || item.label}`,
+    }));
   const modeRows = (recordData.value?.battleInfo?.mapOneInfoList || [])
     .filter(item => item.total > 1)
     .map((item, index) => ({
@@ -418,8 +436,8 @@ const descriptionItems = computed(() => [
   { label: "输", value: recordData.value.losses },
   {
     label: "胜率",
-    value:
-      recordData.value.rate !== undefined ? `${recordData.value.rate}%` : "",
+    // 没有场次数据时 rate 为空，不能拼成孤零零的「%」
+    value: recordData.value.rate ? `${recordData.value.rate}%` : "",
   },
   { label: "MVP", value: recordData.value.mvp },
   { label: "SVP", value: recordData.value.svp },
@@ -500,7 +518,8 @@ const descriptionItems = computed(() => [
   //     ? `${recordData.value.allChaotic.wins - recordData.value.allChaotic.losses}净胜场 / ${recordData.value.allChaotic.wins} 胜 / ${recordData.value.allChaotic.losses} 负 / ${recordData.value.allChaotic.rate} 胜率`
   //     : 'N/A'
   // }
-]);
+  // 没有数据的项直接剔除，避免空元素还占 flex gap 导致前后出现大片缝隙
+].filter(item => item.value));
 
 const battleTypes = computed(() => [
   {

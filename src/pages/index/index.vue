@@ -113,9 +113,6 @@
             @click="getAllFailOnline"
           ></uv-button>
         </view>
-        <view class="mr-4" v-if="isThrottledBatch">
-          <text style="font-size: 24rpx; color: #d97706;">{{ userInfo.batchBaseUrl }}：每账号/每页间隔2秒防封</text>
-        </view>
         <view class="mr-4" v-if="queryProgressText">
           <text style="font-size: 24rpx; color: #6b7280;">{{ queryProgressText }}</text>
         </view>
@@ -128,6 +125,9 @@
             @click="handleShare"
           ></uv-button>
         </view>
+      </view>
+      <view class="mt-2 ml-2" v-if="isThrottledBatch">
+        <text style="font-size: 24rpx; color: #d97706;">{{ userInfo.batchBaseUrl }}：每账号/每页间隔2秒防封</text>
       </view>
     </uv-form>
     <view class="flex flex-wrap items-center mt-2">
@@ -237,9 +237,10 @@ import {
   navigateToWithLimit,
   dataProcessing,
   trimLolRecordCache,
+  formatQueryElapsed,
 } from "@/utils/auth";
 import { lesoFetchPlayerFull } from "@/api/leso";
-import { czjFetchPlayerFull } from "@/api/czj";
+import { czjFetchPlayerFull, czjFetchOnlinePlayers } from "@/api/czj";
 import { wuwanFetchPlayerFull } from "@/api/wuwanAdapter";
 import {
   haitunFetchPlayerFull,
@@ -418,13 +419,6 @@ function isSamePlayer(a, b) {
   return !!a?.nameInfoNew && a.nameInfoNew === b?.nameInfoNew;
 }
 
-// 查询耗时格式化：毫秒 → "x秒"（不足10秒保留一位小数，超过10秒取整）
-function formatQueryElapsed(ms) {
-  const seconds = ms / 1000;
-  if (seconds >= 10) return `${Math.round(seconds)}秒`;
-  return `${parseFloat(seconds.toFixed(1))}秒`;
-}
-
 // 批量查询进度文案：已返回的召唤师数 / 总数
 const queryProgressText = ref("");
 function updateQueryProgress(done, total) {
@@ -435,10 +429,24 @@ function updateQueryProgress(done, total) {
 const ACCOUNT_FAIL_RE =
   /封禁|被封|封号|封停|禁用|冻结|停用|账号异常|账号或密码|密码错误|账号密码错误/i;
 
-// 批量失败原因分类：账号异常（封禁/密码错） / 未授权（权限/到期/登录态） / 未找到玩家 / 其他查询失败
+// 查询次数用尽（地址5 今日免费次数等）：与玩家无关，优先级比账号异常还高，
+// 峡谷单查会直接把「次数已用完」抛给用户，批量这里要给同样的优先提示
+const QUOTA_FAIL_RE =
+  /次数已用完|没有查询次数|查询次数不足|次数不足|免费次数|剩余次数|额度|配额|quota/i;
+
+function isQuotaFailReason(reason) {
+  const message = String(reason?.message || reason?.errMsg || reason || "");
+  return reason?.errCode === "ERR_QUOTA_EXHAUSTED" || QUOTA_FAIL_RE.test(message);
+}
+
+// 批量失败原因分类：查询次数用尽 / 账号异常（封禁/密码错） / 未授权（权限/到期/登录态） / 未找到玩家 / 其他查询失败
 function classifyBatchFailReason(reason) {
   const message = String(reason?.message || reason?.errMsg || reason || "");
   const code = reason?.errCode ?? reason?.code;
+  // 查询次数用尽与玩家无关，命中即单独归组并最优先展示
+  if (isQuotaFailReason(reason)) {
+    return "quota";
+  }
   // 账号被封禁 / 密码错误这类问题跟玩家无关，命中即单独归组并优先展示
   if (
     reason?.errCode === "ERR_ACCOUNT_BANNED" ||
@@ -476,18 +484,19 @@ function batchPlayerName(row) {
   return `${row?.label ?? row?.gameName ?? "未知召唤师"}${tag}`;
 }
 
-// 查询结束统计弹窗：成功/失败/耗时 + 失败玩家按「账号异常 / 未找到玩家 / 未授权 / 查询失败」分组列出
-// 账号被封禁、密码错误这类账号级问题优先展示（放最前，并带上服务端原始原因），
-// 否则用户只会看到一句模糊的「查询失败」，根本不知道是账号挂了。
+// 查询结束统计弹窗：成功/失败/耗时 + 失败玩家按「没有查询次数 / 账号异常 / 未找到玩家 / 未授权 / 查询失败」分组列出
+// 查询次数用尽、账号被封禁这类账号级问题优先展示（放最前，并带上服务端原始原因），
+// 否则用户只会看到一句模糊的「查询失败」，根本不知道是次数用完还是账号挂了。
 function showBatchStatsModal({
   title,
   successCount,
   failRows,
   elapsedMs,
 }) {
-  const groups = { account: [], unauthorized: [], notFound: [], failed: [] };
+  const groups = { quota: [], account: [], unauthorized: [], notFound: [], failed: [] };
   let expiredMessage = "";
   let accountMessage = "";
+  let quotaMessage = "";
   let failedMessage = "";
   (failRows || []).forEach(row => {
     const reason = row?.reason;
@@ -498,6 +507,9 @@ function showBatchStatsModal({
       expiredMessage = String(reason.message || "");
     }
     const group = classifyBatchFailReason(reason);
+    if (group === "quota" && !quotaMessage) {
+      quotaMessage = cleanFailMessage(reason?.message || reason?.errMsg || reason);
+    }
     if (group === "account" && !accountMessage) {
       accountMessage = cleanFailMessage(reason?.message || reason?.errMsg || reason);
     }
@@ -507,6 +519,7 @@ function showBatchStatsModal({
     groups[group].push(batchPlayerName(row));
   });
   const groupLabels = {
+    quota: "没有查询次数",
     account: "账号异常",
     notFound: "未找到玩家",
     unauthorized: "未授权",
@@ -518,7 +531,25 @@ function showBatchStatsModal({
   const lines = [
     `成功 ${successCount} 个，失败 ${failTotal} 个，耗时 ${formatQueryElapsed(elapsedMs)}`,
   ];
-  // 账号级失败排第一：全部失败都是账号问题时，突出原因，玩家名单反而次要
+  // 查询次数用尽最优先：与玩家无关，全部失败时直接提示换账号
+  if (groups.quota.length) {
+    const allQuotaFail = groups.quota.length === failTotal;
+    // 只保留核心原因，别把「可签到/赞助会员」那串长文案全弹出来
+    const shortQuota =
+      String(quotaMessage || "").match(
+        /今日免费查询次数已用完|没有查询次数|查询次数不足|次数已用完/
+      )?.[0] || "今日免费查询次数已用完";
+    lines.push("");
+    lines.push(
+      allQuotaFail
+        ? `失败原因：${shortQuota}`
+        : `${groupLabels.quota} ${groups.quota.length} 个：${shortQuota}`
+    );
+    if (!allQuotaFail) {
+      lines.push(namesOf(groups.quota));
+    }
+  }
+  // 账号级失败排第二：全部失败都是账号问题时，突出原因，玩家名单反而次要
   if (groups.account.length) {
     const allAccountFail = groups.account.length === failTotal;
     const shownMessage =
@@ -562,16 +593,26 @@ function showBatchStatsModal({
 }
 
 // 并发请求按“谁先返回谁先处理”回调，避免个别慢请求把已完成的数据一起卡住
+// handler 返回 true 时立即结束等待（如「今日查询次数用尽」，剩余玩家不再逐个跑完）
 async function forEachSettledAsCompleted(promises, handler) {
   if (!promises.length) return;
   await new Promise(resolve => {
     let left = promises.length;
+    let stopped = false;
     promises.forEach((p, idx) => {
       Promise.resolve(p)
         .then(
-          value => handler({ status: "fulfilled", value }, idx),
-          reason => handler({ status: "rejected", reason }, idx)
+          value =>
+            stopped ? null : handler({ status: "fulfilled", value }, idx),
+          reason =>
+            stopped ? null : handler({ status: "rejected", reason }, idx)
         )
+        .then(stop => {
+          if (stop === true && !stopped) {
+            stopped = true;
+            resolve();
+          }
+        })
         .catch(error => console.log("处理查询结果失败", error))
         .finally(() => {
           left -= 1;
@@ -661,6 +702,101 @@ function upsertBatchRow(table, row) {
   }
 }
 
+// 地址5 在线查询：先登录 → 按昵称解析全部玩家（不耗查询次数）→ 逐个按 puuid 授权（耗次数）
+// 授权第一个提示「次数用尽」就中断；玩家依旧用解析到的昵称/等级/最后游戏时间展示，缺的字段自动隐藏
+async function runCzjOnlineQuery(allrequestParams, queryStartTime) {
+  const successRows = [];
+  const failRows = [];
+  // 每解析完一个玩家就刷新进度，避免整段解析期间一直卡在 0/10
+  queryProgressText.value = `查询中 0/${allrequestParams.length}…`;
+  const { results, quotaError } = await czjFetchOnlinePlayers({
+    players: allrequestParams.map(v => ({
+      gameName: v.label,
+      tagLine: v.tagLine,
+    })),
+    onProgress: (done, total) => {
+      queryProgressText.value = `查询中 ${done}/${total}…`;
+    },
+    onAuthorizeProgress: (done, total) => {
+      queryProgressText.value = `授权中 ${done}/${total}…`;
+    },
+  });
+  results.forEach((item, idx) => {
+    const params = allrequestParams[idx];
+    const base = item.base;
+    if (!base?.puuid || !base?.serverId) {
+      failRows.push({
+        ...params,
+        status: "rejected",
+        reason: item.error || new Error("未找到该玩家"),
+      });
+      return;
+    }
+    const overview = item.overview || {};
+    successRows.push({
+      currentGame: {},
+      ...params,
+      ...handlerso1Data({
+        baseInfo: {
+          puuid: base.puuid,
+          profileIconId: base.profileIconId ?? overview.profileIconId,
+          level: base.level ?? overview.level,
+          privacy: base.privacy ?? overview.privacy,
+          lastGameDate: base.lastGameDate ?? overview.lastGameDate,
+        },
+        allrequestParams,
+        list: [],
+        statistics: undefined,
+        ...params,
+        dataRange: dataRange.value,
+        competitionType: userInfo.value.competitionType,
+      }),
+      serverId: base.serverId,
+      status: "fulfilled",
+      // 在线查询不拉战绩：没有场次数据，胜场/总场次/胜率等直接隐藏
+      wins: undefined,
+      losses: undefined,
+      totalGames: undefined,
+      rate: undefined,
+    });
+  });
+  if (successRows.length) {
+    // 在线查询不合并账号：合并配置只用于总胜场统计，在线时间要展示每个玩家的数据
+    successRows.forEach(y => upsertBatchRow(tableDataOnline.value, y));
+    // 在线查询成功后静默缓存，避免刷新页面后丢失
+    try {
+      saveData();
+    } catch (saveError) {
+      console.log("自动缓存失败", saveError);
+    }
+  }
+  failOnlineData.value = [...failRows];
+  updateQueryProgress(allrequestParams.length, allrequestParams.length);
+  if (quotaError) {
+    // 次数用尽：列表已经展示了解析到的玩家，这里优先把原因弹出来
+    const lines = [
+      `已展示 ${successRows.length} 个玩家（仅在线时间，无战绩数据）${
+        failRows.length ? `，失败 ${failRows.length} 个` : ""
+      }`,
+      "",
+      "失败原因：今日免费查询次数已用完",
+    ];
+    uni.showModal({
+      title: "在线查询结果",
+      content: lines.join("\n"),
+      showCancel: false,
+      confirmText: "知道了",
+    });
+    return;
+  }
+  showBatchStatsModal({
+    title: "在线查询结果",
+    successCount: successRows.length,
+    failRows,
+    elapsedMs: Date.now() - queryStartTime,
+  });
+}
+
 async function getNewOnline(requestScope = "all") {
   if (loading.value) return;
   loading.value = true;
@@ -674,6 +810,18 @@ async function getNewOnline(requestScope = "all") {
     allrequestParams = failOnlineData.value;
   }
   console.log("allrequestParams", allrequestParams);
+  // 地址5 在线查询走两段式流程（解析全部玩家 → 逐个授权），次数用尽时仍展示玩家基础信息
+  if (getBatchBaseUrlName() === "地址5") {
+    try {
+      await runCzjOnlineQuery(allrequestParams, queryStartTime);
+    } catch (error) {
+      console.log("错误2", error);
+    } finally {
+      loading.value = false;
+      queryProgressText.value = "";
+    }
+    return;
+  }
   // 地址4~9 链路：无实时对局接口，currentGame 为空；在线查询也带上战绩列表
   const allrequest = allrequestParams.map(v => fetchBatchPlayerFull(v));
   const successRows = [];
@@ -682,7 +830,11 @@ async function getNewOnline(requestScope = "all") {
   updateQueryProgress(0, allrequestParams.length);
   try {
     // 谁先返回就先渲染谁，不再等所有召唤师都查完
+    let abortedReason = null;
+    const handledIdx = new Set();
     await forEachSettledAsCompleted(allrequest, (result, idx) => {
+      if (abortedReason) return true; // 已终止：剩余玩家的结果不再处理
+      handledIdx.add(idx);
       const params = allrequestParams[idx];
       settled += 1;
       if (result.status === "fulfilled") {
@@ -703,9 +855,8 @@ async function getNewOnline(requestScope = "all") {
         });
         // 与接口1/2/5 的在线查询一致：结果写入在线时间 tab（tableDataOnline/lolOnline），
         // 不再混入总胜场 tab（tableData1/lol），两个 tab 数据分开存储
-        handlerMerge(successRows).forEach(y =>
-          upsertBatchRow(tableDataOnline.value, y)
-        );
+        // 在线查询不合并账号（合并配置只用于总胜场统计），每个玩家各占一行
+        successRows.forEach(y => upsertBatchRow(tableDataOnline.value, y));
       } else {
         console.log("错误2", result.reason);
         failRows.push({
@@ -713,10 +864,25 @@ async function getNewOnline(requestScope = "all") {
           status: result.status,
           reason: result.reason,
         });
+        // 今日查询次数用尽与玩家无关：立即终止剩余查询，别再让 10 个玩家各等 2 秒
+        if (isQuotaFailReason(result.reason)) {
+          abortedReason = result.reason;
+        }
       }
       failOnlineData.value = [...failRows];
       updateQueryProgress(settled, allrequestParams.length);
+      return Boolean(abortedReason);
     });
+    if (abortedReason) {
+      // 未轮到的玩家直接按同一原因记失败，马上弹窗，不再等它们跑完
+      allrequestParams.forEach((params, idx) => {
+        if (handledIdx.has(idx)) return;
+        failRows.push({ ...params, status: "rejected", reason: abortedReason });
+      });
+      settled = allrequestParams.length;
+      failOnlineData.value = [...failRows];
+      updateQueryProgress(settled, allrequestParams.length);
+    }
     console.log("失败数据", failOnlineData.value);
     if (successRows.length) {
       // 在线查询成功后同步静默缓存，避免刷新页面后丢失最新在线状态
@@ -770,7 +936,11 @@ async function getNewHistorys(requestScope = "all") {
   updateQueryProgress(0, allrequestParams.length);
   try {
     // 谁先返回就先渲染谁，不再等所有召唤师都查完
+    let abortedReason = null;
+    const handledIdx = new Set();
     await forEachSettledAsCompleted(allrequest, (result, idx) => {
+      if (abortedReason) return true; // 已终止：剩余玩家的结果不再处理
+      handledIdx.add(idx);
       const params = allrequestParams[idx];
       settled += 1;
       if (result.status === "fulfilled") {
@@ -799,10 +969,25 @@ async function getNewHistorys(requestScope = "all") {
           status: result.status,
           reason: result.reason,
         });
+        // 今日查询次数用尽与玩家无关：立即终止剩余查询，别再让 10 个玩家各等 2 秒
+        if (isQuotaFailReason(result.reason)) {
+          abortedReason = result.reason;
+        }
       }
       failHistoryData.value = [...failRows];
       updateQueryProgress(settled, allrequestParams.length);
+      return Boolean(abortedReason);
     });
+    if (abortedReason) {
+      // 未轮到的玩家直接按同一原因记失败，马上弹窗，不再等它们跑完
+      allrequestParams.forEach((params, idx) => {
+        if (handledIdx.has(idx)) return;
+        failRows.push({ ...params, status: "rejected", reason: abortedReason });
+      });
+      settled = allrequestParams.length;
+      failHistoryData.value = [...failRows];
+      updateQueryProgress(settled, allrequestParams.length);
+    }
     console.log("失败数据2", failHistoryData.value);
     if (successRows.length) {
       // 查询有成功返回数据时，自动静默缓存一次

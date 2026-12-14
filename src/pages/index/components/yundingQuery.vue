@@ -150,10 +150,17 @@ import {
   addSelectedUserList,
   yundingDataProcessing,
   getBatchBaseUrlName,
+  parseTime,
+  formatQueryElapsed,
 } from "@/utils/auth";
 import { wuwanFetchYundingRecord, getWuwanTftMatch } from "@/api/wuwanAdapter";
 import { haitunFetchYundingRecord, getHaitunTftMatch } from "@/api/haitunAdapter";
-import { czjFetchYundingRecord, getCzjTftMatch } from "@/api/czj";
+import {
+  czjFetchYundingRecord,
+  getCzjTftMatch,
+  czjFetchSummonerPreview,
+  isCzjQuotaError,
+} from "@/api/czj";
 import { lesoFetchYundingRecord, getLesoTftMatch } from "@/api/leso";
 import { jccFetchYundingRecord, getJccTftMatch } from "@/api/jcc";
 import YundingRecordCard from "./YundingRecordCard.vue";
@@ -166,6 +173,8 @@ const areaList = Object.values(areaMap);
 const collapseVisible = ref(true);
 const activeName = ref("batch");
 const loading = ref(false);
+// 单次查询开始时间：查询完成后在成功提示里展示耗时
+let queryStartTime = 0;
 const shareLoading = ref(false);
 
 // 大区选择
@@ -203,6 +212,49 @@ const userInfo = ref({
   areaId: "4",
   areaName: "诺克萨斯",
 });
+
+// 地址5 次数用尽时的云顶兜底：只展示解析接口拿到的基础信息（无战绩）
+async function showCzjTftBaseOnly(gameName, tagLine) {
+  try {
+    const base = await czjFetchSummonerPreview({ gameName, tagLine });
+    if (!base?.puuid) throw new Error("未找到该玩家");
+    recordData.value = {
+      __czjTft: true,
+      puuid: base.puuid,
+      areaId: userInfo.value.areaId,
+      name: gameName,
+      tagLine,
+      nameInfoNew: `${gameName}#${tagLine}`,
+      iconId: base.profileIconId ?? "",
+      level: base.level ?? "",
+      privacy: base.privacy,
+      regionName: base.serverId,
+      areaName: base.serverId,
+      onlineText: base.lastGameDate ? parseTime(base.lastGameDate) : "",
+      // 没有对局数据：场次/胜负/排位等全部隐藏
+      totalGames: undefined,
+      wins: undefined,
+      losses: undefined,
+      rate: "",
+      data: [],
+      rankedQueues: [],
+      battleInfo: {},
+    };
+    uni.showModal({
+      title: "提示",
+      content:
+        "今日查询次数已用完",
+      showCancel: false,
+      confirmText: "知道了",
+    });
+  } catch (previewError) {
+    console.log("地址5云顶基础信息查询失败", previewError);
+    uni.showToast({
+      title: previewError?.message || "查询数据失败，请重试",
+      icon: "error",
+    });
+  }
+}
 
 // 提交
 const formRef = ref();
@@ -463,6 +515,7 @@ async function getHistoryOne() {
   //   console.log("密码错误22");
   //   return;
   // }
+  queryStartTime = Date.now();
   // 地址4（搜联盟）/ 地址5（峡谷查个分）/ 地址6（吾玩战绩）/ 地址7、地址8（战绩小助手）/
   // 地址9（绩查查）：走各自的云顶专用接口
   const tftBaseName = getBatchBaseUrlName();
@@ -498,6 +551,11 @@ async function getHistoryOne() {
       handleAfterSuccess();
     } catch (error) {
       console.log("云顶战绩查询失败", error);
+      // 地址5 次数用尽：退化成只展示基础信息（头像/昵称/大区/等级/在线时间）
+      if (tftBaseName === "地址5" && isCzjQuotaError(error)) {
+        await showCzjTftBaseOnly(nicknameArr[0], nicknameArr[1]);
+        return;
+      }
       uni.showToast({
         title: error?.message || "查询数据失败，请重试",
         icon: "error",
@@ -565,7 +623,7 @@ async function getHistoryOne() {
 
 function handleAfterSuccess() {
   uni.showToast({
-    title: "查询数据成功!!",
+    title: `查询成功 耗时${formatQueryElapsed(Date.now() - queryStartTime)}`,
     icon: "success",
   });
   const flag = searchHistory.value.some(
