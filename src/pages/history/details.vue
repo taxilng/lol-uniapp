@@ -228,118 +228,180 @@
       <template v-if="userHistoryDetails1.participants">
         <view class="mt-2">
           <view
-            class="flex pt-2"
-            :class="{
-              'bg-green-100': player.win,
-              'bg-red-100': !player.win,
-              'mt-2': playerIndex === 5,
-            }"
-            v-for="(player, playerIndex) in userHistoryDetails1.participants"
-            :key="playerIndex"
+            v-for="(group, groupIndex) in participantTeams"
+            :key="group.teamKey"
+            :class="{ 'mt-2': groupIndex > 0 }"
           >
-            <view>
-              <HeroAvatar
-                :championId="player.championId"
-                :damageMax="player.damageMax"
-                :defenseMax="player.defenseMax"
-                :killsMax="player.killsMax"
-                :assistsMax="player.assistsMax"
-                :pentaKills="player.pentaKills > 0"
-                :size="32"
-              />
+            <!-- 队伍统计（掌盟详情自带：金币/推塔/大小龙/先锋/巢虫/水晶） -->
+            <view
+              v-if="group.summary"
+              class="team-summary"
+              :class="group.win ? 'bg-green-100' : 'bg-red-100'"
+            >
+              <text class="team-summary__result">
+                {{ group.win ? "胜利方" : "失败方" }}
+              </text>
+              <text v-if="group.summary.kills !== undefined">
+                击杀 {{ group.summary.kills }}
+              </text>
+              <text v-if="group.summary.gold !== undefined">
+                金币 {{ formatK(group.summary.gold) }}
+              </text>
+              <text v-if="group.summary.turrets !== undefined">
+                推塔 {{ group.summary.turrets }}
+              </text>
+              <text v-if="group.summary.dragons !== undefined">
+                小龙 {{ group.summary.dragons }}
+              </text>
+              <text v-if="group.summary.barons !== undefined">
+                大龙 {{ group.summary.barons }}
+              </text>
+              <text v-if="group.summary.heralds !== undefined">
+                先锋 {{ group.summary.heralds }}
+              </text>
+              <text v-if="group.summary.horde !== undefined">
+                巢虫 {{ group.summary.horde }}
+              </text>
+              <text v-if="group.summary.inhibitors !== undefined">
+                水晶 {{ group.summary.inhibitors }}
+              </text>
             </view>
 
-            <view class="ml-1">
-              <LolAbility :iconId="player.spell1Id" />
-              <LolAbility class="mt-1" :iconId="player.spell2Id" />
-            </view>
-
-            <view class="ml-1" v-if="player.perks1 || player.perks2">
-              <LolRunesperk v-if="player.perks1" :iconId="player.perks1" />
-              <LolRunesperk
-                v-if="player.perks2"
-                class="mt-1"
-                :iconId="player.perks2"
-              />
-            </view>
-
-            <view class="ml-1">
-              <view class="flex">
-                <view v-for="equipIndex in 7" :key="equipIndex">
-                  <LolEquip :iconId="player[`item${equipIndex - 1}`]" />
-                </view>
-              </view>
-
-              <view v-if="isNewChainBaseForDetail" class="mt-1 wuwan-player-info">
-                <view class="wuwan-player-name">
-                  <text
-                    @click="goSO1HistoryList(player)"
-                    class="cursor-pointer"
-                    :class="{
-                      'text-fuchsia-500': player.riotIdGameName?.includes(
-                        userHistoryDetails1.riotIdGameName,
-                      ),
-                    }"
-                  >
-                    {{ formatSO1PlayerName(player) }}
-                  </text>
-                </view>
-                <view class="wuwan-player-stats">
-                  <text class="text-blue-400">
-                    {{ `${player.kills}/${player.deaths}/${player.assists}` }}
-                  </text>
-                  <text
-                    class="stat-item"
-                    v-if="!userHistoryDetails1.summaryOnly || player.damageAll"
-                  >
-                    <text class="stat-label">攻</text>
-                    <text class="stat-value" :class="{ 'text-red-500': player.damageMax }">
-                      {{ ((player.damageAll || 0) / 1000).toFixed(1) }}k
-                    </text>
-                    <text class="stat-percent">
-                      {{ getSO1DamagePer(player) }}
-                    </text>
-                  </text>
-                  <text
-                    class="stat-item"
-                    v-if="!userHistoryDetails1.summaryOnly || player.bearingInjuries"
-                  >
-                    <text class="stat-label">承</text>
-                    <text class="stat-value" :class="{ 'text-cyan-500': player.defenseMax }">
-                      {{ ((player.bearingInjuries || 0) / 1000).toFixed(1) }}k
-                    </text>
-                  </text>
-                  <text
-                    class="stat-item"
-                    v-if="player.timeCCingOthers !== undefined && player.timeCCingOthers !== null"
-                  >
-                    <text class="stat-label">控</text>
-                    <text class="stat-value" :class="{ 'text-yellow-400': isSO1ControlMax(player) }">
-                      {{ player.timeCCingOthers }}
-                    </text>
-                  </text>
-                </view>
-              </view>
-
-              <view
-                v-if="augmentList(player).length"
-                class="augment-list"
-              >
+            <view
+              class="flex pt-2"
+              :class="{
+                'bg-green-100': player.win,
+                'bg-red-100': !player.win,
+              }"
+              v-for="(player, playerIndex) in group.players"
+              :key="playerIndex"
+            >
+              <view>
+                <HeroAvatar
+                  :championId="player.championId"
+                  :wasMvp="player.wasMvp"
+                  :wasSvp="player.wasSvp"
+                  :damageMax="player.damageMax"
+                  :defenseMax="player.defenseMax"
+                  :killsMax="player.killsMax"
+                  :assistsMax="player.assistsMax"
+                  :pentaKills="player.pentaKills > 0"
+                  :size="32"
+                />
                 <view
-                  v-for="aug in augmentList(player)"
-                  :key="aug.id"
-                  class="augment-chip"
-                  @mouseenter.stop="showAugmentTip($event, aug.id)"
-                  @mouseleave="hideAugmentTip"
-                  @click.stop="showAugmentTip($event, aug.id)"
+                  v-if="isNewChainBaseForDetail && player.score"
+                  class="text-sm text-center text-cyan-600"
                 >
-                  <img
-                    class="augment-icon"
-                    :src="aug.icon"
-                    :alt="aug.name"
-                    @error="hideBrokenIcon"
-                  />
-                  <text class="augment-name">{{ aug.name }}</text>
+                  {{ player.score }}
+                </view>
+              </view>
+
+              <view class="ml-1">
+                <LolAbility :iconId="player.spell1Id" />
+                <LolAbility class="mt-1" :iconId="player.spell2Id" />
+              </view>
+
+              <view class="ml-1" v-if="player.perks1 || player.perks2">
+                <LolRunesperk v-if="player.perks1" :iconId="player.perks1" />
+                <LolRunesperk
+                  v-if="player.perks2"
+                  class="mt-1"
+                  :iconId="player.perks2"
+                />
+              </view>
+
+              <view class="ml-1">
+                <view class="flex">
+                  <view v-for="equipIndex in 7" :key="equipIndex">
+                    <LolEquip :iconId="player[`item${equipIndex - 1}`]" />
+                  </view>
+                </view>
+
+                <view v-if="isNewChainBaseForDetail" class="mt-1 wuwan-player-info">
+                  <view class="wuwan-player-name">
+                    <text
+                      @click="goSO1HistoryList(player)"
+                      class="cursor-pointer"
+                      :class="{
+                        'text-fuchsia-500': player.riotIdGameName?.includes(
+                          userHistoryDetails1.riotIdGameName,
+                        ),
+                      }"
+                    >
+                      {{ formatSO1PlayerName(player) }}
+                    </text>
+                  </view>
+                  <view class="wuwan-player-stats">
+                    <text class="text-blue-400">
+                      {{ `${player.kills}/${player.deaths}/${player.assists}` }}
+                    </text>
+                    <text
+                      class="stat-item"
+                      v-if="!userHistoryDetails1.summaryOnly || player.damageAll"
+                    >
+                      <text class="stat-label">攻</text>
+                      <text class="stat-value" :class="{ 'text-red-500': player.damageMax }">
+                        {{ ((player.damageAll || 0) / 1000).toFixed(1) }}k
+                      </text>
+                      <text class="stat-percent" v-if="getSO1DamagePer(player)">
+                        {{ getSO1DamagePer(player) }}
+                      </text>
+                    </text>
+                    <text
+                      class="stat-item"
+                      v-if="!userHistoryDetails1.summaryOnly || player.bearingInjuries"
+                    >
+                      <text class="stat-label">承</text>
+                      <text class="stat-value" :class="{ 'text-cyan-500': player.defenseMax }">
+                        {{ ((player.bearingInjuries || 0) / 1000).toFixed(1) }}k
+                      </text>
+                      <text class="stat-percent" v-if="getSO1TakenPer(player)">
+                        {{ getSO1TakenPer(player) }}
+                      </text>
+                    </text>
+                    <text
+                      class="stat-item"
+                      v-if="player.timeCCingOthers !== undefined && player.timeCCingOthers !== null"
+                    >
+                      <text class="stat-label">控</text>
+                      <text class="stat-value" :class="{ 'text-yellow-400': isSO1ControlMax(player) }">
+                        {{ player.timeCCingOthers }}
+                      </text>
+                    </text>
+                  </view>
+                  <!-- 补充展示：等级/金币/治疗/参团率（有数据才显示） -->
+                  <view v-if="hasSO1ExtraStats(player)" class="wuwan-player-extra">
+                    <text v-if="player.champLevel">Lv{{ player.champLevel }}</text>
+                    <text v-if="player.goldEarned">
+                      金 {{ formatK(player.goldEarned) }}
+                    </text>
+                    <text v-if="player.heal">治 {{ formatK(player.heal) }}</text>
+                    <text v-if="player.joinGroupPercent">
+                      参团 {{ player.joinGroupPercent }}
+                    </text>
+                  </view>
+                </view>
+
+                <view
+                  v-if="augmentList(player).length"
+                  class="augment-list"
+                >
+                  <view
+                    v-for="aug in augmentList(player)"
+                    :key="aug.id"
+                    class="augment-chip"
+                    @mouseenter.stop="showAugmentTip($event, aug.id)"
+                    @mouseleave="hideAugmentTip"
+                    @click.stop="showAugmentTip($event, aug.id)"
+                  >
+                    <img
+                      class="augment-icon"
+                      :src="aug.icon"
+                      :alt="aug.name"
+                      @error="hideBrokenIcon"
+                    />
+                    <text class="augment-name">{{ aug.name }}</text>
+                  </view>
                 </view>
               </view>
             </view>
@@ -699,7 +761,7 @@ function getDamagePer(curDamage, item) {
 function getSO1DamagePer(player) {
   const participants = userHistoryDetails1.value?.participants || [];
   const idx = participants.indexOf(player);
-  if (idx < 0) return "0%";
+  if (idx < 0) return "";
   // participants 按队伍顺序排列，5 人一组（0-4 / 5-9）
   const teamStart = Math.floor(idx / 5) * 5;
   const teamPlayers = participants.slice(teamStart, teamStart + 5);
@@ -707,9 +769,78 @@ function getSO1DamagePer(player) {
     (acc, v) => acc + (Number(v.damageAll) || 0),
     0,
   );
-  if (!total) return "0%";
+  if (!total) return "";
   return `${(((Number(player.damageAll) || 0) / total) * 100).toFixed(0)}%`;
 }
+
+// 该玩家的承伤占比（口径同上，只统计所在队伍 5 人）
+function getSO1TakenPer(player) {
+  const participants = userHistoryDetails1.value?.participants || [];
+  const idx = participants.indexOf(player);
+  if (idx < 0) return "";
+  const teamStart = Math.floor(idx / 5) * 5;
+  const teamPlayers = participants.slice(teamStart, teamStart + 5);
+  const total = teamPlayers.reduce(
+    (acc, v) => acc + (Number(v.bearingInjuries) || 0),
+    0,
+  );
+  if (!total) return "";
+  return `${(((Number(player.bearingInjuries) || 0) / total) * 100).toFixed(0)}%`;
+}
+
+// 金币/治疗量等大数值统一缩写为 xx.xk
+function formatK(value) {
+  return `${((Number(value) || 0) / 1000).toFixed(1)}k`;
+}
+
+// 是否有可展示的补充数据（等级/金币/治疗/参团率）
+function hasSO1ExtraStats(player) {
+  return Boolean(
+    player?.champLevel ||
+      player?.goldEarned ||
+      player?.heal ||
+      player?.joinGroupPercent,
+  );
+}
+
+// 新链路详情按队伍分组：用于队伍统计展示与队伍之间的间距
+const participantTeams = computed(() => {
+  const participants = userHistoryDetails1.value?.participants || [];
+  const teams = userHistoryDetails1.value?.teams || [];
+  const teamMap = {};
+  teams.forEach(team => {
+    teamMap[team.teamId] = team;
+  });
+  const groups = [];
+  participants.forEach((player, index) => {
+    // 旧链路 participants 不带 teamId，按 5 人一组兜底分组
+    const teamKey = player.teamId ?? Math.floor(index / 5);
+    let group = groups[groups.length - 1];
+    if (!group || group.teamKey !== teamKey) {
+      group = {
+        teamKey,
+        teamId: player.teamId,
+        win: player.win,
+        players: [],
+        summary: null,
+      };
+      groups.push(group);
+    }
+    group.players.push(player);
+  });
+  groups.forEach(group => {
+    const team = group.teamId === undefined ? null : teamMap[group.teamId];
+    if (
+      team &&
+      ["gold", "turrets", "dragons", "barons", "heralds", "horde", "inhibitors"].some(
+        key => team[key] !== undefined,
+      )
+    ) {
+      group.summary = team;
+    }
+  });
+  return groups;
+});
 
 function getGameLevel(eloScore) {
   let backgroundColor;
@@ -907,6 +1038,12 @@ onMounted(() => {
   margin-left: 6px;
 }
 
+/* 详情页头像下方还有评分文字：MVP/SVP 徽章上移，贴合头像底部，避免压住评分 */
+:deep(.mvp-icon.mvp-icon) {
+  top: 30px;
+  bottom: auto;
+}
+
 .myborder {
   border-top: 1px solid #ccc;
 }
@@ -950,6 +1087,33 @@ onMounted(() => {
   .stat-percent {
     margin-left: 6px;
     font-size: 12px;
+  }
+}
+
+/* 补充数据行：等级/金币/治疗/参团率 */
+.wuwan-player-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin-top: 1px;
+  font-size: 12px;
+  line-height: 16px;
+  color: #64748b;
+}
+
+/* 队伍统计条（胜利方/失败方 + 击杀/金币/推塔/大小龙等） */
+.team-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  padding: 3px 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #334155;
+  border-radius: 4px;
+
+  &__result {
+    font-weight: 600;
   }
 }
 

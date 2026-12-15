@@ -127,7 +127,7 @@
         </view>
       </view>
       <view class="mt-2 ml-2" v-if="isThrottledBatch">
-        <text style="font-size: 24rpx; color: #d97706;">{{ userInfo.batchBaseUrl }}：每账号/每页间隔2秒防封</text>
+        <text style="font-size: 24rpx; color: #d97706;">{{ throttleIntervalHint }}</text>
       </view>
     </uv-form>
     <view class="flex flex-wrap items-center mt-2">
@@ -348,10 +348,21 @@ const userInfo = ref({
 });
 
 // 地址5（峡谷查个分）/ 地址6（吾玩战绩）在底层请求做了 2 秒防封间隔，
+// 地址7（mylol）/ 地址8（掌盟）同样串行但间隔缩短为 0.5 秒防限流；
 // 批量查询会明显变慢，界面上提示一下（批量页数越多越慢，属于正常现象）
-const isThrottledBatch = computed(
-  () => userInfo.value.batchBaseUrl === "地址5" || userInfo.value.batchBaseUrl === "地址6"
+const isThrottledBatch = computed(() =>
+  ["地址5", "地址6", "地址7", "地址8"].includes(userInfo.value.batchBaseUrl),
 );
+const throttleIntervalHint = computed(() => {
+  const baseUrl = userInfo.value.batchBaseUrl;
+  if (baseUrl === "地址6") {
+    return `${baseUrl}：每个玩家间隔2秒防封（仅查解析+战绩）`;
+  }
+  if (["地址7", "地址8"].includes(baseUrl)) {
+    return `${baseUrl}：每账号/每页间隔0.5秒防限流`;
+  }
+  return `${baseUrl}：每账号/每页间隔2秒防封`;
+});
 
 // 单个查询添加到批量查询的数据
 function updataTableData(data) {
@@ -650,6 +661,8 @@ function fetchBatchPlayerFull(v, options = {}) {
       tagLine: v.tagLine,
       areaId: v.areaId,
       ...options,
+      // 批量/在线查询只查解析 + 战绩两个接口，配合「每个玩家间隔 2 秒」防封
+      lite: true,
     });
   }
   if (baseName === "地址7") {

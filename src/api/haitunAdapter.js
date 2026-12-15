@@ -78,6 +78,34 @@ const WECHAT_INVOKE_URL =
 const DEFAULT_HAITUN_HISTORY_PAGE_SIZE = 10;
 const MAX_HAITUN_HISTORY_PAGE_SIZE = 1000;
 
+/**
+ * 地址7（mylol）/ 地址8（lol-zhangmeng-api 掌盟）防限流间隔
+ *
+ * 上游对短时间高频请求敏感，批量查询/在线查询一次并发放出 10 个玩家的
+ * 召唤师解析 + 战绩分页会被限流。这里在底层请求统一做「串行 + 最小间隔」
+ * 节流（思路同地址5/地址6 的防封队列，但地址7/地址8 限制更宽松，间隔缩短为 0.5 秒）：
+ * 所有地址7/地址8 请求排进同一队列，相邻两次请求的发送时间至少间隔 0.5 秒。
+ */
+const HAITUN_REQUEST_INTERVAL = 500;
+let haitunNextRequestAt = 0;
+let haitunRequestChain = Promise.resolve();
+
+function haitunSleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// 排队取号：等到自己的发送时刻，并预占「下一次允许发送的时间」
+function haitunAcquireRequestSlot() {
+  const slot = haitunRequestChain.then(async () => {
+    const wait = haitunNextRequestAt - Date.now();
+    if (wait > 0) await haitunSleep(wait);
+    haitunNextRequestAt = Date.now() + HAITUN_REQUEST_INTERVAL;
+  });
+  // 队列本身不能被单次失败打断
+  haitunRequestChain = slot.catch(() => {});
+  return slot;
+}
+
 function normalizeHaitunHistoryPageSize(value) {
   const numeric = Math.floor(Number(value));
   if (!Number.isFinite(numeric) || numeric < 1) {
@@ -235,34 +263,39 @@ function rawPost(path, extra = {}, token = "") {
 }
 
 function haitunBackendPost(path, data = {}) {
-  return new Promise((resolve, reject) => {
-    uni.request({
-      url: `${HAITUN_BACKEND_BASE}${path}`,
-      method: "POST",
-      data,
-      header: {
-        "Content-Type": "application/json",
-      },
-      timeout: 30000,
-      success: res => {
-        const payload = res?.data ?? {};
-        if (
-          Number(res?.statusCode) >= 400 ||
-          Number(payload?.code) !== 0
-        ) {
-          const error = new Error(
-            payload?.message || `完整战绩服务请求失败 (${res?.statusCode || 0})`
-          );
-          error.code = payload?.code || res?.statusCode;
-          error.data = payload;
-          reject(error);
-          return;
-        }
-        resolve(payload);
-      },
-      fail: error => reject(error),
-    });
-  });
+  // 防限流：地址8 的所有请求统一串行，相邻两次至少间隔 0.5 秒
+  return haitunAcquireRequestSlot().then(
+    () =>
+      new Promise((resolve, reject) => {
+        uni.request({
+          url: `${HAITUN_BACKEND_BASE}${path}`,
+          method: "POST",
+          data,
+          header: {
+            "Content-Type": "application/json",
+          },
+          timeout: 30000,
+          success: res => {
+            const payload = res?.data ?? {};
+            if (
+              Number(res?.statusCode) >= 400 ||
+              Number(payload?.code) !== 0
+            ) {
+              const error = new Error(
+                payload?.message ||
+                  `完整战绩服务请求失败 (${res?.statusCode || 0})`
+              );
+              error.code = payload?.code || res?.statusCode;
+              error.data = payload;
+              reject(error);
+              return;
+            }
+            resolve(payload);
+          },
+          fail: error => reject(error),
+        });
+      })
+  );
 }
 
 function buildQuery(params = {}) {
@@ -371,6 +404,8 @@ function getWechatAccessToken(force = false) {
 async function invokeWechatCloudFunction(payload) {
   if (!WECHAT_DIRECT_ENABLED) return null;
 
+  // 防限流：地址8 直连云函数同样排队，相邻两次至少间隔 0.5 秒
+  await haitunAcquireRequestSlot();
   let token = await getWechatAccessToken();
   const invoke = async accessToken => {
     const query = buildQuery({
@@ -420,6 +455,8 @@ async function invokeWechatCloudFunction(payload) {
 async function invokeMylolCloudFunction(payload) {
   if (!WECHAT_DIRECT_ENABLED) return null;
 
+  // 防限流：地址7 直连云函数同样排队，相邻两次至少间隔 0.5 秒
+  await haitunAcquireRequestSlot();
   let token = await getWechatAccessToken();
   const invoke = async accessToken => {
     const query = buildQuery({
@@ -460,29 +497,34 @@ async function invokeMylolCloudFunction(payload) {
 
 // mylol 代理模式：通过部署代理调 mylol 云函数
 function mylolBackendPost(path, data = {}) {
-  return new Promise((resolve, reject) => {
-    uni.request({
-      url: `${HAITUN_BACKEND_BASE}${path}`,
-      method: "POST",
-      data,
-      header: { "Content-Type": "application/json" },
-      timeout: 30000,
-      success: res => {
-        const payload = res?.data ?? {};
-        if (Number(res?.statusCode) >= 400 || Number(payload?.code) !== 0) {
-          const error = new Error(
-            payload?.message || `mylol 请求失败 (${res?.statusCode || 0})`
-          );
-          error.code = payload?.code || res?.statusCode;
-          error.data = payload;
-          reject(error);
-          return;
-        }
-        resolve(payload);
-      },
-      fail: error => reject(error),
-    });
-  });
+  // 防限流：地址7 的所有请求统一串行，相邻两次至少间隔 0.5 秒
+  return haitunAcquireRequestSlot().then(
+    () =>
+      new Promise((resolve, reject) => {
+        uni.request({
+          url: `${HAITUN_BACKEND_BASE}${path}`,
+          method: "POST",
+          data,
+          header: { "Content-Type": "application/json" },
+          timeout: 30000,
+          success: res => {
+            const payload = res?.data ?? {};
+            if (Number(res?.statusCode) >= 400 || Number(payload?.code) !== 0) {
+              const error = new Error(
+                payload?.message ||
+                  `mylol 请求失败 (${res?.statusCode || 0})`
+              );
+              error.code = payload?.code || res?.statusCode;
+              error.data = payload;
+              reject(error);
+              return;
+            }
+            resolve(payload);
+          },
+          fail: error => reject(error),
+        });
+      })
+  );
 }
 
 // mylol check：解析召唤师 → puuid / re（大区路由）
@@ -615,7 +657,14 @@ function normalizeMylolParticipant(player, options = {}) {
     pentaKills: 0,
     largestMultiKill: 0,
     largestKillingSpree: 0,
-    timeCCingOthers: 0,
+    // mylol 不返回控制时长：无该字段时不写入，详情页自动隐藏「控」（不再兜底成 0）
+    ...(player?.time_ccing_others === undefined &&
+    player?.timeCCingOthers === undefined
+      ? {}
+      : {
+          timeCCingOthers:
+            Number(player.time_ccing_others ?? player.timeCCingOthers) || 0,
+        }),
     profileIcon: Number(player?.profile_icon_id) || 0,
     areaId: options.requestAreaId,
     haitunAreaId: options.requestAreaId,
@@ -1509,10 +1558,14 @@ function normalizeOfficialParticipant(source, options = {}) {
     physicalDamageDealtToChampions: damage,
     magicDamageDealtToChampions: 0,
     trueDamageDealtToChampions: 0,
+    // 详情页「攻」读 damageAll（与 handlerso1Data 的口径保持一致）
+    damageAll: damage,
     totalDamageTaken: damageTaken,
     physicalDamageTaken: damageTaken,
     magicDamageTaken: 0,
     trueDamageTaken: 0,
+    // 详情页「承」读 bearingInjuries
+    bearingInjuries: damageTaken,
     goldEarned: Number(source?.gold) || 0,
     totalGoldEarned: Number(source?.gold) || 0,
     totalMinionsKilled: Number(source?.cs) || 0,
@@ -1524,7 +1577,15 @@ function normalizeOfficialParticipant(source, options = {}) {
     largestMultiKill: Number(source?.largestMultiKill) || 0,
     largestKillingSpree: Number(source?.largestKillingSpree) || 0,
     pentaKills: Number(source?.largestMultiKill) >= 5 ? 1 : 0,
-    timeCCingOthers: Number(source?.timeCCingOthers) || 0,
+    // 掌盟详情不返回控制时长：无该字段时不写入，详情页自动隐藏「控」
+    ...(source?.timeCCingOthers === undefined ||
+    source?.timeCCingOthers === null
+      ? {}
+      : { timeCCingOthers: Number(source.timeCCingOthers) || 0 }),
+    // 对局评分、治疗量、参团率（详情页补充展示）
+    score: source?.score ?? "",
+    heal: Number(source?.heal) || 0,
+    joinGroupPercent: source?.joinGroupPercent || "",
     profileIcon: Number(source?.profileIconId) || 0,
     areaId: options.requestAreaId,
     haitunAreaId: options.requestAreaId,
@@ -1540,6 +1601,53 @@ function normalizeOfficialParticipant(source, options = {}) {
       damageTakenOnTeamPercentage: damageTakenPercent / 100,
     },
   };
+}
+
+// 掌盟详情自带的队伍维度统计字段 → 统一成英文键名，合并进 match.teams
+function buildOfficialTeamExtras(detail) {
+  const fieldMap = {
+    teamGold: "gold",
+    teamDamage: "damage",
+    teamTurrets: "turrets",
+    teamDragons: "dragons",
+    teamBarons: "barons",
+    teamHeralds: "heralds",
+    teamHorde: "horde",
+    teamInhibitors: "inhibitors",
+  };
+  const extras = {};
+  Object.keys(fieldMap).forEach(sourceKey => {
+    const map = detail?.[sourceKey];
+    if (!map || typeof map !== "object") return;
+    Object.keys(map).forEach(teamId => {
+      extras[teamId] = extras[teamId] || {};
+      extras[teamId][fieldMap[sourceKey]] = Number(map[teamId]) || 0;
+    });
+  });
+  return extras;
+}
+
+// 标记全场最高的攻/承/人头/助攻（全员无数据时不标记，避免误标）
+function markTeamMaxFlags(participants) {
+  if (participants.length <= 1) return;
+  const markMax = (key, flag) => {
+    let maxIndex = -1;
+    let maxValue = 0;
+    participants.forEach((player, index) => {
+      const value = Number(player?.[key]) || 0;
+      if (value > maxValue) {
+        maxValue = value;
+        maxIndex = index;
+      }
+    });
+    if (maxIndex >= 0) {
+      participants[maxIndex][flag] = true;
+    }
+  };
+  markMax("damageAll", "damageMax");
+  markMax("bearingInjuries", "defenseMax");
+  markMax("kills", "killsMax");
+  markMax("assists", "assistsMax");
 }
 
 function buildOfficialMatch(summary, detail, ctx) {
@@ -1577,11 +1685,16 @@ function buildOfficialMatch(summary, detail, ctx) {
     (left, right) => left.teamId - right.teamId
   );
   const teamIds = [...new Set(participants.map(p => p.teamId))];
+  // 队伍统计：击杀/伤害来自 10 人汇总，金币/推塔/大小龙/先锋/巢虫/水晶来自掌盟详情
+  const teamExtras = buildOfficialTeamExtras(detail);
   const teams = teamIds.map(teamId => ({
     teamId,
     ...buildTeamInfo(participants, teamId),
+    ...(teamExtras[String(teamId)] || {}),
   }));
   backfillDamageShares(participants, teams);
+  // 全场最高的攻/承/人头/助攻，详情页头像下展示对应荣誉图标
+  markTeamMaxFlags(participants);
 
   return {
     gameId: summary.gameId,

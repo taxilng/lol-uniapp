@@ -16,7 +16,9 @@
       <view class="mt-2 flex flex-wrap text-xs text-gray-600">
         <text class="mr-3">等级 {{ match?.level }}</text>
         <text class="mr-3">金币 {{ match?.goldLeft }}</text>
-        <text class="mr-3">伤害 {{ match?.totalDamageToPlayers }}</text>
+        <text class="mr-3" v-if="hasDamage(match?.totalDamageToPlayers)">
+          伤害 {{ match?.totalDamageToPlayers }}
+        </text>
         <text v-if="me?.elimination?.text">{{ me.elimination.text }}</text>
       </view>
     </view>
@@ -94,8 +96,10 @@
                 <text v-if="player.isMe" class="text-xs text-blue-500 ml-1">我</text>
               </view>
               <view class="text-xs text-gray-500">
-                等级 {{ player.level }} · 金币 {{ player.goldLeft }} · 伤害
-                {{ player.damage }}
+                等级 {{ player.level }} · 金币 {{ player.goldLeft }}
+                <text v-if="hasDamage(player.damage)">
+                  · 伤害 {{ player.damage }}
+                </text>
               </view>
             </view>
           </view>
@@ -199,6 +203,11 @@ function rankColor(placement) {
 function starText(star) {
   const count = Math.max(0, Number(star) || 0);
   return "★".repeat(count);
+}
+
+/** 伤害为 0 或缺失时（地址7/地址8 上游不返回玩家伤害）直接隐藏 */
+function hasDamage(value) {
+  return Number(value) > 0;
 }
 
 /** TFT 棋子费用 → 边框颜色 */

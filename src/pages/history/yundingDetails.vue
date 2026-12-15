@@ -155,7 +155,10 @@ import {
   getYundingYxInfoBack,
 } from "@/utils/area.js";
 import { userHistoryStore } from "@/stores/userHistory";
-import { haitunEnsureTftMatchDetail } from "@/api/haitunAdapter";
+import {
+  haitunEnsureTftMatchDetail,
+  restoreHaitunTftMatchCache,
+} from "@/api/haitunAdapter";
 
 const historyStore = userHistoryStore();
 const userHistory = ref({});
@@ -508,6 +511,10 @@ onLoad(async options => {
     loading.value = false;
     if (detail.__haitunTft && !detail.match.detailLoaded) {
       loading.value = true;
+      // 刷新场景：适配器内存缓存已被清空（列表页没挂载不会 restore），
+      // 先把本地缓存的概要 match 回填，否则 haitunEnsureTftMatchDetail 取不到概要会直接返回，
+      // 导致 /haitun-tft-detail 不再请求
+      restoreHaitunTftMatchCache([detail.match]);
       try {
         const full = await haitunEnsureTftMatchDetail(detail.match.id);
         if (full) wuwanMatch.value = full;

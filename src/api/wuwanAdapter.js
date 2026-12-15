@@ -12,6 +12,7 @@
 import {
   wuwanWebFetchPlayerFull,
   wuwanWebFetchTftPlayerFull,
+  runWuwanPlayerTask,
 } from "@/api/wuwanWeb";
 import { levelConfig } from "@/utils/area";
 
@@ -200,7 +201,12 @@ function wuwanRankedQueueList(rankList) {
  * 卡片「排位」区块即可直接读 recordData.rankedQueues。
  */
 export async function wuwanFetchPlayerFull(options = {}) {
-  const full = await wuwanWebFetchPlayerFull(options);
+  // 批量查询（lite）防封：按玩家串行 —— 一个玩家的 preview + matches 连续请求，
+  // 该玩家完成后至少间隔 2 秒再放行下一个玩家，10 个玩家整体约 20 秒。
+  // 单查（完整链路 profile/ranks/assets 并行）仍走原来的逐请求 2 秒队列。
+  const full = options?.lite
+    ? await runWuwanPlayerTask(() => wuwanWebFetchPlayerFull(options))
+    : await wuwanWebFetchPlayerFull(options);
   const rankedQueues = wuwanRankedQueueList(full?.ranks);
   return {
     ...full,

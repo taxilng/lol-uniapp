@@ -388,6 +388,39 @@ export function getWuwanRequestIntervalMs() {
 }
 
 /**
+ * 批量查询（地址6）按「玩家」节流。
+ *
+ * 每个玩家只需要 preview（解析）+ matches（战绩）两个接口：
+ * 这两个请求连续发出、不各自等 2 秒；该玩家全部完成后至少间隔 2 秒，
+ * 才放行下一个玩家的两个请求。10 个玩家整体约 20 秒完成，同时仍满足官网防封间隔。
+ */
+let wuwanNextTaskAt = 0;
+let wuwanTaskChain = Promise.resolve();
+let wuwanTaskActive = false;
+
+export function runWuwanPlayerTask(task) {
+  const slot = wuwanTaskChain.then(async () => {
+    const wait = wuwanNextTaskAt - Date.now();
+    if (wait > 0) await wuwanSleep(wait);
+    // 与上一条非批量请求也保持 2 秒间隔，避免批量紧跟在单查后面
+    await acquireRequestSlot();
+    wuwanTaskActive = true;
+    try {
+      return await task();
+    } finally {
+      wuwanTaskActive = false;
+      wuwanNextTaskAt = Date.now() + WUWAN_REQUEST_INTERVAL_MS;
+    }
+  });
+  // 队列本身不能被单个玩家失败打断
+  wuwanTaskChain = slot.then(
+    () => {},
+    () => {}
+  );
+  return slot;
+}
+
+/**
  * 明文握手。
  *
  * 注意两个坑（都已实测）：
@@ -401,8 +434,9 @@ async function sendHandshake(payload) {
   const url = `${wuwanBase()}/api/crypto/handshake`;
   let res;
   try {
-    // 防封：握手也算一次请求，和后续接口共用同一个 2 秒间隔队列
-    await acquireRequestSlot();
+    // 防封：握手也算一次请求，和后续接口共用同一个 2 秒间隔队列；
+    // 批量查询已按「玩家」排队时，玩家内部的请求不再单独等待
+    if (!wuwanTaskActive) await acquireRequestSlot();
     res = await uni.request({
       url,
       method: "POST",
@@ -479,8 +513,9 @@ async function rawRequest(method, path, body = null, { auth = false, headers: ex
   let res;
   try {
     // 防封：所有业务请求（登录/验证码/资料/段位/资产/每页战绩）都在这里统一排队，
-    // 相邻两次请求至少间隔 2 秒，批量查询与翻页因此都是「2 秒一次」。
-    await acquireRequestSlot();
+    // 相邻两次请求至少间隔 2 秒；批量查询已按「玩家」排队时（runWuwanPlayerTask），
+    // 单个玩家内部的 preview + matches 连续发出，不再各自等 2 秒。
+    if (!wuwanTaskActive) await acquireRequestSlot();
     res = await uni.request({
       url: requestUrl,
       method,
@@ -922,6 +957,12 @@ function regionKeyOf(areaId) {
   return areaMap?.[areaId]?.strid || "HN1";
 }
 
+/** preview 只回头像 URL（.../profileicon/7338.jpg），从 URL 里取出数字图标 ID */
+function wuwanAvatarIconId(avatar) {
+  const hit = String(avatar || "").match(/profileicon\/(\d+)/);
+  return hit ? Number(hit[1]) : "";
+}
+
 function unwrap(payload, ...keys) {
   let data = payload?.data && typeof payload.data === "object" ? payload.data : payload;
   for (const key of keys) {
@@ -1185,6 +1226,11 @@ async function fetchWuwanMatchPages({
   let collected = 0;
   const MAX_PAGES = 40;
   for (let page = 0; page < MAX_PAGES && collected < total; page += 1) {
+    // 批量查询按「玩家」排队时，玩家内部不逐个等 2 秒；
+    // 但同一玩家的多页战绩之间仍然保持 2 秒防封间隔
+    if (page > 0 && wuwanTaskActive) {
+      await wuwanSleep(WUWAN_REQUEST_INTERVAL_MS);
+    }
     const res = await wuwanWebRequest(
       "POST",
       urlPath,
@@ -1220,13 +1266,21 @@ export async function wuwanWebFetchPlayerFull({
   areaId,
   count = 20,
   queueId = 0,
+  // 批量查询（lite）：只查 preview + matches，跳过高频的 profile/ranks/assets
+  lite = false,
 }) {
   const regionKey = regionKeyOf(areaId);
   const name = tagLine ? `${gameName}#${tagLine}` : gameName;
-  const preview = await wuwanWebRequest("POST", "/api/summoner/preview", {
-    name,
-    region: regionKey,
-  });
+  const preview = await wuwanWebRequest(
+    "POST",
+    "/api/summoner/preview",
+    {
+      name,
+      region: regionKey,
+    },
+    0,
+    "召唤师解析 preview"
+  );
   const summoner = unwrap(preview, "summoner") ?? {};
   const puuid = summoner?.puuid || summoner?.id;
   const serverId =
@@ -1243,6 +1297,56 @@ export async function wuwanWebFetchPlayerFull({
   const url = `/api/summoner/${encodeURIComponent(puuid)}`;
   // 一次性要 count 条会被服务端按单页截断，这里改成逐页拉取（每页 20，页间 2 秒防封）
   const matchCount = Math.max(1, Number(count) || 20);
+
+  // 批量查询提速：只调 preview（解析）+ matches（战绩）两个接口，
+  // 不再查 profile / ranks / assets（每个玩家少 3 次请求，避免被限流）
+  if (lite) {
+    const matchPages = await fetchWuwanMatchPages({
+      urlPath: `${url}/matches`,
+      basePayload,
+      count: matchCount,
+      queueId,
+      label: "战绩 matches",
+    });
+    const s = summoner;
+    const matchHistory = collectWuwanMatches(matchPages, serverId, count);
+    logWuwanSummary(
+      `玩家查询完成 ${tagLine ? `${gameName}#${tagLine}` : gameName}`,
+      {
+        puuid,
+        serverId,
+        "召唤师解析 preview": {
+          头像: s.profileIconId ?? wuwanAvatarIconId(s.avatar) ?? null,
+          等级: s.level ?? s.summonerLevel ?? null,
+          regionName: s.regionName ?? null,
+        },
+        "战绩 matches": matchHistory.length,
+      }
+    );
+    return {
+      puuid,
+      serverId,
+      base: {
+        puuid,
+        profileIconId: s.profileIconId ?? wuwanAvatarIconId(s.avatar),
+        level: s.level ?? s.summonerLevel,
+        gameName: s.name || s.gameName || gameName,
+        tagLine: s.tagLine || tagLine,
+        // 大区中文名（如「联盟三区」）：preview 直接返回
+        regionName: s.regionName || serverId,
+        // preview 不返回战绩公开状态，页面按缺失自动隐藏
+        privacy: s.privacy ?? null,
+        // 在线时间：preview 返回 lastGameDate（毫秒）/ lastOnline（文本）
+        lastGameDate: s.lastGameDate ?? s.lastOnline ?? null,
+      },
+      matchHistory,
+      statistics: buildWuwanMatchStatistics(matchHistory, puuid),
+      // 段位/资产接口不再查询，留空由页面自动隐藏对应区块
+      ranks: [],
+      masteries: [],
+      assets: undefined,
+    };
+  }
 
   const [profile, ranks, assets, matchPages] = await Promise.all([
     wuwanWebRequest("POST", `${url}/profile`, basePayload, 0, "玩家资料 profile"),
