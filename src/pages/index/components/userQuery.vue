@@ -525,7 +525,7 @@ async function getHistoryOne() {
 
   queryStartTime = Date.now();
   // 取「当前环境实际生效」的地址下标：部分地址按平台/环境被隐藏，
-  // 存储里可能还留着旧下标，getVisibleBaseUrlIndex() 会回退到地址1 并修正 storage
+  // 存储里可能还留着旧下标，getVisibleBaseUrlIndex() 会回退到地址8 并修正 storage
   const baseUrl = String(getVisibleBaseUrlIndex());
   // 下标 3/4/5/6/7/8 = 地址4/5/6/7/8/9
   if (

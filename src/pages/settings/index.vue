@@ -158,7 +158,7 @@
           >
             <uv-input
               v-model="haitunMiniAppSecretInput"
-              type="password"
+              type="text"
               placeholder="填写微信小程序 AppSecret"
               border="none"
               clearable
@@ -435,7 +435,7 @@
               ></uv-input>
               <uv-input
                 v-model="lesoPasswordInput"
-                type="password"
+                type="text"
                 placeholder="请输入密码"
                 border="bottom"
                 clearable
@@ -533,7 +533,7 @@
               ></uv-input>
               <uv-input
                 v-model="czjPasswordInput"
-                type="password"
+                type="text"
                 placeholder="请输入密码"
                 border="bottom"
                 clearable
@@ -622,7 +622,7 @@
               ></uv-input>
               <uv-input
                 v-model="wuwanWebPasswordInput"
-                type="password"
+                type="text"
                 placeholder="请输入密码"
                 border="bottom"
                 clearable
@@ -729,7 +729,7 @@
               ></uv-input>
               <uv-input
                 v-model="jccPasswordInput"
-                type="password"
+                type="text"
                 placeholder="请输入密码"
                 border="bottom"
                 clearable
@@ -1311,14 +1311,15 @@ function modeconfirm4(e) {
   getStorageStr();
 }
 
-const baseUrl = ref("地址1");
+const baseUrl = ref("地址8");
 function initBaseUrl() {
   // 当前存储的地址若在当前环境被隐藏，getVisibleBaseUrlIndex() 会回退并修正 storage
   const idx = getVisibleBaseUrlIndex();
   baseUrl.value =
     visibleBaseUrlList.find(item => item.index === idx)?.label ??
+    visibleBaseUrlList.find(item => item.name === "地址8")?.label ??
     visibleBaseUrlList[0]?.label ??
-    "地址1";
+    "地址8";
 }
 
 const haitunMiniAppSecretInput = ref("");

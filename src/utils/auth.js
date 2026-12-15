@@ -1321,20 +1321,32 @@ export function getBaseUrl() {
  * - 地址5：正式打包的 H5 不可见
  *
  * 但存储里可能还留着旧下标（例如小程序之前选过地址6，正式包隐藏了地址7），
- * 这里统一回退到地址1 并顺手修正 storage，
+ * 这里统一回退到默认地址8（掌盟）并顺手修正 storage，
  * 避免线上继续悄悄走被隐藏的线路。
  */
+// 默认接口地址下标：优先取「地址8 · 掌盟」，找不到时回退到 0（地址1）
+const DEFAULT_BASE_INDEX = (() => {
+  const i = baseUrlList.findIndex(item => item?.name === "地址8");
+  return i >= 0 ? i : 0;
+})();
+
 export function getVisibleBaseUrlIndex() {
-  const idx = Number(uni.getStorageSync("baseUrl"));
+  const raw = uni.getStorageSync("baseUrl");
+  // storage 为空（用户从未选过地址）→ 使用默认地址8
+  if (raw === "" || raw === undefined || raw === null) {
+    return DEFAULT_BASE_INDEX;
+  }
+  const idx = Number(raw);
   const item = baseUrlList?.[idx];
-  if (!item) return 0;
+  if (!item) return DEFAULT_BASE_INDEX;
   if (!item.hidden) return idx;
+  // 当前地址在环境里被隐藏，回退到默认地址并修正 storage
   try {
-    uni.setStorageSync("baseUrl", "0");
+    uni.setStorageSync("baseUrl", String(DEFAULT_BASE_INDEX));
   } catch (error) {
     /* ignore */
   }
-  return 0;
+  return DEFAULT_BASE_INDEX;
 }
 
 /** 新链路地址（4~9）统一走各自的 Full 适配器，不走老 lzyumi 接口 */
@@ -1349,9 +1361,9 @@ export function isNewChainBase(name) {
   );
 }
 
-// 接口地址名称（统一取设置页 baseUrl 下标，默认「地址1」）
+// 接口地址名称（统一取设置页 baseUrl 下标，默认「地址8」）
 export function getBatchBaseUrlName() {
-  return baseUrlList?.[getVisibleBaseUrlIndex()]?.name ?? "地址1";
+  return baseUrlList?.[getVisibleBaseUrlIndex()]?.name ?? "地址8";
 }
 
 // 一次性迁移：2026-12-06 接口地址重排（原地址5→地址3、原地址3→地址4、原地址4→地址5），
