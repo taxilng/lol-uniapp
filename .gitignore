@@ -41,3 +41,6 @@ deploy-h5/public/
 
 # Local secrets (never commit)
 .env.haitun.local
+
+# WorkBuddy 工具自动生成的文件（部署标记、AI 记忆等），不需要入库
+.workbuddy/

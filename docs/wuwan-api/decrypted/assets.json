@@ -1,0 +1,1403 @@
+{
+  "assets": {
+    "heroes": 269,
+    "skins": 527,
+    "chromas": 60,
+    "icons": 241,
+    "emotes": 179,
+    "guards": 17
+  },
+  "masteries": [
+    {
+      "championId": 50,
+      "alias": "Swain",
+      "name": "诺克萨斯统领",
+      "championLevel": 57,
+      "championPoints": 595270,
+      "pointsK": "595.3k"
+    },
+    {
+      "championId": 81,
+      "alias": "Ezreal",
+      "name": "探险家",
+      "championLevel": 23,
+      "championPoints": 229527,
+      "pointsK": "229.5k"
+    },
+    {
+      "championId": 76,
+      "alias": "Nidalee",
+      "name": "狂野女猎手",
+      "championLevel": 20,
+      "championPoints": 195485,
+      "pointsK": "195.5k"
+    },
+    {
+      "championId": 157,
+      "alias": "Yasuo",
+      "name": "疾风剑豪",
+      "championLevel": 20,
+      "championPoints": 189618,
+      "pointsK": "189.6k"
+    },
+    {
+      "championId": 104,
+      "alias": "Graves",
+      "name": "法外狂徒",
+      "championLevel": 17,
+      "championPoints": 159560,
+      "pointsK": "159.6k"
+    },
+    {
+      "championId": 35,
+      "alias": "Shaco",
+      "name": "恶魔小丑",
+      "championLevel": 17,
+      "championPoints": 159286,
+      "pointsK": "159.3k"
+    },
+    {
+      "championId": 245,
+      "alias": "Ekko",
+      "name": "时间刺客",
+      "championLevel": 17,
+      "championPoints": 156777,
+      "pointsK": "156.8k"
+    },
+    {
+      "championId": 53,
+      "alias": "Blitzcrank",
+      "name": "蒸汽机器人",
+      "championLevel": 16,
+      "championPoints": 151833,
+      "pointsK": "151.8k"
+    },
+    {
+      "championId": 126,
+      "alias": "Jayce",
+      "name": "未来守护者",
+      "championLevel": 15,
+      "championPoints": 130817,
+      "pointsK": "130.8k"
+    },
+    {
+      "championId": 64,
+      "alias": "LeeSin",
+      "name": "盲僧",
+      "championLevel": 14,
+      "championPoints": 123703,
+      "pointsK": "123.7k"
+    },
+    {
+      "championId": 150,
+      "alias": "Gnar",
+      "name": "迷失之牙",
+      "championLevel": 13,
+      "championPoints": 116816,
+      "pointsK": "116.8k"
+    },
+    {
+      "championId": 8,
+      "alias": "Vladimir",
+      "name": "猩红收割者",
+      "championLevel": 13,
+      "championPoints": 115174,
+      "pointsK": "115.2k"
+    },
+    {
+      "championId": 412,
+      "alias": "Thresh",
+      "name": "魂锁典狱长",
+      "championLevel": 13,
+      "championPoints": 112993,
+      "pointsK": "113.0k"
+    },
+    {
+      "championId": 145,
+      "alias": "Kaisa",
+      "name": "虚空之女",
+      "championLevel": 13,
+      "championPoints": 112393,
+      "pointsK": "112.4k"
+    },
+    {
+      "championId": 84,
+      "alias": "Akali",
+      "name": "离群之刺",
+      "championLevel": 13,
+      "championPoints": 110079,
+      "pointsK": "110.1k"
+    },
+    {
+      "championId": 25,
+      "alias": "Morgana",
+      "name": "堕落天使",
+      "championLevel": 12,
+      "championPoints": 106213,
+      "pointsK": "106.2k"
+    },
+    {
+      "championId": 4,
+      "alias": "TwistedFate",
+      "name": "卡牌大师",
+      "championLevel": 12,
+      "championPoints": 102198,
+      "pointsK": "102.2k"
+    },
+    {
+      "championId": 114,
+      "alias": "Fiora",
+      "name": "无双剑姬",
+      "championLevel": 11,
+      "championPoints": 96947,
+      "pointsK": "96.9k"
+    },
+    {
+      "championId": 105,
+      "alias": "Fizz",
+      "name": "潮汐海灵",
+      "championLevel": 11,
+      "championPoints": 96785,
+      "pointsK": "96.8k"
+    },
+    {
+      "championId": 78,
+      "alias": "Poppy",
+      "name": "圣锤之毅",
+      "championLevel": 11,
+      "championPoints": 92006,
+      "pointsK": "92.0k"
+    },
+    {
+      "championId": 164,
+      "alias": "Camille",
+      "name": "青钢影",
+      "championLevel": 11,
+      "championPoints": 87758,
+      "pointsK": "87.8k"
+    },
+    {
+      "championId": 517,
+      "alias": "Sylas",
+      "name": "解脱者",
+      "championLevel": 10,
+      "championPoints": 86026,
+      "pointsK": "86.0k"
+    },
+    {
+      "championId": 103,
+      "alias": "Ahri",
+      "name": "九尾妖狐",
+      "championLevel": 10,
+      "championPoints": 84577,
+      "pointsK": "84.6k"
+    },
+    {
+      "championId": 12,
+      "alias": "Alistar",
+      "name": "牛头酋长",
+      "championLevel": 10,
+      "championPoints": 81638,
+      "pointsK": "81.6k"
+    },
+    {
+      "championId": 112,
+      "alias": "Viktor",
+      "name": "奥术先驱",
+      "championLevel": 10,
+      "championPoints": 81341,
+      "pointsK": "81.3k"
+    },
+    {
+      "championId": 163,
+      "alias": "Taliyah",
+      "name": "岩雀",
+      "championLevel": 10,
+      "championPoints": 80624,
+      "pointsK": "80.6k"
+    },
+    {
+      "championId": 13,
+      "alias": "Ryze",
+      "name": "符文法师",
+      "championLevel": 10,
+      "championPoints": 79492,
+      "pointsK": "79.5k"
+    },
+    {
+      "championId": 141,
+      "alias": "Kayn",
+      "name": "影流之镰",
+      "championLevel": 10,
+      "championPoints": 78968,
+      "pointsK": "79.0k"
+    },
+    {
+      "championId": 238,
+      "alias": "Zed",
+      "name": "影流之主",
+      "championLevel": 10,
+      "championPoints": 78183,
+      "pointsK": "78.2k"
+    },
+    {
+      "championId": 101,
+      "alias": "Xerath",
+      "name": "远古巫灵",
+      "championLevel": 10,
+      "championPoints": 76385,
+      "pointsK": "76.4k"
+    },
+    {
+      "championId": 58,
+      "alias": "Renekton",
+      "name": "荒漠屠夫",
+      "championLevel": 9,
+      "championPoints": 74571,
+      "pointsK": "74.6k"
+    },
+    {
+      "championId": 55,
+      "alias": "Katarina",
+      "name": "不祥之刃",
+      "championLevel": 9,
+      "championPoints": 74517,
+      "pointsK": "74.5k"
+    },
+    {
+      "championId": 42,
+      "alias": "Corki",
+      "name": "英勇投弹手",
+      "championLevel": 9,
+      "championPoints": 72487,
+      "pointsK": "72.5k"
+    },
+    {
+      "championId": 120,
+      "alias": "Hecarim",
+      "name": "战争之影",
+      "championLevel": 9,
+      "championPoints": 72349,
+      "pointsK": "72.3k"
+    },
+    {
+      "championId": 223,
+      "alias": "TahmKench",
+      "name": "河流之王",
+      "championLevel": 9,
+      "championPoints": 72306,
+      "pointsK": "72.3k"
+    },
+    {
+      "championId": 3,
+      "alias": "Galio",
+      "name": "正义巨像",
+      "championLevel": 9,
+      "championPoints": 70720,
+      "pointsK": "70.7k"
+    },
+    {
+      "championId": 43,
+      "alias": "Karma",
+      "name": "天启者",
+      "championLevel": 9,
+      "championPoints": 70311,
+      "pointsK": "70.3k"
+    },
+    {
+      "championId": 38,
+      "alias": "Kassadin",
+      "name": "虚空行者",
+      "championLevel": 9,
+      "championPoints": 69381,
+      "pointsK": "69.4k"
+    },
+    {
+      "championId": 99,
+      "alias": "Lux",
+      "name": "光辉女郎",
+      "championLevel": 9,
+      "championPoints": 67421,
+      "pointsK": "67.4k"
+    },
+    {
+      "championId": 21,
+      "alias": "MissFortune",
+      "name": "赏金猎人",
+      "championLevel": 9,
+      "championPoints": 66562,
+      "pointsK": "66.6k"
+    },
+    {
+      "championId": 236,
+      "alias": "Lucian",
+      "name": "圣枪游侠",
+      "championLevel": 9,
+      "championPoints": 64813,
+      "pointsK": "64.8k"
+    },
+    {
+      "championId": 60,
+      "alias": "Elise",
+      "name": "蜘蛛女皇",
+      "championLevel": 9,
+      "championPoints": 64786,
+      "pointsK": "64.8k"
+    },
+    {
+      "championId": 36,
+      "alias": "DrMundo",
+      "name": "祖安狂人",
+      "championLevel": 8,
+      "championPoints": 64545,
+      "pointsK": "64.5k"
+    },
+    {
+      "championId": 67,
+      "alias": "Vayne",
+      "name": "暗夜猎手",
+      "championLevel": 8,
+      "championPoints": 63479,
+      "pointsK": "63.5k"
+    },
+    {
+      "championId": 29,
+      "alias": "Twitch",
+      "name": "瘟疫之源",
+      "championLevel": 8,
+      "championPoints": 61124,
+      "pointsK": "61.1k"
+    },
+    {
+      "championId": 7,
+      "alias": "Leblanc",
+      "name": "诡术妖姬",
+      "championLevel": 8,
+      "championPoints": 60749,
+      "pointsK": "60.7k"
+    },
+    {
+      "championId": 48,
+      "alias": "Trundle",
+      "name": "巨魔之王",
+      "championLevel": 8,
+      "championPoints": 60705,
+      "pointsK": "60.7k"
+    },
+    {
+      "championId": 80,
+      "alias": "Pantheon",
+      "name": "不屈之枪",
+      "championLevel": 8,
+      "championPoints": 59602,
+      "pointsK": "59.6k"
+    },
+    {
+      "championId": 91,
+      "alias": "Talon",
+      "name": "刀锋之影",
+      "championLevel": 8,
+      "championPoints": 59276,
+      "pointsK": "59.3k"
+    },
+    {
+      "championId": 26,
+      "alias": "Zilean",
+      "name": "时光守护者",
+      "championLevel": 8,
+      "championPoints": 58774,
+      "pointsK": "58.8k"
+    },
+    {
+      "championId": 15,
+      "alias": "Sivir",
+      "name": "战争女神",
+      "championLevel": 8,
+      "championPoints": 57740,
+      "pointsK": "57.7k"
+    },
+    {
+      "championId": 24,
+      "alias": "Jax",
+      "name": "武器大师",
+      "championLevel": 8,
+      "championPoints": 56737,
+      "pointsK": "56.7k"
+    },
+    {
+      "championId": 266,
+      "alias": "Aatrox",
+      "name": "暗裔剑魔",
+      "championLevel": 8,
+      "championPoints": 56376,
+      "pointsK": "56.4k"
+    },
+    {
+      "championId": 22,
+      "alias": "Ashe",
+      "name": "寒冰射手",
+      "championLevel": 8,
+      "championPoints": 56341,
+      "pointsK": "56.3k"
+    },
+    {
+      "championId": 893,
+      "alias": "Aurora",
+      "name": "双界灵兔",
+      "championLevel": 8,
+      "championPoints": 56263,
+      "pointsK": "56.3k"
+    },
+    {
+      "championId": 92,
+      "alias": "Riven",
+      "name": "放逐之刃",
+      "championLevel": 8,
+      "championPoints": 56224,
+      "pointsK": "56.2k"
+    },
+    {
+      "championId": 111,
+      "alias": "Nautilus",
+      "name": "深海泰坦",
+      "championLevel": 8,
+      "championPoints": 56113,
+      "pointsK": "56.1k"
+    },
+    {
+      "championId": 555,
+      "alias": "Pyke",
+      "name": "血港鬼影",
+      "championLevel": 8,
+      "championPoints": 55123,
+      "pointsK": "55.1k"
+    },
+    {
+      "championId": 82,
+      "alias": "Mordekaiser",
+      "name": "铁铠冥魂",
+      "championLevel": 8,
+      "championPoints": 54947,
+      "pointsK": "54.9k"
+    },
+    {
+      "championId": 54,
+      "alias": "Malphite",
+      "name": "熔岩巨兽",
+      "championLevel": 8,
+      "championPoints": 54928,
+      "pointsK": "54.9k"
+    },
+    {
+      "championId": 133,
+      "alias": "Quinn",
+      "name": "德玛西亚之翼",
+      "championLevel": 8,
+      "championPoints": 54693,
+      "pointsK": "54.7k"
+    },
+    {
+      "championId": 63,
+      "alias": "Brand",
+      "name": "复仇焰魂",
+      "championLevel": 7,
+      "championPoints": 53478,
+      "pointsK": "53.5k"
+    },
+    {
+      "championId": 110,
+      "alias": "Varus",
+      "name": "惩戒之箭",
+      "championLevel": 7,
+      "championPoints": 52613,
+      "pointsK": "52.6k"
+    },
+    {
+      "championId": 420,
+      "alias": "Illaoi",
+      "name": "海兽祭司",
+      "championLevel": 7,
+      "championPoints": 52294,
+      "pointsK": "52.3k"
+    },
+    {
+      "championId": 68,
+      "alias": "Rumble",
+      "name": "机械公敌",
+      "championLevel": 7,
+      "championPoints": 52218,
+      "pointsK": "52.2k"
+    },
+    {
+      "championId": 96,
+      "alias": "KogMaw",
+      "name": "深渊巨口",
+      "championLevel": 7,
+      "championPoints": 51815,
+      "pointsK": "51.8k"
+    },
+    {
+      "championId": 11,
+      "alias": "MasterYi",
+      "name": "无极剑圣",
+      "championLevel": 7,
+      "championPoints": 51619,
+      "pointsK": "51.6k"
+    },
+    {
+      "championId": 127,
+      "alias": "Lissandra",
+      "name": "冰霜女巫",
+      "championLevel": 7,
+      "championPoints": 50562,
+      "pointsK": "50.6k"
+    },
+    {
+      "championId": 98,
+      "alias": "Shen",
+      "name": "暮光之眼",
+      "championLevel": 7,
+      "championPoints": 50460,
+      "pointsK": "50.5k"
+    },
+    {
+      "championId": 102,
+      "alias": "Shyvana",
+      "name": "龙血武姬",
+      "championLevel": 7,
+      "championPoints": 50107,
+      "pointsK": "50.1k"
+    },
+    {
+      "championId": 45,
+      "alias": "Veigar",
+      "name": "邪恶小法师",
+      "championLevel": 7,
+      "championPoints": 49944,
+      "pointsK": "49.9k"
+    },
+    {
+      "championId": 134,
+      "alias": "Syndra",
+      "name": "暗黑元首",
+      "championLevel": 7,
+      "championPoints": 48840,
+      "pointsK": "48.8k"
+    },
+    {
+      "championId": 69,
+      "alias": "Cassiopeia",
+      "name": "魔蛇之拥",
+      "championLevel": 7,
+      "championPoints": 48741,
+      "pointsK": "48.7k"
+    },
+    {
+      "championId": 20,
+      "alias": "Nunu",
+      "name": "雪原双子",
+      "championLevel": 7,
+      "championPoints": 47957,
+      "pointsK": "48.0k"
+    },
+    {
+      "championId": 90,
+      "alias": "Malzahar",
+      "name": "虚空先知",
+      "championLevel": 7,
+      "championPoints": 47373,
+      "pointsK": "47.4k"
+    },
+    {
+      "championId": 107,
+      "alias": "Rengar",
+      "name": "傲之追猎者",
+      "championLevel": 7,
+      "championPoints": 46822,
+      "pointsK": "46.8k"
+    },
+    {
+      "championId": 59,
+      "alias": "JarvanIV",
+      "name": "德玛西亚皇子",
+      "championLevel": 7,
+      "championPoints": 46805,
+      "pointsK": "46.8k"
+    },
+    {
+      "championId": 202,
+      "alias": "Jhin",
+      "name": "戏命师",
+      "championLevel": 7,
+      "championPoints": 46716,
+      "pointsK": "46.7k"
+    },
+    {
+      "championId": 23,
+      "alias": "Tryndamere",
+      "name": "蛮族之王",
+      "championLevel": 7,
+      "championPoints": 46323,
+      "pointsK": "46.3k"
+    },
+    {
+      "championId": 62,
+      "alias": "MonkeyKing",
+      "name": "齐天大圣",
+      "championLevel": 7,
+      "championPoints": 45492,
+      "pointsK": "45.5k"
+    },
+    {
+      "championId": 777,
+      "alias": "Yone",
+      "name": "封魔剑魂",
+      "championLevel": 7,
+      "championPoints": 44885,
+      "pointsK": "44.9k"
+    },
+    {
+      "championId": 876,
+      "alias": "Lillia",
+      "name": "含羞蓓蕾",
+      "championLevel": 7,
+      "championPoints": 44767,
+      "pointsK": "44.8k"
+    },
+    {
+      "championId": 121,
+      "alias": "Khazix",
+      "name": "虚空掠夺者",
+      "championLevel": 7,
+      "championPoints": 44242,
+      "pointsK": "44.2k"
+    },
+    {
+      "championId": 79,
+      "alias": "Gragas",
+      "name": "酒桶",
+      "championLevel": 7,
+      "championPoints": 44083,
+      "pointsK": "44.1k"
+    },
+    {
+      "championId": 9,
+      "alias": "FiddleSticks",
+      "name": "远古恐惧",
+      "championLevel": 7,
+      "championPoints": 43786,
+      "pointsK": "43.8k"
+    },
+    {
+      "championId": 875,
+      "alias": "Sett",
+      "name": "腕豪",
+      "championLevel": 7,
+      "championPoints": 42900,
+      "pointsK": "42.9k"
+    },
+    {
+      "championId": 523,
+      "alias": "Aphelios",
+      "name": "残月之肃",
+      "championLevel": 6,
+      "championPoints": 42029,
+      "pointsK": "42.0k"
+    },
+    {
+      "championId": 28,
+      "alias": "Evelynn",
+      "name": "痛苦之拥",
+      "championLevel": 6,
+      "championPoints": 41979,
+      "pointsK": "42.0k"
+    },
+    {
+      "championId": 350,
+      "alias": "Yuumi",
+      "name": "魔法猫咪",
+      "championLevel": 6,
+      "championPoints": 41896,
+      "pointsK": "41.9k"
+    },
+    {
+      "championId": 32,
+      "alias": "Amumu",
+      "name": "殇之木乃伊",
+      "championLevel": 6,
+      "championPoints": 41283,
+      "pointsK": "41.3k"
+    },
+    {
+      "championId": 246,
+      "alias": "Qiyana",
+      "name": "元素女皇",
+      "championLevel": 6,
+      "championPoints": 41105,
+      "pointsK": "41.1k"
+    },
+    {
+      "championId": 51,
+      "alias": "Caitlyn",
+      "name": "皮城女警",
+      "championLevel": 6,
+      "championPoints": 40989,
+      "pointsK": "41.0k"
+    },
+    {
+      "championId": 18,
+      "alias": "Tristana",
+      "name": "麦林炮手",
+      "championLevel": 6,
+      "championPoints": 40466,
+      "pointsK": "40.5k"
+    },
+    {
+      "championId": 117,
+      "alias": "Lulu",
+      "name": "仙灵女巫",
+      "championLevel": 6,
+      "championPoints": 39922,
+      "pointsK": "39.9k"
+    },
+    {
+      "championId": 234,
+      "alias": "Viego",
+      "name": "破败之王",
+      "championLevel": 6,
+      "championPoints": 39829,
+      "pointsK": "39.8k"
+    },
+    {
+      "championId": 77,
+      "alias": "Udyr",
+      "name": "兽灵行者",
+      "championLevel": 6,
+      "championPoints": 39327,
+      "pointsK": "39.3k"
+    },
+    {
+      "championId": 56,
+      "alias": "Nocturne",
+      "name": "永恒梦魇",
+      "championLevel": 6,
+      "championPoints": 39074,
+      "pointsK": "39.1k"
+    },
+    {
+      "championId": 10,
+      "alias": "Kayle",
+      "name": "正义天使",
+      "championLevel": 6,
+      "championPoints": 38441,
+      "pointsK": "38.4k"
+    },
+    {
+      "championId": 119,
+      "alias": "Draven",
+      "name": "荣耀行刑官",
+      "championLevel": 6,
+      "championPoints": 38031,
+      "pointsK": "38.0k"
+    },
+    {
+      "championId": 41,
+      "alias": "Gangplank",
+      "name": "海洋之灾",
+      "championLevel": 6,
+      "championPoints": 37878,
+      "pointsK": "37.9k"
+    },
+    {
+      "championId": 31,
+      "alias": "Chogath",
+      "name": "虚空恐惧",
+      "championLevel": 6,
+      "championPoints": 37864,
+      "pointsK": "37.9k"
+    },
+    {
+      "championId": 799,
+      "alias": "Ambessa",
+      "name": "铁血狼母",
+      "championLevel": 6,
+      "championPoints": 37357,
+      "pointsK": "37.4k"
+    },
+    {
+      "championId": 498,
+      "alias": "Xayah",
+      "name": "逆羽",
+      "championLevel": 6,
+      "championPoints": 37356,
+      "pointsK": "37.4k"
+    },
+    {
+      "championId": 360,
+      "alias": "Samira",
+      "name": "沙漠玫瑰",
+      "championLevel": 6,
+      "championPoints": 37225,
+      "pointsK": "37.2k"
+    },
+    {
+      "championId": 800,
+      "alias": "Mel",
+      "name": "流光镜影",
+      "championLevel": 6,
+      "championPoints": 37204,
+      "pointsK": "37.2k"
+    },
+    {
+      "championId": 19,
+      "alias": "Warwick",
+      "name": "祖安怒兽",
+      "championLevel": 6,
+      "championPoints": 37136,
+      "pointsK": "37.1k"
+    },
+    {
+      "championId": 30,
+      "alias": "Karthus",
+      "name": "死亡颂唱者",
+      "championLevel": 6,
+      "championPoints": 36620,
+      "pointsK": "36.6k"
+    },
+    {
+      "championId": 497,
+      "alias": "Rakan",
+      "name": "幻翎",
+      "championLevel": 6,
+      "championPoints": 36465,
+      "pointsK": "36.5k"
+    },
+    {
+      "championId": 902,
+      "alias": "Milio",
+      "name": "明烛",
+      "championLevel": 6,
+      "championPoints": 36303,
+      "pointsK": "36.3k"
+    },
+    {
+      "championId": 910,
+      "alias": "Hwei",
+      "name": "异画师",
+      "championLevel": 6,
+      "championPoints": 36046,
+      "pointsK": "36.0k"
+    },
+    {
+      "championId": 34,
+      "alias": "Anivia",
+      "name": "冰晶凤凰",
+      "championLevel": 6,
+      "championPoints": 35991,
+      "pointsK": "36.0k"
+    },
+    {
+      "championId": 122,
+      "alias": "Darius",
+      "name": "诺克萨斯之手",
+      "championLevel": 6,
+      "championPoints": 35845,
+      "pointsK": "35.8k"
+    },
+    {
+      "championId": 39,
+      "alias": "Irelia",
+      "name": "刀锋舞者",
+      "championLevel": 6,
+      "championPoints": 35196,
+      "pointsK": "35.2k"
+    },
+    {
+      "championId": 5,
+      "alias": "XinZhao",
+      "name": "德邦总管",
+      "championLevel": 6,
+      "championPoints": 34530,
+      "pointsK": "34.5k"
+    },
+    {
+      "championId": 235,
+      "alias": "Senna",
+      "name": "涤魂圣枪",
+      "championLevel": 6,
+      "championPoints": 34351,
+      "pointsK": "34.4k"
+    },
+    {
+      "championId": 268,
+      "alias": "Azir",
+      "name": "沙漠皇帝",
+      "championLevel": 6,
+      "championPoints": 34232,
+      "pointsK": "34.2k"
+    },
+    {
+      "championId": 85,
+      "alias": "Kennen",
+      "name": "狂暴之心",
+      "championLevel": 6,
+      "championPoints": 33412,
+      "pointsK": "33.4k"
+    },
+    {
+      "championId": 711,
+      "alias": "Vex",
+      "name": "愁云使者",
+      "championLevel": 6,
+      "championPoints": 33395,
+      "pointsK": "33.4k"
+    },
+    {
+      "championId": 143,
+      "alias": "Zyra",
+      "name": "荆棘之兴",
+      "championLevel": 6,
+      "championPoints": 33326,
+      "pointsK": "33.3k"
+    },
+    {
+      "championId": 57,
+      "alias": "Maokai",
+      "name": "扭曲树精",
+      "championLevel": 6,
+      "championPoints": 32926,
+      "pointsK": "32.9k"
+    },
+    {
+      "championId": 61,
+      "alias": "Orianna",
+      "name": "发条魔灵",
+      "championLevel": 6,
+      "championPoints": 32362,
+      "pointsK": "32.4k"
+    },
+    {
+      "championId": 142,
+      "alias": "Zoe",
+      "name": "暮光星灵",
+      "championLevel": 6,
+      "championPoints": 31961,
+      "pointsK": "32.0k"
+    },
+    {
+      "championId": 75,
+      "alias": "Nasus",
+      "name": "沙漠死神",
+      "championLevel": 6,
+      "championPoints": 31638,
+      "pointsK": "31.6k"
+    },
+    {
+      "championId": 17,
+      "alias": "Teemo",
+      "name": "迅捷斥候",
+      "championLevel": 5,
+      "championPoints": 30594,
+      "pointsK": "30.6k"
+    },
+    {
+      "championId": 950,
+      "alias": "Naafiri",
+      "name": "百裂冥犬",
+      "championLevel": 5,
+      "championPoints": 29884,
+      "pointsK": "29.9k"
+    },
+    {
+      "championId": 115,
+      "alias": "Ziggs",
+      "name": "爆破鬼才",
+      "championLevel": 5,
+      "championPoints": 29883,
+      "pointsK": "29.9k"
+    },
+    {
+      "championId": 33,
+      "alias": "Rammus",
+      "name": "披甲龙龟",
+      "championLevel": 5,
+      "championPoints": 29470,
+      "pointsK": "29.5k"
+    },
+    {
+      "championId": 83,
+      "alias": "Yorick",
+      "name": "牧魂人",
+      "championLevel": 5,
+      "championPoints": 29244,
+      "pointsK": "29.2k"
+    },
+    {
+      "championId": 432,
+      "alias": "Bard",
+      "name": "星界游神",
+      "championLevel": 5,
+      "championPoints": 29226,
+      "pointsK": "29.2k"
+    },
+    {
+      "championId": 86,
+      "alias": "Garen",
+      "name": "德玛西亚之力",
+      "championLevel": 5,
+      "championPoints": 28481,
+      "pointsK": "28.5k"
+    },
+    {
+      "championId": 1,
+      "alias": "Annie",
+      "name": "黑暗之女",
+      "championLevel": 5,
+      "championPoints": 28057,
+      "pointsK": "28.1k"
+    },
+    {
+      "championId": 136,
+      "alias": "AurelionSol",
+      "name": "铸星龙王",
+      "championLevel": 5,
+      "championPoints": 27799,
+      "pointsK": "27.8k"
+    },
+    {
+      "championId": 427,
+      "alias": "Ivern",
+      "name": "翠神",
+      "championLevel": 5,
+      "championPoints": 27527,
+      "pointsK": "27.5k"
+    },
+    {
+      "championId": 6,
+      "alias": "Urgot",
+      "name": "无畏战车",
+      "championLevel": 5,
+      "championPoints": 27293,
+      "pointsK": "27.3k"
+    },
+    {
+      "championId": 240,
+      "alias": "Kled",
+      "name": "暴怒骑士",
+      "championLevel": 5,
+      "championPoints": 26942,
+      "pointsK": "26.9k"
+    },
+    {
+      "championId": 74,
+      "alias": "Heimerdinger",
+      "name": "大发明家",
+      "championLevel": 5,
+      "championPoints": 26523,
+      "pointsK": "26.5k"
+    },
+    {
+      "championId": 131,
+      "alias": "Diana",
+      "name": "皎月女神",
+      "championLevel": 5,
+      "championPoints": 26382,
+      "pointsK": "26.4k"
+    },
+    {
+      "championId": 106,
+      "alias": "Volibear",
+      "name": "不灭狂雷",
+      "championLevel": 5,
+      "championPoints": 26250,
+      "pointsK": "26.3k"
+    },
+    {
+      "championId": 40,
+      "alias": "Janna",
+      "name": "风暴之怒",
+      "championLevel": 5,
+      "championPoints": 26081,
+      "pointsK": "26.1k"
+    },
+    {
+      "championId": 113,
+      "alias": "Sejuani",
+      "name": "北地之怒",
+      "championLevel": 5,
+      "championPoints": 25759,
+      "pointsK": "25.8k"
+    },
+    {
+      "championId": 887,
+      "alias": "Gwen",
+      "name": "灵罗娃娃",
+      "championLevel": 5,
+      "championPoints": 25635,
+      "pointsK": "25.6k"
+    },
+    {
+      "championId": 154,
+      "alias": "Zac",
+      "name": "生化魔人",
+      "championLevel": 5,
+      "championPoints": 25496,
+      "pointsK": "25.5k"
+    },
+    {
+      "championId": 895,
+      "alias": "Nilah",
+      "name": "不羁之悦",
+      "championLevel": 5,
+      "championPoints": 25142,
+      "pointsK": "25.1k"
+    },
+    {
+      "championId": 429,
+      "alias": "Kalista",
+      "name": "复仇之矛",
+      "championLevel": 5,
+      "championPoints": 25008,
+      "pointsK": "25.0k"
+    },
+    {
+      "championId": 516,
+      "alias": "Ornn",
+      "name": "山隐之焰",
+      "championLevel": 5,
+      "championPoints": 24905,
+      "pointsK": "24.9k"
+    },
+    {
+      "championId": 267,
+      "alias": "Nami",
+      "name": "唤潮鲛姬",
+      "championLevel": 5,
+      "championPoints": 24723,
+      "pointsK": "24.7k"
+    },
+    {
+      "championId": 518,
+      "alias": "Neeko",
+      "name": "万花通灵",
+      "championLevel": 5,
+      "championPoints": 24430,
+      "pointsK": "24.4k"
+    },
+    {
+      "championId": 222,
+      "alias": "Jinx",
+      "name": "暴走萝莉",
+      "championLevel": 5,
+      "championPoints": 24015,
+      "pointsK": "24.0k"
+    },
+    {
+      "championId": 16,
+      "alias": "Soraka",
+      "name": "众星之子",
+      "championLevel": 5,
+      "championPoints": 23743,
+      "pointsK": "23.7k"
+    },
+    {
+      "championId": 37,
+      "alias": "Sona",
+      "name": "琴瑟仙女",
+      "championLevel": 5,
+      "championPoints": 23547,
+      "pointsK": "23.5k"
+    },
+    {
+      "championId": 221,
+      "alias": "Zeri",
+      "name": "祖安花火",
+      "championLevel": 5,
+      "championPoints": 22782,
+      "pointsK": "22.8k"
+    },
+    {
+      "championId": 526,
+      "alias": "Rell",
+      "name": "镕铁少女",
+      "championLevel": 4,
+      "championPoints": 21398,
+      "pointsK": "21.4k"
+    },
+    {
+      "championId": 421,
+      "alias": "RekSai",
+      "name": "虚空遁地兽",
+      "championLevel": 4,
+      "championPoints": 21146,
+      "pointsK": "21.1k"
+    },
+    {
+      "championId": 27,
+      "alias": "Singed",
+      "name": "炼金术士",
+      "championLevel": 4,
+      "championPoints": 21047,
+      "pointsK": "21.0k"
+    },
+    {
+      "championId": 901,
+      "alias": "Smolder",
+      "name": "炽炎雏龙",
+      "championLevel": 4,
+      "championPoints": 19748,
+      "pointsK": "19.7k"
+    },
+    {
+      "championId": 44,
+      "alias": "Taric",
+      "name": "瓦洛兰之盾",
+      "championLevel": 4,
+      "championPoints": 19424,
+      "pointsK": "19.4k"
+    },
+    {
+      "championId": 200,
+      "alias": "Belveth",
+      "name": "虚空女皇",
+      "championLevel": 4,
+      "championPoints": 18726,
+      "pointsK": "18.7k"
+    },
+    {
+      "championId": 14,
+      "alias": "Sion",
+      "name": "亡灵战神",
+      "championLevel": 4,
+      "championPoints": 18167,
+      "pointsK": "18.2k"
+    },
+    {
+      "championId": 233,
+      "alias": "Briar",
+      "name": "狂厄蔷薇",
+      "championLevel": 4,
+      "championPoints": 17032,
+      "pointsK": "17.0k"
+    },
+    {
+      "championId": 161,
+      "alias": "Velkoz",
+      "name": "虚空之眼",
+      "championLevel": 4,
+      "championPoints": 16893,
+      "pointsK": "16.9k"
+    },
+    {
+      "championId": 254,
+      "alias": "Vi",
+      "name": "皮城执法官",
+      "championLevel": 4,
+      "championPoints": 16358,
+      "pointsK": "16.4k"
+    },
+    {
+      "championId": 2,
+      "alias": "Olaf",
+      "name": "狂战士",
+      "championLevel": 4,
+      "championPoints": 16088,
+      "pointsK": "16.1k"
+    },
+    {
+      "championId": 166,
+      "alias": "Akshan",
+      "name": "影哨",
+      "championLevel": 4,
+      "championPoints": 15939,
+      "pointsK": "15.9k"
+    },
+    {
+      "championId": 897,
+      "alias": "KSante",
+      "name": "纳祖芒荣耀",
+      "championLevel": 4,
+      "championPoints": 15616,
+      "pointsK": "15.6k"
+    },
+    {
+      "championId": 147,
+      "alias": "Seraphine",
+      "name": "星籁歌姬",
+      "championLevel": 4,
+      "championPoints": 14686,
+      "pointsK": "14.7k"
+    },
+    {
+      "championId": 72,
+      "alias": "Skarner",
+      "name": "上古领主",
+      "championLevel": 4,
+      "championPoints": 13454,
+      "pointsK": "13.5k"
+    },
+    {
+      "championId": 203,
+      "alias": "Kindred",
+      "name": "永猎双子",
+      "championLevel": 4,
+      "championPoints": 12714,
+      "pointsK": "12.7k"
+    },
+    {
+      "championId": 904,
+      "alias": "Zaahen",
+      "name": "不落魔锋",
+      "championLevel": 3,
+      "championPoints": 11713,
+      "pointsK": "11.7k"
+    },
+    {
+      "championId": 89,
+      "alias": "Leona",
+      "name": "曙光女神",
+      "championLevel": 3,
+      "championPoints": 10754,
+      "pointsK": "10.8k"
+    },
+    {
+      "championId": 201,
+      "alias": "Braum",
+      "name": "弗雷尔卓德之心",
+      "championLevel": 3,
+      "championPoints": 9738,
+      "pointsK": "9.7k"
+    },
+    {
+      "championId": 805,
+      "alias": "Locke",
+      "name": "灰烬驱魔人",
+      "championLevel": 3,
+      "championPoints": 9093,
+      "pointsK": "9.1k"
+    },
+    {
+      "championId": 888,
+      "alias": "Renata",
+      "name": "炼金男爵",
+      "championLevel": 3,
+      "championPoints": 8919,
+      "pointsK": "8.9k"
+    },
+    {
+      "championId": 804,
+      "alias": "Yunara",
+      "name": "不破之誓",
+      "championLevel": 3,
+      "championPoints": 8160,
+      "pointsK": "8.2k"
+    }
+  ],
+  "profileBackground": {
+    "backgroundSkinAugments": "",
+    "backgroundSkinId": 50012,
+    "regalia": "{\"bannerType\":1,\"crestType\":1,\"selectedPrestigeCrest\":21}",
+    "heroId": "50",
+    "imageUrl": "https://game.gtimg.cn/images/lol/act/img/center/05525533-2321-4467-86c6-f37cc51ffeaf.jpg"
+  }
+}
