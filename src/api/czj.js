@@ -639,6 +639,8 @@ export async function czjFetchPlayerFull({
       level: overview?.level,
       privacy: overview?.privacy,
       lastGameDate: overview?.lastGameDate,
+      // 大区名（get_puuid.php 返回的 region，如「联盟三区」）
+      regionName: serverId || overview?.region || "",
     },
     matchHistory,
     statistics,
@@ -1319,50 +1321,95 @@ export async function czjFetchYundingRecord({
   tagLine,
   areaId,
   count = 10,
+  // >0 时走真实分页：只请求该页（size=count），不再循环多页拼凑
+  page = 0,
   queueId = 0,
+  puuid: providedPuuid,
 } = {}) {
-  TFT_MATCH_CACHE.clear();
-  const summoner = await czjResolveSummoner({ gameName, tagLine });
-  const { puuid, serverId } = summoner;
+  const realPage = Math.max(0, Math.floor(Number(page) || 0));
+  // 真实分页翻页时不清缓存，避免清掉前面页的详情数据
+  if (realPage <= 0) {
+    TFT_MATCH_CACHE.clear();
+  }
+
+  let puuid = String(providedPuuid || "");
+  let serverId = "";
+  let overview = null;
+  // 真实分页（page>0）时带 puuid 跳过解析召唤师，用上一页已缓存的值
+  if (!puuid) {
+    const summoner = await czjResolveSummoner({ gameName, tagLine });
+    puuid = summoner.puuid;
+    serverId = summoner.serverId;
+  } else {
+    // 从缓存中取 serverId（真实分页翻页时已解析过）
+    const cached = getSummonerCache()[`${gameName}#${tagLine}`];
+    serverId = cached?.serverId || "";
+  }
   if (!puuid || !serverId) {
     throw new Error("未找到该召唤师");
   }
 
   // 授权接口同时返回玩家基础信息；查询授权只需一次，后续分页按顺序拉取
-  const overview = await czjArmQuery({ region: serverId, puuid });
+  if (realPage <= 0 || !providedPuuid) {
+    overview = await czjArmQuery({ region: serverId, puuid });
+  }
   const total = Math.max(1, Number(count) || 10);
   const rawMatches = [];
   const seen = new Set();
-  for (let page = 1; rawMatches.length < total; page += 1) {
-    const { list, hasMore } = await czjTftMatchPage({
+  let hasMore = false;
+  if (realPage > 0) {
+    // 真实分页：只拉目标页，size 就是每页条数；接口返回满页视为还有下一页
+    const { list } = await czjTftMatchPage({
       region: serverId,
       puuid,
-      page,
-      size: TFT_PAGE_SIZE,
+      page: realPage,
+      size: Math.min(total, TFT_PAGE_SIZE),
       queueId,
       authorized: true,
     });
-    if (!list.length) break;
+    hasMore = list.length >= Math.min(total, TFT_PAGE_SIZE);
     list.forEach(item => {
       const normalized = tftNormalizeMatch(item, puuid);
       if (!normalized || seen.has(String(normalized.id))) return;
       seen.add(String(normalized.id));
       rawMatches.push(normalized);
     });
-    if (!hasMore) break;
+  } else {
+    for (let pageNum = 1; rawMatches.length < total; pageNum += 1) {
+      const { list, hasMore: more } = await czjTftMatchPage({
+        region: serverId,
+        puuid,
+        page: pageNum,
+        size: TFT_PAGE_SIZE,
+        queueId,
+        authorized: true,
+      });
+      if (!list.length) break;
+      list.forEach(item => {
+        const normalized = tftNormalizeMatch(item, puuid);
+        if (!normalized || seen.has(String(normalized.id))) return;
+        seen.add(String(normalized.id));
+        rawMatches.push(normalized);
+      });
+      if (!more) break;
+    }
   }
 
+  // 真实分页翻页时跳过段位查询（get_rank.php），段位在首次查询时已拿到，
+  // 翻页只需战绩列表，省一次请求
   let ranks = [];
-  try {
-    const rankData = await czjTftRanks({
-      region: serverId,
-      puuid,
-      authorized: true,
-    });
-    ranks = rankData.queues;
-  } catch (error) {
-    // 段位是附加展示项，接口异常不能影响正常战绩查询
-    console.log("峡谷查个分云顶段位查询失败", error);
+  if (realPage <= 0) {
+    try {
+      const rankData = await czjTftRanks({
+        region: serverId,
+        puuid,
+        authorized: true,
+      });
+      ranks = rankData.queues;
+    } catch (error) {
+      // 段位是附加展示项，接口异常不能影响正常战绩查询
+      console.log("峡谷查个分云顶段位查询失败", error);
+    }
   }
 
   const matches = rawMatches.slice(0, total);
@@ -1452,9 +1499,16 @@ export async function czjFetchYundingRecord({
     areaId,
     name: gameName,
     tagLine,
+    realPaging: realPage > 0,
+    page: realPage > 0 ? realPage : 1,
+    pageSize: total,
+    hasMore: realPage > 0 ? hasMore : undefined,
     nameInfoNew,
     iconId: overview?.profileIconId ?? overview?.iconId ?? "",
     level: overview?.level ?? overview?.summonerLevel ?? "",
+    // 大区：get_puuid.php 返回的 region 字段（如「联盟三区」）
+    regionName: serverId || overview?.region || "",
+    areaName: serverId || overview?.region || "",
     // 云顶段位明细（来自 get_rank.php，含 0 场队列）
     rankedQueues: czjRankedQueueList(ranks),
     message: "",

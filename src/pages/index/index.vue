@@ -429,14 +429,26 @@ function updateQueryProgress(done, total) {
 const ACCOUNT_FAIL_RE =
   /封禁|被封|封号|封停|禁用|冻结|停用|账号异常|账号或密码|密码错误|账号密码错误/i;
 
-// 查询次数用尽（地址5 今日免费次数等）：与玩家无关，优先级比账号异常还高，
+// 查询次数用尽（地址5 今日免费次数、地址9 已到期等）：与玩家无关，优先级比账号异常还高，
 // 峡谷单查会直接把「次数已用完」抛给用户，批量这里要给同样的优先提示
+// 注意：不能包含「赞助」等过于宽泛的关键词——绩查查封禁消息里带"可通过赞助的方式自助解封"，
+// 会被误匹配成次数用尽，导致用户看到"免费查询次数已用完"而不是"账号已被封禁"。
 const QUOTA_FAIL_RE =
-  /次数已用完|没有查询次数|查询次数不足|次数不足|免费次数|剩余次数|额度|配额|quota/i;
+  /次数已用完|没有查询次数|查询次数不足|次数不足|免费次数|剩余次数|额度|配额|quota|已到期|签到/i;
 
 function isQuotaFailReason(reason) {
   const message = String(reason?.message || reason?.errMsg || reason || "");
-  return reason?.errCode === "ERR_QUOTA_EXHAUSTED" || QUOTA_FAIL_RE.test(message);
+  // 封禁/密码错误等账号级问题不算次数用尽，即使消息里碰巧含"签到/赞助"等词也不能误判
+  if (ACCOUNT_FAIL_RE.test(message)) return false;
+  // 地址9（绩查查）账号到期返回 code 1002，与查询次数用尽同属账号级额度问题
+  // 但 code 1003 是账号封禁，不能归到次数用尽
+  const code = Number(reason?.code);
+  if (code === 1003) return false;
+  return (
+    reason?.errCode === "ERR_QUOTA_EXHAUSTED" ||
+    code === 1002 ||
+    QUOTA_FAIL_RE.test(message)
+  );
 }
 
 // 批量失败原因分类：查询次数用尽 / 账号异常（封禁/密码错） / 未授权（权限/到期/登录态） / 未找到玩家 / 其他查询失败
@@ -537,7 +549,7 @@ function showBatchStatsModal({
     // 只保留核心原因，别把「可签到/赞助会员」那串长文案全弹出来
     const shortQuota =
       String(quotaMessage || "").match(
-        /今日免费查询次数已用完|没有查询次数|查询次数不足|次数已用完/
+        /今日免费查询次数已用完|没有查询次数|查询次数不足|次数已用完|已到期.*时长/
       )?.[0] || "今日免费查询次数已用完";
     lines.push("");
     lines.push(
@@ -561,7 +573,7 @@ function showBatchStatsModal({
         : `${groupLabels.account} ${groups.account.length} 个${shownMessage ? `：${shownMessage}` : ""}`
     );
     if (allAccountFail) {
-      lines.push("请到设置页更换当前地址的账号后重试");
+      // 全部失败都是账号问题时，只展示服务端原文原因即可
     } else {
       lines.push(namesOf(groups.account));
     }

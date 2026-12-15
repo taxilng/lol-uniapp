@@ -157,7 +157,7 @@ import {
   getWuwanTftMatch,
   wuwanFetchYundingRecord,
 } from "@/api/wuwanAdapter";
-import { getCzjTftMatch } from "@/api/czj";
+import { getCzjTftMatch, czjFetchYundingRecord } from "@/api/czj";
 import { getLesoTftMatch, lesoFetchYundingRecord } from "@/api/leso";
 import { getJccTftMatch, jccFetchYundingRecord } from "@/api/jcc";
 import { getHaitunTftMatch } from "@/api/haitunAdapter";
@@ -181,14 +181,23 @@ const pageSizeLabels = computed(() => pageSizeOptions.map(n => `${n} 条`));
 const pageSize = ref(10);
 const currentPage = ref(1);
 const pageSizeIndex = computed(() => pageSizeOptions.indexOf(pageSize.value));
-// 地址4（搜联盟）/ 地址6（吾玩）/ 地址9（绩查查）云顶：接口支持 page+size，
+// 地址4（搜联盟）/ 地址5（峡谷查个分）/ 地址6（吾玩）/ 地址9（绩查查）云顶：接口支持 page+size，
 // 按页真实请求并替换列表；其余来源继续用「已加载列表本地切片 + 按条数补拉」。
 const isLesoRealPaging = computed(
-  () => !!recordData.value.__lesoTft || !!recordData.value.__jccTft || !!recordData.value.__wuwanTft
+  () => !!recordData.value.__lesoTft || !!recordData.value.__jccTft || !!recordData.value.__wuwanTft || !!recordData.value.__czjTft
 );
 const lesoHasMore = ref(true);
 // 首次进入的列表按 count 预拉，先本地裁剪到 pageSize；翻页后列表本身就是一页
 const lesoRealFetched = ref(false);
+// 真实分页页缓存：page → 该页的 recordData 快照，避免翻页时重复调接口消耗查询次数
+// key 格式：`${page}:${pageSize}`，换每页条数后自动失效
+const tftPageCache = new Map();
+function pageCacheKey(page) {
+  return `${page}:${pageSize.value}`;
+}
+function clearPageCache() {
+  tftPageCache.clear();
+}
 const totalPages = computed(() =>
   isLesoRealPaging.value
     ? currentPage.value + (lesoHasMore.value ? 1 : 0)
@@ -218,15 +227,17 @@ const PAGE_FETCHERS = {
   __lesoTft: lesoFetchYundingRecord,
   __jccTft: jccFetchYundingRecord,
   __wuwanTft: wuwanFetchYundingRecord,
+  __czjTft: czjFetchYundingRecord,
 };
 const PAGE_MATCH_GETTERS = {
   __lesoTft: getLesoTftMatch,
   __jccTft: getJccTftMatch,
   __wuwanTft: getWuwanTftMatch,
+  __czjTft: getCzjTftMatch,
 };
 
 const pageLoading = ref(false);
-// 接口是否还可能有更早的战绩（地址4/6 支持翻页拉取，其他来源只在已加载数据内分页）
+// 接口是否还可能有更早的战绩（地址4/5/6/9 支持翻页拉取，其他来源只在已加载数据内分页）
 const hasMore = ref(false);
 const pageText = computed(() => `第${currentPage.value}页`);
 
@@ -234,6 +245,7 @@ function currentSourceKey() {
   if (recordData.value.__lesoTft) return "__lesoTft";
   if (recordData.value.__jccTft) return "__jccTft";
   if (recordData.value.__wuwanTft) return "__wuwanTft";
+  if (recordData.value.__czjTft) return "__czjTft";
   return "";
 }
 
@@ -241,13 +253,20 @@ function currentSourceKey() {
 function applyFetchedRecord(next) {
   const prev = recordData.value || {};
   // 真实分页时带 puuid 跳过了解析召唤师，适配器拿不到头像/等级/大区，
-  // 用上一页已渲染的值兜底，避免翻页后头像变空
+  // 翻页精简模式还会跳过 ranks/profile，段位队列等也为空——
+  // 用上一页已渲染的值兜底，避免翻页后头像/段位等信息丢失
   recordData.value = {
     ...next,
     iconId: next.iconId || prev.iconId,
     level: next.level || prev.level,
     regionName: next.regionName || prev.regionName,
     areaName: next.areaName || prev.areaName,
+    serverId: next.serverId || prev.serverId,
+    rankedQueues:
+      Array.isArray(next.rankedQueues) && next.rankedQueues.length
+        ? next.rankedQueues
+        : prev.rankedQueues,
+    privacy: next.privacy ?? prev.privacy,
   };
   historyStore.setHistoryList(recordData.value);
   uni.setStorageSync("YundingRecord", JSON.stringify(recordData.value));
@@ -292,6 +311,8 @@ async function ensureLoaded(count) {
       count,
       // 已解析过 puuid，补拉时不再重复解析召唤师
       puuid: recordData.value.puuid,
+      // 地址6翻页精简模式：传 serverId 后只调 matches 一条接口
+      serverId: recordData.value.serverId,
     });
     const loaded = next?.data?.length || 0;
     if (!loaded) {
@@ -310,17 +331,31 @@ async function ensureLoaded(count) {
 }
 
 /**
- * 地址4 / 地址6 / 地址9 云顶真实分页：按 page/pageSize 请求单页数据并整体替换列表。
+ * 地址4 / 地址5 / 地址6 / 地址9 云顶真实分页：按 page/pageSize 请求单页数据并整体替换列表。
  * 适配器会重建 recordData 的所有派生字段与详情缓存。
  */
 async function fetchLesoTftRealPage(target) {
   if (pageLoading.value) return;
   const { name, tagLine, areaId, puuid } = recordData.value;
   if (!name || !tagLine) return;
+
+  // 页缓存命中：直接用缓存数据，不再调接口（节约查询次数）
+  const cached = tftPageCache.get(pageCacheKey(target));
+  if (cached) {
+    applyFetchedRecord(cached);
+    lesoHasMore.value = cached.hasMore !== false;
+    hasMore.value = lesoHasMore.value;
+    currentPage.value = target;
+    lesoRealFetched.value = true;
+    return;
+  }
+
   const fetcher = recordData.value.__jccTft
     ? jccFetchYundingRecord
     : recordData.value.__wuwanTft
     ? wuwanFetchYundingRecord
+    : recordData.value.__czjTft
+    ? czjFetchYundingRecord
     : lesoFetchYundingRecord;
   pageLoading.value = true;
   try {
@@ -332,7 +367,11 @@ async function fetchLesoTftRealPage(target) {
       count: pageSize.value,
       page: target,
       puuid,
+      // 地址6翻页精简模式：传 serverId 后只调 matches 一条接口，不再调 preview/profile/ranks
+      serverId: recordData.value.serverId,
     });
+    // 存入页缓存，下次翻回这页时直接用
+    tftPageCache.set(pageCacheKey(target), next);
     applyFetchedRecord(next);
     lesoHasMore.value = next.hasMore !== false;
     hasMore.value = lesoHasMore.value;
@@ -381,7 +420,8 @@ async function onPageSizeChange(event) {
   const size = pageSizeOptions[Number(event.detail.value)];
   if (!size || size === pageSize.value || pageLoading.value) return;
   if (isLesoRealPaging.value) {
-    // 换每页条数 = 用新 size 重新请求第一页
+    // 换每页条数 = 清空页缓存（key 含 pageSize，旧缓存自动失效）
+    clearPageCache();
     pageSize.value = size;
     lesoHasMore.value = true;
     await fetchLesoTftRealPage(1);
@@ -487,11 +527,12 @@ onLoad(() => {
     }
   }
   recordData.value = { ...userHistory };
-  // 地址4/6/9 支持按条数重新调接口补拉，其他来源只在已加载数据内分页
+  // 地址4/5/6/9 支持按条数重新调接口补拉，其他来源只在已加载数据内分页
   hasMore.value = Boolean(
     recordData.value.__lesoTft ||
       recordData.value.__jccTft ||
-      recordData.value.__wuwanTft
+      recordData.value.__wuwanTft ||
+      recordData.value.__czjTft
   );
   // 同步回 store，确保后续详情页也能从 store 取到
   if (recordData.value?.data?.length) {

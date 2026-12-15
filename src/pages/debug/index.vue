@@ -3,13 +3,13 @@
     <view
       class="flex items-center justify-between px-3 py-2 bg-white border-b border-slate-100"
     >
-      <view>
+      <view class="min-w-0 flex-1 mr-2">
         <view class="text-base font-medium text-gray-800">接口日志</view>
         <view class="mt-1 text-xs text-gray-400">
           共 {{ logs.length }} 条（最多保留 {{ maxLogs }} 条），密码等敏感字段已打码
         </view>
       </view>
-      <view class="flex items-center">
+      <view class="flex items-center flex-shrink-0">
         <view
           class="px-2 py-1 mr-2 text-xs rounded bg-slate-100 text-gray-600"
           @click="refresh"

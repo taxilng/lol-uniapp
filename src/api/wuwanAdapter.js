@@ -17,6 +17,7 @@ import { levelConfig } from "@/utils/area";
 
 export { wuwanWebMatchPage as wuwanMatchPage } from "@/api/wuwanWeb";
 export { wuwanWebMatchPageWithMeta as wuwanMatchPageWithMeta } from "@/api/wuwanWeb";
+export { wuwanWebPreviewLastOnline as wuwanPreviewLastOnline } from "@/api/wuwanWeb";
 
 /**
  * 云顶列表接口已返回完整对局详情，按 game_id 缓存在内存里，
@@ -219,6 +220,9 @@ export async function wuwanFetchYundingRecord({
   areaId,
   count = 10,
   page = 1,
+  // 翻页时传入已解析的 puuid + serverId，跳过 preview/profile/ranks，只调 matches
+  puuid: knownPuuid,
+  serverId: knownServerId,
 } = {}) {
   const realPage = Math.max(1, Number(page) || 1);
   const full = await wuwanWebFetchTftPlayerFull({
@@ -227,6 +231,8 @@ export async function wuwanFetchYundingRecord({
     areaId,
     count,
     page: realPage - 1,
+    puuid: knownPuuid,
+    serverId: knownServerId,
   });
   const matches = Array.isArray(full.matches) ? full.matches : [];
   if (!matches.length) throw new Error("未查询到云顶战绩");
@@ -342,6 +348,7 @@ export async function wuwanFetchYundingRecord({
   return {
     __wuwanTft: true,
     puuid: full.puuid,
+    serverId: full.serverId || "",
     areaId,
     page: realPage,
     hasMore: full.hasMore !== false,

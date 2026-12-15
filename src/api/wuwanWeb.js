@@ -1139,6 +1139,32 @@ export async function wuwanWebMatchPage(options = {}) {
 }
 
 /**
+ * 轻量查询最后在线时间：只调 preview 一个接口，返回毫秒时间戳。
+ * preview 返回 summoner.lastOnline 为字符串时间（如 "2026/12/12 16:11:42"），
+ * 转成毫秒时间戳后返回，供刷新时更新在线时间 tab。
+ * @returns {Promise<number|null>} 毫秒时间戳，查不到返回 null
+ */
+export async function wuwanWebPreviewLastOnline({
+  gameName,
+  tagLine,
+  areaId,
+}) {
+  const regionKey = regionKeyOf(areaId);
+  const name = tagLine ? `${gameName}#${tagLine}` : gameName;
+  const preview = await wuwanWebRequest("POST", "/api/summoner/preview", {
+    name,
+    region: regionKey,
+  });
+  const summoner = unwrap(preview, "summoner") ?? {};
+  const lastOnline = summoner?.lastOnline || summoner?.lastGameDate;
+  if (!lastOnline) return null;
+  // 字符串时间（"2026/12/12 16:11:42"）→ 毫秒时间戳
+  if (typeof lastOnline === "number") return lastOnline;
+  const ms = Date.parse(String(lastOnline).replace(/\//g, "-"));
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
  * 分页拉取战绩（地址6 防封版）。
  *
  * 服务端单页可能被截断（实测存在 10 条/页的情况），所以不再「一次请求 count 条」，
@@ -1294,6 +1320,46 @@ export async function wuwanWebFetchPlayerFull({
 /* ------------------------------------------------------------------ */
 
 /**
+ * 补全单场云顶对局：棋子 icon/中文名、羁绊中文名、modeName 赛季名修正。
+ * 首次查询和翻页都复用此函数。
+ */
+function normalizeTftMatch(match) {
+  if (!match || typeof match !== "object") return match;
+  const fixUnits = units =>
+    Array.isArray(units)
+      ? units.map(unit => {
+          if (!unit || typeof unit !== "object") return unit;
+          const filled = tftFillUnitIconName(unit);
+          return { ...unit, icon: unit.icon || filled.icon, name: filled.name || unit.name };
+        })
+      : units;
+  // 补全羁绊中文名（吾玩接口直接返回 DA_xxx 这类英文 ID）
+  const fixTraits = traits =>
+    Array.isArray(traits)
+      ? traits.map(trait => {
+          if (!trait || typeof trait !== "object") return trait;
+          const cn = tftTraitCnName(trait.name || trait.id);
+          return cn ? { ...trait, name: cn } : trait;
+        })
+      : traits;
+  const participants = Array.isArray(match.participants)
+    ? match.participants.map(player => ({
+        ...player,
+        traits: fixTraits(player?.traits),
+        units: fixUnits(player?.units),
+      }))
+    : match.participants;
+  return {
+    ...match,
+    // 历史对局的 modeName 会错用当前赛季名，用对局自己的赛季名修正
+    modeName: fixTftModeName(match),
+    participants,
+    traits: fixTraits(match.traits),
+    units: fixUnits(match.units),
+  };
+}
+
+/**
  * 拉取云顶之弈玩家资料/段位/战绩。
  * 接口与 LoL 同一套 hybrid 协议，只是路径换成 /api/tft/summoner/*。
  */
@@ -1303,7 +1369,68 @@ export async function wuwanWebFetchTftPlayerFull({
   areaId,
   count = 10,
   page = 0,
+  // 已解析过 puuid + serverId 时（翻页场景），跳过 preview/profile/ranks，只调 matches
+  puuid: knownPuuid,
+  serverId: knownServerId,
 }) {
+  const total = Math.max(1, Number(count) || 10);
+  const pageIndex = Math.max(0, Number(page) || 0);
+
+  // ── 精简模式：已有 puuid + serverId，只请求 matches 一条接口 ──
+  if (knownPuuid && knownServerId) {
+    const region = knownServerId;
+    const basePayload = {
+      region,
+      region_key: region,
+      regionKey: region,
+      puuid: knownPuuid,
+      usePuuid: true,
+    };
+    const tftUrl = `/api/tft/summoner/${encodeURIComponent(knownPuuid)}`;
+    const matchPage = await wuwanWebRequest(
+      "POST",
+      `${tftUrl}/matches`,
+      {
+        ...basePayload,
+        page: pageIndex,
+        startIndex: pageIndex * total,
+        count: total,
+        pageSize: total,
+      },
+      0,
+      "云顶战绩 matches"
+    );
+    const tftPageData =
+      matchPage?.data && typeof matchPage.data === "object" ? matchPage.data : matchPage;
+    const matches = Array.isArray(tftPageData?.matches) ? tftPageData.matches : [];
+    const hasMore =
+      typeof tftPageData?.hasMore === "boolean"
+        ? tftPageData.hasMore
+        : matches.length >= total;
+    const normalizedMatches = matches.slice(0, total).map(match =>
+      normalizeTftMatch(match)
+    );
+    logWuwanSummary(`云顶翻页 ${tagLine ? `${gameName}#${tagLine}` : gameName}`, {
+      puuid: knownPuuid,
+      serverId: region,
+      page: pageIndex,
+      "云顶战绩 matches": normalizedMatches.length,
+      hasMore,
+    });
+    return {
+      puuid: knownPuuid,
+      serverId: region,
+      regionName: "",
+      profile: {},
+      ranks: [],
+      lolRanks: [],
+      matches: normalizedMatches,
+      hasMore,
+      page: pageIndex,
+    };
+  }
+
+  // ── 完整模式：首次查询，需要解析召唤师 + 拉取全部资料 ──
   const regionKey = regionKeyOf(areaId);
   const name = tagLine ? `${gameName}#${tagLine}` : gameName;
   const preview = await wuwanWebRequest("POST", "/api/summoner/preview", {
@@ -1324,8 +1451,6 @@ export async function wuwanWebFetchTftPlayerFull({
     usePuuid: true,
   };
   const url = `/api/tft/summoner/${encodeURIComponent(puuid)}`;
-  const total = Math.max(1, Number(count) || 10);
-  const pageIndex = Math.max(0, Number(page) || 0);
 
   const [profile, ranks, lolRanks, matchPage] = await Promise.all([
     wuwanWebRequest("POST", `${url}/profile`, basePayload, 0, "云顶资料 profile"),
@@ -1363,41 +1488,7 @@ export async function wuwanWebFetchTftPlayerFull({
       : matches.length >= total;
 
   // 补全 DA_18 回归赛季棋子的 icon 和中文名（吾玩接口对这类棋子返回空 icon 和英文 name）
-  const normalizedMatches = matches.slice(0, total).map(match => {
-    if (!match || typeof match !== "object") return match;
-    const fixUnits = units =>
-      Array.isArray(units)
-        ? units.map(unit => {
-            if (!unit || typeof unit !== "object") return unit;
-            const filled = tftFillUnitIconName(unit);
-            return { ...unit, icon: unit.icon || filled.icon, name: filled.name || unit.name };
-          })
-        : units;
-    // 补全羁绊中文名（吾玩接口直接返回 DA_xxx 这类英文 ID）
-    const fixTraits = traits =>
-      Array.isArray(traits)
-        ? traits.map(trait => {
-            if (!trait || typeof trait !== "object") return trait;
-            const cn = tftTraitCnName(trait.name || trait.id);
-            return cn ? { ...trait, name: cn } : trait;
-          })
-        : traits;
-    const participants = Array.isArray(match.participants)
-      ? match.participants.map(player => ({
-          ...player,
-          traits: fixTraits(player?.traits),
-          units: fixUnits(player?.units),
-        }))
-      : match.participants;
-    return {
-      ...match,
-      // 历史对局的 modeName 会错用当前赛季名，用对局自己的赛季名修正
-      modeName: fixTftModeName(match),
-      participants,
-      traits: fixTraits(match.traits),
-      units: fixUnits(match.units),
-    };
-  });
+  const normalizedMatches = matches.slice(0, total).map(match => normalizeTftMatch(match));
 
   const tftRanks = ranks?.data?.ranks || ranks?.ranks || [];
   const tftLolRanks = lolRanks?.data?.ranks || lolRanks?.ranks || [];

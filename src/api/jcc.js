@@ -243,6 +243,11 @@ async function jccRequest(
     );
     error.code = code || httpStatus;
     error.responseData = payload;
+    // 绩查查 code 1003 = 账号已被封禁：打上 errCode 方便上层归类为「账号异常」而非「次数用尽」
+    if (code === 1003) {
+      error.errCode = "ERR_ACCOUNT_BANNED";
+      error.banned = true;
+    }
     // 业务拒绝（额度不足、账号被封等）不换线路重试，直接抛给调用方展示原文
     throw error;
   }
@@ -317,6 +322,36 @@ async function authedRequest(path, options) {
     await ensureLogin(true);
     return jccRequest(path, { ...options, auth: true });
   }
+}
+
+/**
+ * 每日签到（绩查查）
+ * 官网接口：GET /api/user/checkIn?signCode=口令
+ * 需要登录态（Authorization: Bearer {token}），返回 code 200 表示签到成功。
+ * code 非 200 时抛出带 code 和 message 的错误，供调用方展示。
+ */
+export async function jccCheckin(signCode) {
+  const code = String(signCode || "").trim();
+  if (!code) throw new Error("请输入签到口令");
+  await ensureLogin();
+  let data;
+  try {
+    data = await jccRequest("/user/checkIn", {
+      method: "GET",
+      query: { signCode: code },
+      auth: true,
+    });
+  } catch (error) {
+    if (!isAuthError(error)) throw error;
+    clearJccToken(getJccCurrentAccount());
+    await ensureLogin(true);
+    data = await jccRequest("/user/checkIn", {
+      method: "GET",
+      query: { signCode: code },
+      auth: true,
+    });
+  }
+  return { success: true, data };
 }
 
 /* ------------------------------------------------------------------ */

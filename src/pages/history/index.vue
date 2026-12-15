@@ -381,12 +381,14 @@ import {
 import {
   lesoFetchPlayerFull,
   lesoMatchAnalysis,
+  lesoOverview,
 } from "@/api/leso";
 import { czjFetchPlayerFull, czjMatchPage } from "@/api/czj";
 import {
   wuwanFetchPlayerFull,
   wuwanMatchPage,
   wuwanMatchPageWithMeta,
+  wuwanPreviewLastOnline,
 } from "@/api/wuwanAdapter";
 import {
   haitunFetchPlayerFull,
@@ -552,7 +554,7 @@ function refreshRecords() {
   noMoreData.value = false;
   currentPage.value = 1;
   if (isRealPaging.value) {
-    fetchLesoRealPage(1, pageSize.value);
+    fetchLesoRealPage(1, pageSize.value, true);
     return;
   }
   if (isLesoOrCzjBase()) {
@@ -883,6 +885,16 @@ const lesoHasMore = ref(true);
 // 首次进入时列表是查询流程按 size=20 预拉的，先本地裁剪到 pageSize 作为第 1 页；
 // 一旦翻页/换条数走过接口，列表本身就是「恰好一页」，直接整段渲染。
 const lesoRealFetched = ref(false);
+
+// 真实分页页缓存：page → { matchList, hasMore }，避免翻页时重复调接口消耗查询次数
+// key 格式：`${page}:${size}`，换每页条数后自动失效
+const lesoPageCache = new Map();
+function lesoPageCacheKey(page, size) {
+  return `${page}:${size}`;
+}
+function clearLesoPageCache() {
+  lesoPageCache.clear();
+}
 // 合并数据第一页：当前是合并数据且还未翻过页（lessoRealFetched=false）时，
 // 一次性展示全部合并战绩，不分页切片。翻到第二页后走正常远程分页。
 function isMergedFirstPage() {
@@ -940,7 +952,7 @@ watch(totalPages, value => {
  * 只替换 list（保留头像/段位/统计等 base 信息），详情索引按当前页从 0 开始。
  * 注意：地址6（吾玩）的页码是 0 基，故传 target - 1。
  */
-async function fetchLesoRealPage(target, size) {
+async function fetchLesoRealPage(target, size, isRefresh = false) {
   if (pageLoading.value) return;
   const [gameName, tagLine] = (recordData.value.nameInfoNew ?? "").split("#");
   if (!recordData.value.puuid || !gameName) return;
@@ -948,10 +960,37 @@ async function fetchLesoRealPage(target, size) {
   const isJcc = baseName === "地址9";
   const isWuwan = baseName === "地址6";
   if (!isJcc && !recordData.value.serverId) return;
+
+  // 刷新时清空页缓存，确保拿到最新数据
+  if (isRefresh) clearLesoPageCache();
+
+  // 页缓存命中：直接用缓存的 matchList 构建 UI，不再调接口（节约查询次数）
+  const cacheKey = lesoPageCacheKey(target, size);
+  const cached = lesoPageCache.get(cacheKey);
+  if (cached) {
+    const freshBaseInfo = recordData.value;
+    const transformed = handlerso1Data({
+      baseInfo: freshBaseInfo,
+      allrequestParams: [{ label: gameName, tagLine }],
+      list: cached.matchList,
+      assets: recordData.value.assets,
+    });
+    recordData.value = { ...recordData.value, ...transformed };
+    lesoHasMore.value = cached.hasMore;
+    noMoreData.value = !lesoHasMore.value;
+    currentPage.value = target;
+    lesoRealFetched.value = true;
+    historyStore.setHistoryList(recordData.value);
+    return;
+  }
+
   pageLoading.value = true;
   try {
     let matchList = [];
     let hasMore;
+    // 仅刷新时（非翻页）才并行请求 overview 接口获取最新 lastGameDate（最后在线时间）
+    // 翻页只需要 match_analysis，多调 overview 浪费性能
+    let freshOverview = null;
     if (isJcc) {
       matchList = await jccMatchPage({
         puuid: recordData.value.puuid,
@@ -960,28 +999,87 @@ async function fetchLesoRealPage(target, size) {
         size,
       });
     } else if (isWuwan) {
-      const pageResult = await wuwanMatchPageWithMeta({
-        serverId: recordData.value.serverId,
-        puuid: recordData.value.puuid,
-        page: target - 1,
-        size,
-      });
-      matchList = pageResult.matches;
-      hasMore = pageResult.hasMore;
+      // 刷新时并行调 preview 获取最新在线时间；翻页时只调 matches
+      let lastOnlineMs = null;
+      if (isRefresh) {
+        const [pageResult, onlineMs] = await Promise.all([
+          wuwanMatchPageWithMeta({
+            serverId: recordData.value.serverId,
+            puuid: recordData.value.puuid,
+            page: target - 1,
+            size,
+          }),
+          wuwanPreviewLastOnline({
+            gameName,
+            tagLine,
+            areaId: recordData.value.areaId,
+          }).catch(() => null),
+        ]);
+        matchList = pageResult.matches;
+        hasMore = pageResult.hasMore;
+        lastOnlineMs = onlineMs;
+      } else {
+        const pageResult = await wuwanMatchPageWithMeta({
+          serverId: recordData.value.serverId,
+          puuid: recordData.value.puuid,
+          page: target - 1,
+          size,
+        });
+        matchList = pageResult.matches;
+        hasMore = pageResult.hasMore;
+      }
+      // 刷新时用 preview 返回的 lastOnline 更新在线时间
+      if (lastOnlineMs) {
+        recordData.value = { ...recordData.value, lastGameDate: lastOnlineMs };
+      }
     } else {
-      matchList =
-        (
-          await lesoMatchAnalysis({
+      // 刷新时同时请求 overview 获取最新在线时间；翻页时只请求 match_analysis
+      if (isRefresh) {
+        const [matchRes, overviewRes] = await Promise.all([
+          lesoMatchAnalysis({
             serverId: recordData.value.serverId,
             puuid: recordData.value.puuid,
             page: target,
             size,
             tag: -1,
-          })
-        )?.matchHistory ?? [];
+          }).catch(() => ({ matchHistory: [] })),
+          lesoOverview({
+            serverId: recordData.value.serverId,
+            puuid: recordData.value.puuid,
+          }).catch(() => null),
+        ]);
+        matchList = matchRes?.matchHistory ?? [];
+        freshOverview = overviewRes;
+      } else {
+        matchList =
+          (
+            await lesoMatchAnalysis({
+              serverId: recordData.value.serverId,
+              puuid: recordData.value.puuid,
+              page: target,
+              size,
+              tag: -1,
+            })
+          )?.matchHistory ?? [];
+      }
     }
+    // 存入页缓存，下次翻回这页时直接用
+    lesoPageCache.set(cacheKey, {
+      matchList,
+      hasMore: hasMore ?? matchList.length >= size,
+    });
+    // 用 overview 返回的最新基础信息（lastGameDate/level/privacy 等）覆盖旧值
+    // rankedQueues 在 lesoFetchPlayerFull里由 lesoRankedQueueList 单独构建，
+    // overview?.base 不含该字段，展开后不会覆盖；显式保留原值确保安全
+    const freshBaseInfo = freshOverview
+      ? {
+          ...recordData.value,
+          ...(freshOverview?.base ?? {}),
+          rankedQueues: recordData.value.rankedQueues,
+        }
+      : recordData.value;
     const transformed = handlerso1Data({
-      baseInfo: recordData.value,
+      baseInfo: freshBaseInfo,
       allrequestParams: [{ label: gameName, tagLine }],
       list: matchList,
       assets: recordData.value.assets,
@@ -991,6 +1089,9 @@ async function fetchLesoRealPage(target, size) {
     noMoreData.value = !lesoHasMore.value;
     currentPage.value = target;
     lesoRealFetched.value = true;
+    // 刷新后把新数据写回 lolOnline 缓存（在线时间 tab），保证返回首页后
+    // 在线时间 tab 能看到刷新后的最新在线状态，用户最新在线时间排在前面
+    saveLolOnlineCache(recordData.value);
     persistLolRecord();
     historyStore.setHistoryList(recordData.value);
   } catch (error) {
@@ -1071,7 +1172,8 @@ async function onPageSizeChange(event) {
   const size = pageSizeOptions[Number(event.detail.value)];
   if (!size || size === pageSize.value || pageLoading.value) return;
   if (isRealPaging.value) {
-    // 换每页条数 = 用新 size 重新请求第一页
+    // 换每页条数 = 清空页缓存（key 含 size，旧缓存自动失效）后用新 size 重新请求第一页
+    clearLesoPageCache();
     pageSize.value = size;
     lesoHasMore.value = true;
     await fetchLesoRealPage(1, size);

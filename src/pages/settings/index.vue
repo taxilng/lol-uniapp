@@ -382,7 +382,7 @@
                 class="trigger-title pool-title-action"
                 @click.stop="onPoolTitleClick"
               >
-                搜联盟账号池
+                搜联盟账号池（地址4）
               </text>
               <text class="trigger-hint">
                 {{ lesoAccountRows.length }} 个账号
@@ -463,7 +463,7 @@
                 class="trigger-title pool-title-action"
                 @click.stop="onCzjPoolTitleClick"
               >
-                峡谷查个分账号池
+                峡谷查个分账号池（地址5）
               </text>
               <text class="trigger-hint">
                 {{ czjAccountRows.length }} 个账号
@@ -556,7 +556,7 @@
             @click="wuwanWebPoolVisible = !wuwanWebPoolVisible"
           >
             <view class="trigger-copy">
-              <text class="trigger-title">吾玩战绩网页账号池</text>
+              <text class="trigger-title">吾玩战绩网页账号池（地址6）</text>
               <text class="trigger-hint">
                 {{ wuwanWebAccountRows.length }} 个账号
               </text>
@@ -674,6 +674,15 @@
             ></uv-icon>
           </view>
           <view v-if="jccPoolVisible" class="expand-area pool-content">
+            <view class="form-stack" style="margin-bottom: 8px">
+              <uv-input
+                v-model="jccCheckinCode"
+                placeholder="签到口令（公众号获取）"
+                border="bottom"
+                clearable
+                @blur="saveJccCheckinCode"
+              ></uv-input>
+            </view>
             <view class="account-table">
               <view class="account-table-row account-table-head">
                 <text class="flex-1">账号</text>
@@ -689,7 +698,15 @@
               >
                 <text class="flex-1 account-name">{{ acc.name }}</text>
                 <text class="flex-1 account-muted">{{ acc.status }}</text>
-                <view class="w-28 flex justify-center" @click.stop>
+                <view class="w-28 flex justify-center gap-1" @click.stop>
+                  <uv-button
+                    size="small"
+                    :plain="true"
+                    type="warning"
+                    text="签到"
+                    :loading="acc.checkinLoading"
+                    @click="checkinJccAccount(acc)"
+                  ></uv-button>
                   <uv-button
                     size="small"
                     :plain="true"
@@ -878,6 +895,7 @@ import {
   removeJccAccount,
   clearJccToken,
   jccLogin,
+  jccCheckin,
 } from "@/api/jcc";
 import {
   markInteractionStart,
@@ -924,6 +942,7 @@ function goHome() {
 onMounted(() => {
   init();
   initCheckinCode();
+  initJccCheckinCode();
   buildCzjRows(getCzjCurrentAccount(), false);
   buildWuwanWebRows();
   buildJccRows();
@@ -1385,10 +1404,24 @@ const jccAccountRows = ref([]);
 const jccAccountInput = ref("");
 const jccPasswordInput = ref("");
 const jccTesting = ref(false);
+const jccCheckinAccount = ref("");
+
+const JCC_CHECKIN_CODE_KEY = "jccCheckinCode";
+const jccCheckinCode = ref("");
+
+function initJccCheckinCode() {
+  jccCheckinCode.value = uni.getStorageSync(JCC_CHECKIN_CODE_KEY) || "";
+}
+
+function saveJccCheckinCode() {
+  const code = jccCheckinCode.value.trim();
+  uni.setStorageSync(JCC_CHECKIN_CODE_KEY, code);
+}
 
 function buildJccRows() {
   const current = getJccCurrentAccount();
   const loggedIn = hasJccToken();
+  const checking = jccCheckinAccount.value;
   jccAccountRows.value = getJccAccountPool().map(name => ({
     name,
     current: name === current,
@@ -1398,11 +1431,13 @@ function buildJccRows() {
         : name === current
           ? "当前"
           : "待切换",
+    checkinLoading: name === checking,
   }));
 }
 
 function refreshJccSettings({ resetSession = false } = {}) {
   if (resetSession) clearJccToken(getJccCurrentAccount());
+  initJccCheckinCode();
   buildJccRows();
 }
 
@@ -1454,6 +1489,59 @@ async function testJccLogin() {
   } finally {
     jccTesting.value = false;
     buildJccRows();
+  }
+}
+
+// 每日签到（绩查查）：单个账号签到
+async function checkinJccAccount(acc) {
+  const targetAccount = acc?.name;
+  if (!targetAccount) return;
+  if (jccCheckinAccount.value) return; // 防止重复点击
+
+  const code = jccCheckinCode.value.trim();
+  if (!code) {
+    uni.showToast({ title: "请先输入签到口令", icon: "none" });
+    return;
+  }
+  saveJccCheckinCode();
+
+  jccCheckinAccount.value = targetAccount;
+  buildJccRows();
+  uni.showLoading({ title: `签到 ${targetAccount}...` });
+
+  const originalAccount = getJccCurrentAccount();
+  try {
+    if (targetAccount !== originalAccount) {
+      setJccCurrentAccount(targetAccount);
+    }
+    try {
+      await jccCheckin(code);
+      uni.showToast({ title: "签到成功", icon: "success" });
+    } catch (error) {
+      const errMsg = error?.message || "签到失败";
+      const alreadyCheckedIn = /已签到|已领取|重复签到|今天已经签到/.test(
+        errMsg,
+      );
+      if (alreadyCheckedIn) {
+        uni.showToast({ title: "今日已签到", icon: "success" });
+      } else if (errMsg.length > 18) {
+        uni.showModal({
+          title: "签到失败",
+          content: errMsg,
+          showCancel: false,
+        });
+      } else {
+        uni.showToast({ title: errMsg, icon: "none" });
+      }
+    } finally {
+      if (targetAccount !== originalAccount && originalAccount) {
+        setJccCurrentAccount(originalAccount);
+      }
+    }
+  } finally {
+    jccCheckinAccount.value = "";
+    buildJccRows();
+    uni.hideLoading();
   }
 }
 
@@ -1956,6 +2044,7 @@ function buildStorageSnapshot() {
     batchVisibleUserList: uni.getStorageSync("batchVisibleUserList"),
     mergeList: uni.getStorageSync("mergeList"),
     czjAccountPool: uni.getStorageSync("czjAccountPool"),
+    czjCheckinCode: uni.getStorageSync("czjCheckinCode"),
     lesoAccountPool: uni.getStorageSync("lesoAccountPool"),
     lesoAccountIndex: uni.getStorageSync("lesoAccountIndex"),
     wuwanWebBaseUrl: uni.getStorageSync("wuwanWebBaseUrl"),
@@ -1963,6 +2052,7 @@ function buildStorageSnapshot() {
     wuwanWebAccountIndex: uni.getStorageSync("wuwanWebAccountIndex"),
     jccAccountPool: uni.getStorageSync("jccAccountPool"),
     jccAccountIndex: uni.getStorageSync("jccAccountIndex"),
+    jccCheckinCode: uni.getStorageSync("jccCheckinCode"),
   };
 }
 
