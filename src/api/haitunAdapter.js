@@ -1137,8 +1137,10 @@ async function buildSummonerFromCloud({ gameName, tagLine, areaId }) {
   // 历史/详情接口仍要用用户原始输入的 gameName#tagLine 才能命中
   const [cloudName, cloudTag] = String(identity.summonerName || "").split("#");
   const areaName = identity.areaName || career?.areaName || "";
-  let paramAreaId = resolveAreaId(areaId, "");
-  if (!paramAreaId) paramAreaId = resolveAreaId(areaName, "1");
+  // 优先使用云函数/profile 返回的真实大区（areaName），用户传入的 areaId 仅作兜底。
+  // 用户可能选错大区（如选了诺克萨斯但实际在祖安），不能相信用户输入。
+  let paramAreaId = resolveAreaId(areaName, "");
+  if (!paramAreaId) paramAreaId = resolveAreaId(areaId, "1");
   const finalAreaId = normalizeAreaId(paramAreaId, paramAreaId);
   return {
     puuid: String(identity.scene || ""),
@@ -1171,8 +1173,10 @@ async function buildSummonerFromProfile({ gameName, tagLine, areaId }) {
     console.log("查询战绩小助手玩家生涯失败，继续解析", error);
   }
   const areaName = identity?.areaName || career?.areaName || "";
-  let paramAreaId = resolveAreaId(areaId, "");
-  if (!paramAreaId) paramAreaId = resolveAreaId(areaName, "1");
+  // 优先使用云函数/profile 返回的真实大区（areaName），用户传入的 areaId 仅作兜底。
+  // 用户可能选错大区（如选了诺克萨斯但实际在祖安），不能相信用户输入。
+  let paramAreaId = resolveAreaId(areaName, "");
+  if (!paramAreaId) paramAreaId = resolveAreaId(areaId, "1");
   const finalAreaId = normalizeAreaId(paramAreaId, paramAreaId);
   return {
     puuid: String(identity?.scene || ""),
@@ -1232,9 +1236,11 @@ export async function haitunResolveCloudSummoner({ gameName, tagLine, areaId }) 
     const data = WECHAT_DIRECT_ENABLED
       ? await buildSummonerFromCloud({ gameName, tagLine, areaId })
       : await buildSummonerFromProfile({ gameName, tagLine, areaId });
-    const paramAreaId = resolveAreaId(areaId);
-    const haitunAreaId = resolveAreaId(data.areaId, paramAreaId);
-    const finalAreaId = normalizeAreaId(haitunAreaId, paramAreaId);
+  // 优先使用云函数/profile 返回的真实大区（data 内已优先用 areaName 解析），
+  // 用户传入的 areaId 仅作兜底。用户可能选错大区，不能相信用户输入。
+  const fallbackAreaId = resolveAreaId(areaId);
+  const haitunAreaId = resolveAreaId(data.areaId, fallbackAreaId);
+  const finalAreaId = normalizeAreaId(haitunAreaId, fallbackAreaId);
     return {
       ...data,
       areaId: finalAreaId,
