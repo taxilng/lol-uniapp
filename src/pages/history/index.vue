@@ -10,12 +10,11 @@
               :iconId="recordData.iconId"
               :loading="loading"
             />
-            <uv-icon @click="refreshRecords" class="mt-2" name="moments" color="#2979ff" size="28"></uv-icon>
           </view>
           
 
           <view class="ml-2 flex-1">
-            <view class="font-medium flex items-center">
+            <view class="font-medium flex items-center leading-none">
               <uv-tooltip
                 class="text-base"
                 color="#000"
@@ -30,7 +29,7 @@
               </text>
             </view>
             <!-- 大区名单独一行（名字下方），避免和超长昵称、等级挤在一行被压成竖排 -->
-            <view v-if="recordData.regionName" class="mt-1">
+            <view v-if="recordData.regionName" class="-mt-1">
               <text
                 class="text-xs px-1 rounded bg-slate-200 text-gray-600 whitespace-nowrap"
                 >{{ recordData.regionName }}</text
@@ -55,7 +54,7 @@
             ></view>
           </view>
           <view class="ml-2 p-2" v-if="recordData.list" @click="refreshRecords">
-            <uv-icon name="reload" size="20"></uv-icon>
+            <uv-icon name="moments" color="#2979ff" size="28"></uv-icon>
           </view>
         </view>
 
