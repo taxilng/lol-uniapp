@@ -116,6 +116,7 @@
         <view class="mr-4" v-if="queryProgressText">
           <text style="font-size: 24rpx; color: #6b7280;">{{ queryProgressText }}</text>
         </view>
+        <!-- 截图按钮暂时注释，用不着了
         <view>
           <uv-button
             :loading="loading"
@@ -125,6 +126,7 @@
             @click="handleShare"
           ></uv-button>
         </view>
+        -->
       </view>
       <view class="mt-2 ml-2" v-if="isThrottledBatch">
         <text style="font-size: 24rpx; color: #d97706;">{{ throttleIntervalHint }}</text>
