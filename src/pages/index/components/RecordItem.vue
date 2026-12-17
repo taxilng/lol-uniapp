@@ -715,7 +715,10 @@ const userInfos = computed(() =>
     },
     {
       label: "战绩隐藏",
-      value: item.value.publicInfo,
+      value:
+        item.value.publicInfo === "未知"
+          ? "隐藏"
+          : item.value.publicInfo,
       visible: mode.value === "detailed" && hasValue(item.value.publicInfo),
     },
     {

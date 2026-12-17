@@ -16,7 +16,7 @@
               userHistoryDetails?.titleTime?.slice(0, 12)
             }}</text>
             <view class="ml-2 text-xs text-slate-400">
-              {{ userHistoryDetails?.title?.replace(/\u003Cbr\u003E/, "") }}
+              {{ stripAllTags(userHistoryDetails?.title) }}
             </view>
           </view>
         </view>
@@ -103,7 +103,7 @@ import LolAvartar from "@/components/LolAvartar.vue";
 import HeroAvatar from "@/components/HeroAvatar.vue";
 import LolAbility from "@/components/LolAbility.vue";
 import { searchPlayerHistory, searchPlayerAll } from "@/axios/api";
-import { getSign, dataProcessing, navigateToWithLimit } from "@/utils/auth";
+import { getSign, dataProcessing, navigateToWithLimit, stripAllTags } from "@/utils/auth";
 import { areaMap, platformMap } from "@/utils/area.js";
 import { userHistoryStore } from "@/stores/userHistory";
 

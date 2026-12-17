@@ -697,7 +697,7 @@ async function update3(init) {
             count: 20,
           })
         : await lesoFetchPlayerFull({ gameName, tagLine, count: 20 });
-      const detailCtx = isHaitun
+      const detailCtx = isHaitun || isWegame
         ? {
             puuid: full.puuid,
             lolId: full.lolId,
@@ -719,7 +719,7 @@ async function update3(init) {
         serverId: full.serverId,
         ...(detailCtx || {}),
       };
-      if (isHaitunPublic || isHaitunHistory) {
+      if (isHaitunPublic || isHaitunHistory || isWegame) {
         setHaitunPagination(
           full.nextStartIdx ?? full.matchHistory.length,
           full.hasMore
@@ -796,6 +796,25 @@ async function update3(init) {
           page,
           size: 20,
         });
+      } else if (isWegame) {
+        // 地址10：WeGame API 分页
+        const loadedCount = Array.isArray(recordData.value?.list)
+          ? recordData.value.list.length
+          : 0;
+        const startIdx = Math.max(haitunNextStartIdx.value, loadedCount);
+        const pageResult = await wegameHistoryPage({
+          id: recordData.value.puuid,
+          area: Number(recordData.value.serverId) || 1,
+          start: startIdx,
+          ctx: {
+            puuid: recordData.value.puuid,
+            serverId: recordData.value.serverId,
+            areaId: recordData.value.areaId,
+            requestAreaId: recordData.value.haitunAreaId || recordData.value.serverId,
+          },
+        });
+        matchList = pageResult.matches;
+        setHaitunPagination(pageResult.nextStartIdx, pageResult.hasMore);
       } else {
         matchList =
           (
@@ -856,10 +875,22 @@ onMounted(() => {
   if (userHistory.openId) {
     getRankElo(userHistory);
   }
+  // 从 store 拿到数据后持久化到 lol 缓存，确保刷新时能从缓存恢复
+  persistLolRecord();
   // 本地缓存全丢时，用 URL 里的名字重新查一遍，避免刷新后空白
   if (!recordData.value.nameInfoNew && pendingUrlName.value) {
-    recordData.value = { nameInfoNew: pendingUrlName.value };
-    update3(true);
+    const pendingName = pendingUrlName.value;
+    recordData.value = { nameInfoNew: pendingName };
+    historyStore.setHistoryList(recordData.value);
+    if (isLesoOrCzjBase()) {
+      update3(true);
+    } else {
+      // 地址1/2/3：areaId 未知时用默认值，接口会自动匹配大区
+      if (!recordData.value.areaId) {
+        recordData.value.areaId = "4";
+      }
+      updateRecord();
+    }
   }
 });
 
@@ -1110,19 +1141,22 @@ async function loadMore() {
   }
   const before = activeList.value.length;
   pageLoading.value = true;
+  let success = true;
   try {
     if (isLesoOrCzjBase()) {
       beginIdx.value += 20;
       await update3();
     } else {
       allCount.value += 10;
-      await updateRecord();
+      success = (await updateRecord(true)) !== false;
     }
   } finally {
     pageLoading.value = false;
   }
   const added = activeList.value.length - before;
-  if (added <= 0) noMoreData.value = true;
+  // 只有接口成功返回但确实没有新数据时，才标记没有更多
+  // 接口报错时不设 noMoreData，避免卡住翻页
+  if (success && added <= 0) noMoreData.value = true;
   return added;
 }
 
@@ -1160,6 +1194,8 @@ async function goPage(target) {
     if (target > pages) {
       if (noMoreData.value) {
         uni.showToast({ title: "没有更多战绩了", icon: "none" });
+      } else {
+        uni.showToast({ title: "加载失败，请重试", icon: "none" });
       }
       return;
     }
@@ -1219,7 +1255,11 @@ function saveLolOnlineCache(record, fallbackKey) {
 // 不依赖首页批量查询是否写过缓存
 function persistLolRecord() {
   const record = recordData.value;
-  if (!record?.nameInfoNew || !Array.isArray(record?.list)) return;
+  if (!record?.nameInfoNew) return;
+  // 新链路（地址4-9）用 list，旧链路（地址1-3）用 effectiveCompetition
+  const hasList = Array.isArray(record?.list);
+  const hasEffective = Array.isArray(record?.effectiveCompetition);
+  if (!hasList && !hasEffective) return;
   try {
     const raw = uni.getStorageSync("lol");
     const parsed = raw ? JSON.parse(raw) : [];
@@ -1236,7 +1276,7 @@ function persistLolRecord() {
   }
 }
 
-function updateRecord() {
+function updateRecord(skipAssets = false) {
   const userHistory = historyStore.historyList ?? {};
   const areaName = areaMap[userHistory.areaId]?.name || userHistory.regionName || "";
   loading.value = true;
@@ -1249,7 +1289,7 @@ function updateRecord() {
     filter: 1,
     openId: "",
     ...getSign(),
-  })
+  }, undefined, { skipAssets })
     .then(resp => {
       const res = resp.data;
       // 有时候会包裹了2层JSON，需要再次解析下
@@ -1268,14 +1308,14 @@ function updateRecord() {
           title: "查询数据失败，请重试",
           icon: "error",
         });
-        return;
+        return false;
       }
       if (res.code === 2) {
         uni.showToast({
           title: res?.data?.[0]?.titleTime,
           icon: "error",
         });
-        return;
+        return false;
       }
       const newData = dataProcessing(res, null, "unfilteredRestart");
       historyStore.setHistoryList(newData);
@@ -1284,11 +1324,13 @@ function updateRecord() {
       // 先取出已缓存的 lolOnline，再按 nameInfoNew 更新对应项后保存
       // 不能用 openId 匹配：同一账号不同大区的 openId 相同，会互相覆盖
       saveLolOnlineCache(newData, userHistory.nameInfoNew);
+      persistLolRecord();
 
       uni.showToast({
         title: "更新战绩成功",
         icon: "success",
       });
+      return true;
     })
     .finally(() => {
       loading.value = false;

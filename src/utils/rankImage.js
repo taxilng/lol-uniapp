@@ -33,9 +33,9 @@ const rankImages = {
 
 export function getRankImage(tier) {
   const text = String(tier || "");
-  // 不屈白银/不屈黑铁 等全称段位名：取最后两个字匹配
-  const rank = text.length > 2 ? text.slice(-2) : text.slice(0, 2);
-  const image = rankImages[rank] || rankImages.未定级;
+  // 段位名固定是前两个字（黄金/白银/青铜…），后缀可能是罗马数字（Ⅰ/Ⅱ/Ⅲ/Ⅳ）
+  // 或"不屈白银"等全称，统一取前两个字匹配，再回退取最后两个字
+  const image = rankImages[text.slice(0, 2)] || rankImages[text.slice(-2)] || rankImages.未定级;
   // #ifdef APP-PLUS
   if (typeof plus !== "undefined" && image.startsWith("/")) {
     return plus.io.convertLocalFileSystemURL(`_www${image}`);

@@ -478,6 +478,11 @@ export const haitunHistoryBase = haitunHistoryBaseValue;
 // 查询走 /api/league/*，账号密码在设置页添加，不提供 lzyumi 接口
 export const jccBase = `https://cha.888mb.cn`;
 
+// 地址10：WeGame LOL 助手接口（直接调用 wegame.com.cn API）
+// 需在设置页配置 WeGame Cookie，能查真实开黑成语和自定义模式
+// API: /api/v1/wegame.pallas.game.LolBattle/{GetSummonerInfo|GetBattleReport|...}
+export const wegameBase = `https://www.wegame.com.cn`;
+
 /* ------------------------------------------------------------------ */
 /* 设置页「接口地址」下拉的可见性（2026-12-13）                        */
 /* ------------------------------------------------------------------ */
@@ -572,6 +577,7 @@ export const baseUrlList = [
     hidden: HIDE_ADDR8,
   },
   { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
+  { name: "地址10", label: "地址10 · WeGame", value: wegameBase },
 ];
 // #endif
 // #ifdef H5
@@ -596,6 +602,7 @@ export const baseUrlList = [
     hidden: HIDE_ADDR8,
   },
   { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
+  { name: "地址10", label: "地址10 · WeGame", value: wegameBase },
 ];
 // #endif
 // #ifdef APP-PLUS
@@ -620,6 +627,7 @@ export const baseUrlList = [
     hidden: HIDE_ADDR8,
   },
   { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
+  { name: "地址10", label: "地址10 · WeGame", value: wegameBase },
 ];
 // #endif
 // #ifndef MP-WEIXIN

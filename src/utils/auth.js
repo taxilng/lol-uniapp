@@ -149,7 +149,7 @@ export function dataProcessing(data, dataRange, noFilter) {
     total: rankingTotal,
     losses: rankingTotal - rankingWins,
     netWin: rankingWins * 2 - rankingTotal,
-    rate: ((rankingWins / rankingTotal) * 100).toFixed(2),
+    rate: rankingTotal ? ((rankingWins / rankingTotal) * 100).toFixed(2) : 0,
   };
   const pattern1 = /^(.*?)#(\d+)$/;
   const name = nameInfoNew.match(pattern1)[1];
@@ -230,16 +230,16 @@ function handlerData(source, dataRange, battleInfo, noFilter) {
   effectiveCompetition.forEach(v => {
     v.openId = battleInfo.openId;
     v.areaId = battleInfo.areaId;
-    const match = v.title.match(pattern);
-    if (match.length) {
+    const match = v.title?.match(pattern);
+    if (match?.length) {
       const k_d_a = match[1];
       const kdaList = k_d_a.split("-");
       kills += Number(kdaList[0]);
       deaths += Number(kdaList[1]);
       assists += Number(kdaList[2]);
     }
-    const match1 = v.title.match(pattern1);
-    if (match1.length) {
+    const match1 = v.title?.match(pattern1);
+    if (match1?.length) {
       game_score += Number(match1[1]);
     }
     if (v.isWin === 1) {
@@ -1354,7 +1354,8 @@ export function isNewChainBase(name) {
     name === "地址6" ||
     name === "地址7" ||
     name === "地址8" ||
-    name === "地址9"
+    name === "地址9" ||
+    name === "地址10"
   );
 }
 
@@ -1512,7 +1513,7 @@ export function yundingDataProcessing(source) {
     total: rankingTotal,
     losses: rankingTotal - rankingWins,
     netWin: rankingWins * 2 - rankingTotal,
-    rate: ((rankingWins / rankingTotal) * 100).toFixed(2),
+    rate: rankingTotal ? ((rankingWins / rankingTotal) * 100).toFixed(2) : 0,
   };
   const pattern1 = /^(.*?)#(\d+)$/;
   const name = nameInfoNew.match(pattern1)[1];
@@ -1608,6 +1609,9 @@ export function replaceStrings(str) {
   replacements.forEach(item => {
     result = result.replace(item.search, item.replace);
   });
+  // 清理 <spsmark> 等非标准 HTML 标签，保留 <br> 换行标签，
+  // 避免安卓 app rich-text / v-html 渲染报错
+  result = result.replace(/<(?!\/?br\b)[^>]+>/gi, "");
   return result;
 }
 
@@ -1635,4 +1639,14 @@ export function normalizeRecordHtml(value) {
     .replace(/\n{3,}/g, "\n\n")
     .trim()
     .replace(/\n/g, "<br>");
+}
+
+/**
+ * 简单地把所有 <xxx> 格式的标签替换为空字符串。
+ * 用于清理接口返回文本中的 <spsmark>、<br> 等标签，
+ * 避免在安卓 app 的 rich-text / text 组件中渲染报错。
+ */
+export function stripAllTags(str) {
+  if (str === null || str === undefined) return "";
+  return String(str).replace(/<[^>]+>/g, "");
 }

@@ -74,7 +74,10 @@
 <script setup>
 import { ref } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
-import { searchPlayerAssets } from "@/axios/api";
+import {
+  searchPlayerAssets,
+  getCachedPlayerAssets,
+} from "@/axios/api";
 
 const items = ref([]);
 const loading = ref(false);
@@ -93,6 +96,18 @@ onLoad(query => {
     title: kind === "chromas" ? "炫彩预览" : "皮肤预览",
   });
 
+  // 优先读内存缓存（峡谷tab查询时已缓存），有就直接用，不再调接口
+  const cached = getCachedPlayerAssets(openId, areaId);
+  if (cached) {
+    const list =
+      kind === "chromas" ? cached.chromaList : cached.skinList;
+    if (Array.isArray(list) && list.length) {
+      items.value = list;
+      return;
+    }
+  }
+
+  // 其次读 eventChannel 传递的缓存数据
   const eventChannel = getCurrentInstanceEventChannel();
   eventChannel?.on("cachedAssets", data => {
     if (Array.isArray(data) && data.length) {

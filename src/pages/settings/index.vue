@@ -721,6 +721,77 @@
             </view>
           </view>
         </view>
+
+        <!-- 地址10：WeGame Cookie 配置 -->
+        <view class="pool-block">
+          <view
+            class="collapse-trigger"
+            @click="wegamePoolVisible = !wegamePoolVisible"
+          >
+            <view class="trigger-copy">
+              <text class="trigger-title">WeGame 配置（地址10）</text>
+              <text class="trigger-hint">
+                {{ wegameCookieInput ? '已配置' : '未配置' }}
+              </text>
+            </view>
+            <uv-icon
+              :name="wegamePoolVisible ? 'arrow-down' : 'arrow-right'"
+              size="16"
+              color="#94a3b8"
+            ></uv-icon>
+          </view>
+          <view v-if="wegamePoolVisible" class="expand-area pool-content">
+            <view class="form-stack" style="margin-bottom: 8px">
+              <uv-textarea
+                v-model="wegameCookieInput"
+                :maxlength="-1"
+                placeholder="请粘贴 WeGame Cookie（登录 wegame.com.cn 后从浏览器 F12 → Network → 任意请求的 Cookie 头复制）"
+                :auto-height="true"
+              ></uv-textarea>
+            </view>
+            <view class="form-stack" style="margin-bottom: 8px">
+              <uv-input
+                v-model="wegameDefaultAreaInput"
+                placeholder="默认大区 ID（1=艾欧尼亚, 2=祖安, 3=黑色玫瑰, 5=峡谷之巅...）"
+                type="number"
+                border="bottom"
+                clearable
+                @blur="saveWegameDefaultArea"
+              ></uv-input>
+            </view>
+            <view class="action-row">
+              <uv-button
+                size="small"
+                type="primary"
+                text="保存 Cookie"
+                @click="saveWegameCookie"
+              ></uv-button>
+              <uv-button
+                size="small"
+                type="success"
+                text="测试连接"
+                :loading="wegameTesting"
+                @click="testWegameCookie"
+              ></uv-button>
+              <uv-button
+                size="small"
+                type="error"
+                :plain="true"
+                text="清除"
+                @click="clearWegameCookie"
+              ></uv-button>
+            </view>
+            <view v-if="wegameTestResult" class="form-stack" style="margin-top: 8px">
+              <text class="trigger-hint" :class="wegameTestResult.valid ? 'text-green' : 'text-red'">
+                {{ wegameTestResult.message }}
+              </text>
+            </view>
+            <view class="form-stack" style="margin-top: 8px">
+              <text class="trigger-hint" style="font-size: 12px; color: #94a3b8;">
+                使用方法：\n1. 在浏览器中打开 wegame.com.cn 并登录\n2. 按 F12 打开开发者工具 → Network 标签\n3. 刷新页面，点击任意请求，复制 Cookie 头的完整值\n4. 粘贴到上方输入框并保存\n\n注意：Cookie 会过期，需定期更新。地址10 能查真实开黑成语和自定义模式。\n              </text>
+            </view>
+          </view>
+        </view>
       </view>
     </view>
 
@@ -917,6 +988,7 @@ onMounted(() => {
   buildJccRows();
   wuwanWebBaseInput.value = getWuwanWebBaseUrl();
   initHaitunMiniAppSecret();
+  initWegameConfig();
 });
 
 function init() {
@@ -1511,6 +1583,60 @@ async function checkinJccAccount(acc) {
     jccCheckinAccount.value = "";
     buildJccRows();
     uni.hideLoading();
+  }
+}
+
+/* 地址10：WeGame Cookie 配置 */
+const wegamePoolVisible = ref(false);
+const wegameCookieInput = ref("");
+const wegameDefaultAreaInput = ref("");
+const wegameTesting = ref(false);
+const wegameTestResult = ref(null);
+
+function initWegameConfig() {
+  wegameCookieInput.value = uni.getStorageSync("wegameCookie") || "";
+  wegameDefaultAreaInput.value = uni.getStorageSync("wegameDefaultArea") || "1";
+}
+
+function saveWegameCookie() {
+  const cookie = wegameCookieInput.value.trim();
+  uni.setStorageSync("wegameCookie", cookie);
+  uni.showToast({ title: "已保存", icon: "success" });
+  getStorageStr();
+}
+
+function saveWegameDefaultArea() {
+  const area = wegameDefaultAreaInput.value.trim();
+  uni.setStorageSync("wegameDefaultArea", area || "1");
+}
+
+function clearWegameCookie() {
+  wegameCookieInput.value = "";
+  uni.removeStorageSync("wegameCookie");
+  uni.showToast({ title: "已清除", icon: "none" });
+  getStorageStr();
+}
+
+async function testWegameCookie() {
+  // 先保存再测试
+  saveWegameCookie();
+  saveWegameDefaultArea();
+  wegameTesting.value = true;
+  wegameTestResult.value = null;
+  try {
+    const { verifyWegameCookie } = await import("@/api/wegameAdapter");
+    const result = await verifyWegameCookie();
+    wegameTestResult.value = result;
+    if (result.valid) {
+      uni.showToast({ title: "连接成功", icon: "success" });
+    } else {
+      uni.showToast({ title: result.message || "连接失败", icon: "none" });
+    }
+  } catch (error) {
+    wegameTestResult.value = { valid: false, message: error?.message || "测试失败" };
+    uni.showToast({ title: error?.message || "测试失败", icon: "none" });
+  } finally {
+    wegameTesting.value = false;
   }
 }
 

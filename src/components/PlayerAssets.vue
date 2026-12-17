@@ -1,11 +1,12 @@
 <template>
   <view>
     <view v-if="hasAssets" class="player-assets flex flex-wrap items-center gap-2">
-      <view class="asset-badge">
+      <view v-if="showHeroAssets" class="asset-badge">
         <text class="asset-label">英雄:</text>
         <text class="asset-value">{{ assets.heroes }}</text>
       </view>
       <view
+        v-if="showHeroAssets"
         class="asset-badge"
         :class="{ 'asset-badge-clickable': hasPreviewAccess }"
         @click.stop="openPreview('skins')"
@@ -14,6 +15,7 @@
         <text class="asset-value">{{ assets.skins }}</text>
       </view>
       <view
+        v-if="showHeroAssets"
         class="asset-badge"
         :class="{ 'asset-badge-clickable': hasPreviewAccess }"
         @click.stop="openPreview('chromas')"
@@ -63,6 +65,11 @@ const hasAssets = computed(() =>
       props.assets?.[key] !== null &&
       props.assets?.[key] !== ""
   )
+);
+
+// 英雄数量为 0 时，英雄/皮肤/炫彩一起隐藏
+const showHeroAssets = computed(
+  () => Number(props.assets?.heroes) > 0
 );
 
 const hasPreviewAccess = computed(

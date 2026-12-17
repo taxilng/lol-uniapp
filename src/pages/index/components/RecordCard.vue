@@ -310,18 +310,6 @@ const props = defineProps({
 });
 const { recordData } = toRefs(props);
 
-watch(
-  props,
-  () => {
-    console.log("recordData.value", recordData.value);
-    initVideoAd();
-    if (recordData.value.battleInfo) {
-      getRankElo(recordData.value.battleInfo);
-    }
-  },
-  { immediate: true, deep: true },
-);
-
 const dataRankEloNum = ref("");
 const loading = ref(false);
 async function getRankElo(data) {
@@ -348,6 +336,18 @@ async function getRankElo(data) {
   }
 }
 
+watch(
+  props,
+  () => {
+    console.log("recordData.value", recordData.value);
+    initVideoAd();
+    if (recordData.value.battleInfo) {
+      getRankElo(recordData.value.battleInfo);
+    }
+  },
+  { immediate: true, deep: true },
+);
+
 function getDanImg(item) {
   // 优先用接口返回的段位图标 URL（如 mylol 返回的 tier_image）
   if (item?.tierIcon) return item.tierIcon;
@@ -373,7 +373,12 @@ const queueRows = computed(() => {
       key: `rank-${item.queueType || item.label}`,
     }));
   const modeRows = (recordData.value?.battleInfo?.mapOneInfoList || [])
-    .filter(item => item.total > 1)
+    .filter(
+      item =>
+        item.total > 1 &&
+        item.type !== "经典对局" &&
+        item.type !== "大乱斗"
+    )
     .map((item, index) => ({
       ...item,
       kind: "mode",
@@ -410,9 +415,12 @@ function colorRender(rate) {
 
 const getRanks = tier => {
   const text = String(tier || "");
-  // 不屈白银/不屈黑铁 等全称段位名：取最后两个字匹配
-  const shortTier = text.length > 2 ? text.slice(-2) : text.slice(0, 2);
-  return ranks.find(item => item.name === shortTier)?.color || "#9ca3af";
+  // 段位名固定是前两个字（黄金/白银/青铜…），后缀可能是罗马数字（Ⅰ/Ⅱ/Ⅲ/Ⅳ）
+  // 或"不屈白银"等全称，统一取前两个字匹配，再回退取最后两个字
+  const shortTier = text.slice(0, 2);
+  return ranks.find(item => item.name === shortTier)?.color
+    || ranks.find(item => item.name === text.slice(-2))?.color
+    || "#9ca3af";
 };
 
 const descriptionItems = computed(() => [
@@ -499,7 +507,13 @@ const descriptionItems = computed(() => [
       : "",
   },
   { label: "在线时间", value: recordData.value.onlineInfo },
-  { label: "战绩隐藏", value: recordData.value.publicInfo },
+  {
+    label: "战绩隐藏",
+    value:
+      recordData.value.publicInfo === "未知"
+        ? "隐藏"
+        : recordData.value.publicInfo,
+  },
   {
     label: "性别",
     value:

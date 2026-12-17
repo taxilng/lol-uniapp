@@ -249,6 +249,7 @@ import {
   haitunHistoryFetchPlayerFull,
 } from "@/api/haitunAdapter";
 import { jccFetchPlayerFull } from "@/api/jcc";
+import { wegameFetchPlayerFull } from "@/api/wegameAdapter";
 import multipleSelect from "@/components/multiple-select";
 import screenshot from "@/utils/screenshot";
 
@@ -685,6 +686,14 @@ function fetchBatchPlayerFull(v, options = {}) {
   }
   if (baseName === "地址9") {
     return jccFetchPlayerFull({
+      gameName: v.label,
+      tagLine: v.tagLine,
+      areaId: v.areaId,
+      ...options,
+    });
+  }
+  if (baseName === "地址10") {
+    return wegameFetchPlayerFull({
       gameName: v.label,
       tagLine: v.tagLine,
       areaId: v.areaId,

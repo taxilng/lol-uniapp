@@ -1,0 +1,671 @@
+{
+    "code": 1,
+    "message": "近10把评分96.2,把均9.6(13分12秒,9.7杀)<br> 高玩认证-5胜5负，胜率(50.0%)<br><br>单排居多，共计10把，胜率：50.0%<br>使用偏战士型英雄较多，共计3把，胜率：33.4%<br>最大击杀：27<br>最高评分：12.49<br>最长时间：22分57秒",
+    "messageDetail": " 高玩认证-5胜5负，胜率(50.0%)<input id=\"getPlayerRecentStatBtn\" style=\"display:none;margin-left: 0.01rem;padding: 0.1rem;width: 1.3rem;background-color: #cdd8ff;border-radius: 0.1rem;cursor: pointer;color: #182f43;font-weight: 900;\" type=\"button\" onclick=\"showlolpanelDiv()\" value=\"光辉时刻\"><today id=\"getSuccDayStatBtn\" onclick=\"showsuccDayInfo()\" style=\"display: none;background-color: rgb(213, 213, 213);margin-left: 0.08rem;border-radius: 0.1rem;padding-left: 0.06rem;padding-right: 0.06rem;\">首胜<img id=\"getSuccDayStatBtnSuc\" style=\"display: none;width: 0.3rem;margin-left: 0.06rem;margin-top: -0.06rem;\" src=\"./image/todaysuc.png\"><img  id=\"getSuccDayStatBtnFail\" style=\"display: none;width: 0.3rem;margin-left: 0.06rem;margin-top: -0.06rem;\" src=\"./image/todayfail.png\"></today><br>①独闯天涯(50.0%):5/10 ② 双剑合璧(0%):0/0<br>③桃园三杰(0%):0/0 ④ 四大天王(0%):0/0<br>⑤五子登科(0%):0/0<img style=\"margin-left:0.1rem;width: 0.36rem;\" src=\"./image/zd.png\"> 独自玩耍也挺美<br><championRoleSps style=\"color: #040404;font-size: 0.36rem;\">战士:1/3</championRoleSps>、法师:2/3、刺客:2/2、坦克:2/3<br>射手:1/2、辅助:2/3<championRoleSps style=\"color: #040404\"> ※C:萎靡不振,再接再厉(33.4%)※</championRoleSps>",
+    "publicInfo": "公开",
+    "onlineInfo": null,
+    "battleInfo": {
+        "iconId": 1630,
+        "ext": "",
+        "iconIdName": "提莫:'约德尔人的一大步' 图标",
+        "areaId": 3,
+        "loadingImg": "https://wegame.gtimg.com/g.26-r.c2d3c/helper/lol/assis/images/resources/skins/splash/99-007.jpg",
+        "level": 828,
+        "openId": "mqZehMBD8m7eNK6gGXt19n+xCfuzwgsS3mTW89J2kaQ=",
+        "mapOneInfoList": [
+            {
+                "wins": 458,
+                "total": 911,
+                "rate": 50.3,
+                "losses": 453,
+                "type": "经典对局"
+            },
+            {
+                "wins": 2087,
+                "total": 4186,
+                "rate": 49.9,
+                "losses": 2099,
+                "type": "大乱斗"
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S16第三赛段单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S16第三赛段灵活排位",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S16第二赛段单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S16第二赛段灵活排位",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S16第一赛段单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S16第一赛段灵活排位",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S15第三赛段单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S15第三赛段灵活排位",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S15第二赛段单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S15第二赛段灵活排位",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S15第一赛段单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S15第一赛段灵活排位",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S14第三赛段单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S14第三赛段灵活排位",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S14第二赛段单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 3,
+                "total": 4,
+                "tier": "铂金Ⅱ",
+                "rate": 75.0,
+                "losses": 1,
+                "type": "S14第二赛段灵活排位",
+                "winPoint": 76
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S14第一赛段单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 1,
+                "total": 1,
+                "tier": "铂金Ⅲ",
+                "rate": 100.0,
+                "losses": 0,
+                "type": "S14第一赛段灵活排位",
+                "winPoint": 62
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S13第二赛段单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 3,
+                "total": 7,
+                "tier": "铂金Ⅲ",
+                "rate": 42.9,
+                "losses": 4,
+                "type": "S13第二赛段灵活排位",
+                "winPoint": 58
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S13第一赛段单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 46,
+                "total": 85,
+                "tier": "铂金Ⅲ",
+                "rate": 54.2,
+                "losses": 39,
+                "type": "S13第一赛段灵活排位",
+                "winPoint": 97
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "黄金Ⅳ",
+                "rate": 0,
+                "losses": 0,
+                "type": "S13季前赛单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "黄金Ⅰ",
+                "rate": 0,
+                "losses": 0,
+                "type": "S13季前赛灵活排位",
+                "winPoint": 49
+            },
+            {
+                "wins": 40,
+                "total": 96,
+                "tier": "黄金Ⅳ",
+                "rate": 41.7,
+                "losses": 56,
+                "type": "S12单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 29,
+                "total": 59,
+                "tier": "黄金Ⅰ",
+                "rate": 49.2,
+                "losses": 30,
+                "type": "S12灵活排位",
+                "winPoint": 49
+            },
+            {
+                "wins": 9,
+                "total": 19,
+                "tier": "白银Ⅰ",
+                "rate": 47.4,
+                "losses": 10,
+                "type": "S12季前赛单双排",
+                "winPoint": 75
+            },
+            {
+                "wins": 2,
+                "total": 3,
+                "tier": "黄金Ⅳ",
+                "rate": 66.7,
+                "losses": 1,
+                "type": "S12季前赛灵活排位",
+                "winPoint": 19
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S11单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 3,
+                "total": 5,
+                "tier": "白银Ⅰ",
+                "rate": 60.0,
+                "losses": 2,
+                "type": "S11灵活排位",
+                "winPoint": 49
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S11季前赛单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S11季前赛灵活排位",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S10单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S10灵活排位",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "黄金Ⅱ",
+                "rate": 0,
+                "losses": 0,
+                "type": "S10季前赛单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 1,
+                "total": 3,
+                "tier": "黄金Ⅱ",
+                "rate": 33.4,
+                "losses": 2,
+                "type": "S10季前赛灵活排位",
+                "winPoint": 51
+            },
+            {
+                "wins": 51,
+                "total": 91,
+                "tier": "黄金Ⅱ",
+                "rate": 56.1,
+                "losses": 40,
+                "type": "S9单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 77,
+                "total": 148,
+                "tier": "黄金Ⅱ",
+                "rate": 52.1,
+                "losses": 71,
+                "type": "S9灵活排位",
+                "winPoint": 50
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S9季前赛单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S9季前赛灵活排位",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S8单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S8灵活排位",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S7单双排",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S7灵活排位",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S7季前赛",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S6季前赛",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S5排位赛",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S4排位赛",
+                "winPoint": 0
+            },
+            {
+                "wins": 0,
+                "total": 0,
+                "tier": "-",
+                "rate": 0,
+                "losses": 0,
+                "type": "S3排位赛",
+                "winPoint": 0
+            }
+        ],
+        "nameInfoNew": "可乐味的珍宝珠#28918",
+        "seasonInfoMap": {
+            "maxPoint": "76点",
+            "totalRate": "50.2%",
+            "maxQueue": "Ⅱ",
+            "totalGames": 5630,
+            "nowSeason": {
+                "wins": 0,
+                "rateArm": 49.9,
+                "lossesMatch": 453,
+                "teamWinPoint": 0,
+                "lossesArm": 2099,
+                "rateMatch": 50.3,
+                "losses": 0,
+                "teamLosses": 0,
+                "teamTotal": 0,
+                "winsMatch": 458,
+                "totalArm": 4186,
+                "totalMatch": 911,
+                "winsArm": 2087,
+                "total": 0,
+                "tierId": 255,
+                "teamTierId": 255,
+                "tier": "-",
+                "rate": "0%",
+                "teamRate": "0%",
+                "teamWins": 0,
+                "winPoint": 0
+            },
+            "maxTier": "铂金"
+        },
+        "experience": 2051,
+        "praise": 1862
+    },
+    "isHaveCurry": 0,
+    "curryMap": null,
+    "dbazdinfo": "9#50#1#1",
+    "data": [
+        {
+            "gameId": "Nk7ACsSYoyPkTk/JkeNZJA==",
+            "skinIndex": "002",
+            "wasMvp": "mvp",
+            "championId": "223",
+            "skinIndexName": "海牛大大 塔姆",
+            "wasSurrenderStr": "<gotype style=\"position: relative;color: rgb(255 93 238);font-weight: 900;\">投票</gotype>",
+            "battleTypeStr": " <i style=\"position: relative;left: 0.16rem;\" class=\"honor16 honor16-hurt2\"></i> <i style=\"position: relative;left: 0.16rem;\" class=\"honor16 honor16-pull\"></i>",
+            "title": "海斗(独闯天涯)- 用时10分56秒<br>11.97(11-6-28)",
+            "skinUrl": "",
+            "battleTypeInfo": "9",
+            "isWin": 1,
+            "titleTime": "12-16 23:04:03   胜",
+            "wasSvp": "",
+            "perkStyleUrl": ""
+        },
+        {
+            "gameId": "LOdXYl4iHFHbDpHYwHvpvA==",
+            "skinIndex": "011",
+            "wasMvp": "",
+            "championId": "136",
+            "skinIndexName": "圣龙 奥瑞利安 · 索尔",
+            "wasSurrenderStr": "<gotype style=\"position: relative;color: rgb(255 93 238);font-weight: 900;\">投票</gotype>",
+            "battleTypeStr": "",
+            "title": "海斗(独闯天涯)- 用时3分4秒(重开局)<br>11.10(3-2-1)",
+            "skinUrl": "",
+            "battleTypeInfo": "0",
+            "isWin": 1,
+            "titleTime": "12-16 22:59:29   胜",
+            "wasSvp": "",
+            "perkStyleUrl": ""
+        },
+        {
+            "gameId": "VMaCHpRW6oztLQ0Ce+DiyQ==",
+            "skinIndex": "025",
+            "wasMvp": "",
+            "championId": "104",
+            "skinIndexName": "战斗教授 格雷福斯",
+            "wasSurrenderStr": "<gotype style=\"position: relative;color: rgb(255 93 238);font-weight: 900;\">投票</gotype>",
+            "battleTypeStr": " <i style=\"position: relative;left: 0.16rem;\" class=\"honor16 honor16-pull\"></i>",
+            "title": "海斗(独轮车)- 用时11分23秒<br>5.60(2-8-12)",
+            "skinUrl": "",
+            "battleTypeInfo": "0",
+            "isWin": 2,
+            "titleTime": "12-16 22:46:24   败",
+            "wasSvp": "",
+            "perkStyleUrl": ""
+        },
+        {
+            "gameId": "FnroKvYBz6vLnr7LawkOqQ==",
+            "skinIndex": "011",
+            "wasMvp": "",
+            "championId": "136",
+            "skinIndexName": "圣龙 奥瑞利安 · 索尔",
+            "wasSurrenderStr": "<gotype  style=\"position: relative;color: rgb(185 49 255);font-weight: 900;\">破晶</gotype>",
+            "battleTypeStr": "",
+            "title": "海斗(独轮车)- 用时17分48秒<br>10.22(11-12-28)",
+            "skinUrl": "",
+            "battleTypeInfo": "7",
+            "isWin": 2,
+            "titleTime": "12-16 22:27:26   败",
+            "wasSvp": "",
+            "perkStyleUrl": ""
+        },
+        {
+            "gameId": "2l65DrMR7575neEYbgkX4w==",
+            "skinIndex": "008",
+            "wasMvp": "",
+            "championId": "41",
+            "skinIndexName": "恐惧新星 普朗克<br>（史诗）",
+            "wasSurrenderStr": "<gotype style=\"position: relative;color: rgb(255 93 238);font-weight: 900;\">投票</gotype>",
+            "battleTypeStr": " <i style=\"position: relative;left: 0.16rem;\" class=\"honor16 honor16-kill3\"></i> <i style=\"position: relative;left: 0.16rem;\" class=\"honor16 honor16-kill\"></i> <i style=\"position: relative;left: 0.16rem;\" class=\"honor16 honor16-money\"></i>",
+            "title": "海斗(独轮车)- 用时9分15秒<br>9.24(18-7-3)",
+            "skinUrl": "",
+            "battleTypeInfo": "10",
+            "isWin": 2,
+            "titleTime": "12-16 22:16:39   败",
+            "wasSvp": "svp",
+            "perkStyleUrl": ""
+        },
+        {
+            "gameId": "02HK88kDjvy6e0OPQdwlNw==",
+            "skinIndex": "001",
+            "wasMvp": "",
+            "championId": "897",
+            "skinIndexName": "至高天 奎桑提",
+            "wasSurrenderStr": "<gotype  style=\"position: relative;color: rgb(185 49 255);font-weight: 900;\">破晶</gotype>",
+            "battleTypeStr": " <i style=\"position: relative;left: 0.16rem;\" class=\"honor16 honor16-hurt\"></i>",
+            "title": "海斗(独轮车)- 用时17分35秒<br>8.64(8-13-27)",
+            "skinUrl": "",
+            "battleTypeInfo": "10",
+            "isWin": 2,
+            "titleTime": "12-16 21:57:29   败",
+            "wasSvp": "",
+            "perkStyleUrl": ""
+        },
+        {
+            "gameId": "02HK88kDjvytGuTPGyKqhg==",
+            "skinIndex": "037",
+            "wasMvp": "",
+            "championId": "497",
+            "skinIndexName": "神龙尊者 比翼之龙 洛",
+            "wasSurrenderStr": "<gotype  style=\"position: relative;color: rgb(185 49 255);font-weight: 900;\">破晶</gotype>",
+            "battleTypeStr": " <i style=\"position: relative;left: 0.16rem;\" class=\"honor16 honor16-hurt\"></i>",
+            "title": "海斗(独轮车)- 用时14分36秒<br>8.14(3-14-32)",
+            "skinUrl": "",
+            "battleTypeInfo": "10",
+            "isWin": 2,
+            "titleTime": "12-16 21:41:13   败",
+            "wasSvp": "",
+            "perkStyleUrl": ""
+        },
+        {
+            "gameId": "Me7+GC/ikWDS1t3HGCD4ww==",
+            "skinIndex": "012",
+            "wasMvp": "",
+            "championId": "29",
+            "skinIndexName": "狂心冰王 图奇<br>（限定）",
+            "wasSurrenderStr": "<gotype style=\"position: relative;color: rgb(255 93 238);font-weight: 900;\">投票</gotype>",
+            "battleTypeStr": " <i style=\"position: relative;left: 0.16rem;\" class=\"honor16 honor16-pull\"></i>",
+            "title": "海斗(独闯天涯)- 用时21分49秒<br>7.82(10-16-36)",
+            "skinUrl": "",
+            "battleTypeInfo": "9",
+            "isWin": 1,
+            "titleTime": "12-16 21:16:54   胜",
+            "wasSvp": "",
+            "perkStyleUrl": ""
+        },
+        {
+            "gameId": "z3thLY5Ub8uR5Z8CV5I7HA==",
+            "skinIndex": "001",
+            "wasMvp": "",
+            "championId": "893",
+            "skinIndexName": "幻灵战斗兔 阿萝拉",
+            "wasSurrenderStr": "<gotype  style=\"position: relative;color: rgb(185 49 255);font-weight: 900;\">破晶</gotype>",
+            "battleTypeStr": " <i style=\"position: relative;left: 0.16rem;\" class=\"honor16 honor16-kill\"></i> <i style=\"position: relative;left: 0.16rem;\" class=\"honor16 honor16-money\"></i>",
+            "title": "海斗(独闯天涯)- 用时22分57秒<br>10.93(27-15-31)",
+            "skinUrl": "",
+            "battleTypeInfo": "9",
+            "isWin": 1,
+            "titleTime": "12-16 19:42:10   胜",
+            "wasSvp": "",
+            "perkStyleUrl": ""
+        },
+        {
+            "gameId": "NOtFrCmiRYkC3mVQet3Z+Q==",
+            "skinIndex": "029",
+            "wasMvp": "mvp",
+            "championId": "53",
+            "skinIndexName": "太空律动 “猫猫” 布里和里茨<br>（传说）",
+            "wasSurrenderStr": "<gotype style=\"position: relative;color: rgb(255 93 238);font-weight: 900;\">投票</gotype>",
+            "battleTypeStr": " <i style=\"position: relative;left: 0.16rem;\" class=\"honor16 honor16-kill\"></i> <i style=\"position: relative;left: 0.16rem;\" class=\"honor16 honor16-money\"></i>",
+            "title": "海斗(独闯天涯)- 用时2分40秒(重开局)<br>12.49(4-0-3)",
+            "skinUrl": "",
+            "battleTypeInfo": "9",
+            "isWin": 1,
+            "titleTime": "12-16 19:37:54   胜",
+            "wasSvp": "",
+            "perkStyleUrl": ""
+        }
+    ]
+}

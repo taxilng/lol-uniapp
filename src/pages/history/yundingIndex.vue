@@ -186,6 +186,13 @@ const pageSizeIndex = computed(() => pageSizeOptions.indexOf(pageSize.value));
 const isLesoRealPaging = computed(
   () => !!recordData.value.__lesoTft || !!recordData.value.__jccTft || !!recordData.value.__wuwanTft || !!recordData.value.__czjTft
 );
+// 地址1/2/3（lzyumi 系）云顶：通过加大 allCount 补拉更多战绩
+const isLzyumiTft = computed(
+  () => !isLesoRealPaging.value &&
+    !recordData.value.__haitunTft &&
+    !!recordData.value.data?.length &&
+    !!recordData.value.name
+);
 const lesoHasMore = ref(true);
 // 首次进入的列表按 count 预拉，先本地裁剪到 pageSize；翻页后列表本身就是一页
 const lesoRealFetched = ref(false);
@@ -385,6 +392,76 @@ async function fetchLesoTftRealPage(target) {
   }
 }
 
+/**
+ * 地址1/2/3（lzyumi 系）云顶补拉：用更大的 allCount 重新请求接口，
+ * 合并去重后替换列表。接口返回的是「最近 N 场」，包含已有数据，
+ * 按 gameId 去重即可。
+ */
+async function ensureLzyumiLoaded(count) {
+  const userHistory = recordData.value;
+  const areaName = areaMap[userHistory.areaId]?.name;
+  if (!userHistory.name || !areaName) {
+    hasMore.value = false;
+    return false;
+  }
+  pageLoading.value = true;
+  try {
+    const resp = await searchPlayerAll({
+      nickname: userHistory.nameInfoNew?.replace("#", "*~*~*"),
+      allCount: count,
+      areaId: userHistory.areaId,
+      areaName,
+      seleMe: 1,
+      filter: 1,
+      modelId: "2",
+      openId: "",
+      ...getSign(),
+    }, undefined, { skipAssets: true });
+    let res = resp.data;
+    if (typeof res === "string") {
+      try { res = JSON.parse(res); } catch { /* ignore */ }
+    }
+    if (!res?.data) {
+      hasMore.value = false;
+      return false;
+    }
+    const newData = yundingDataProcessing(res);
+    const loaded = newData.data?.length || 0;
+    if (!loaded) {
+      hasMore.value = false;
+      return false;
+    }
+    // 合并去重：新数据可能包含已有数据，按 gameId 去重
+    const existingIds = new Set(
+      (recordData.value.data || []).map(d => d.game_id)
+    );
+    const merged = [
+      ...(recordData.value.data || []),
+      ...(newData.data || []).filter(d => !existingIds.has(d.game_id)),
+    ];
+    recordData.value = {
+      ...newData,
+      data: merged,
+      totalGames: merged.length,
+    };
+    historyStore.setHistoryList(recordData.value);
+    uni.setStorageSync("YundingRecord", JSON.stringify(recordData.value));
+    uni.setStorageSync(
+      "yundingListCache",
+      JSON.stringify(slimYundingList(recordData.value))
+    );
+    // 返回的数据量 < 请求量 → 没有更多了
+    hasMore.value = loaded >= count;
+    return loaded >= count;
+  } catch (error) {
+    console.log("地址1/2/3云顶补拉失败", error);
+    uni.showToast({ title: error?.errMsg || "加载更多战绩失败", icon: "none" });
+    return false;
+  } finally {
+    pageLoading.value = false;
+  }
+}
+
 /** 跳到指定页，数据不足时先调接口补拉 */
 async function goPage(target) {
   if (pageLoading.value || target < 1) return;
@@ -402,7 +479,11 @@ async function goPage(target) {
       uni.showToast({ title: "没有更多战绩了", icon: "none" });
       return;
     }
-    await ensureLoaded(need);
+    if (isLzyumiTft.value) {
+      await ensureLzyumiLoaded(need);
+    } else {
+      await ensureLoaded(need);
+    }
     const after = recordData.value.data?.length || 0;
     const pages = Math.max(1, Math.ceil(after / pageSize.value));
     if (target > pages) {
@@ -429,7 +510,11 @@ async function onPageSizeChange(event) {
   }
   // 每页条数超过已加载条数时，先按新条数重新拉取
   if ((recordData.value.data?.length || 0) < size) {
-    await ensureLoaded(size);
+    if (isLzyumiTft.value) {
+      await ensureLzyumiLoaded(size);
+    } else {
+      await ensureLoaded(size);
+    }
   }
   pageSize.value = size;
   currentPage.value = 1;
@@ -527,12 +612,13 @@ onLoad(() => {
     }
   }
   recordData.value = { ...userHistory };
-  // 地址4/5/6/9 支持按条数重新调接口补拉，其他来源只在已加载数据内分页
+  // 地址4/5/6/9 支持按条数重新调接口补拉；地址1/2/3 通过加大 allCount 补拉
   hasMore.value = Boolean(
     recordData.value.__lesoTft ||
       recordData.value.__jccTft ||
       recordData.value.__wuwanTft ||
-      recordData.value.__czjTft
+      recordData.value.__czjTft ||
+      isLzyumiTft.value
   );
   // 同步回 store，确保后续详情页也能从 store 取到
   if (recordData.value?.data?.length) {
@@ -583,7 +669,7 @@ function updateRecord() {
     modelId: "2",
     openId: "",
     ...getSign(),
-  })
+  }, undefined, { skipAssets: true })
     .then(resp => {
       const res = resp.data;
       // 有时候会包裹了2层JSON，需要再次解析下

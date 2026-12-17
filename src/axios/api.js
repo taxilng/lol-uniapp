@@ -130,6 +130,14 @@ export function normalizeLzyumiAssets(payload) {
   };
 }
 
+// 玩家资产内存缓存：以 openId+areaId 为 key，峡谷tab查询后缓存，预览页优先读取
+const playerAssetsCache = new Map();
+
+export function getCachedPlayerAssets(openId, areaId) {
+  const key = `${openId}_${areaId}`;
+  return playerAssetsCache.get(key) || null;
+}
+
 // 地址1/2/5 玩家资产：英雄、皮肤、炫彩数量及预览列表
 export async function searchPlayerAssets(
   { openId, areaId },
@@ -151,11 +159,16 @@ export async function searchPlayerAssets(
     error.data = payload;
     throw error;
   }
-  return normalizeLzyumiAssets(payload);
+  const assets = normalizeLzyumiAssets(payload);
+  // 缓存到内存，供皮肤/炫彩预览页直接读取
+  playerAssetsCache.set(`${openId}_${areaId}`, assets);
+  return assets;
 }
 
-export const searchPlayerAll = (data, baseUrl = getBaseUrl()) =>
+export const searchPlayerAll = (data, baseUrl = getBaseUrl(), options = {}) =>
   requestLzyumiGet("/lzyumi/lol/info", data, baseUrl).then(async response => {
+    if (options.skipAssets) return response;
+
     const payload = parseResponseData(response?.data);
     const openId = payload?.battleInfo?.openId;
     if (payload?.code !== 1 || !openId) {

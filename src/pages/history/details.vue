@@ -50,10 +50,9 @@
               </text>
               <text
                 class="ml-2 text-sm"
-                v-if="userHistoryDetails1.competitionDuration ?? userHistoryDetails1.gameDuration"
+                v-if="!userHistoryDetails1.competitionType && userHistoryDetails1.gameDuration"
               >
                 {{
-                  userHistoryDetails1.competitionDuration ??
                   secondsToHms(userHistoryDetails1.gameDuration)
                 }}
               </text>
@@ -979,16 +978,13 @@ onMounted(() => {
     const fullDate = reg.test(userHistoryDetails.titleTime)
       ? `${userHistoryDetails.titleTime.slice(0, 11)}`
       : userHistoryDetails.titleTime.slice(4, 16);
-    // 比赛类型
-    const reg1 = /^(.*?)(?=\()/;
-    const competitionType = userHistoryDetails?.title?.match(reg1)?.[0];
-    const reg2 = /用时(.*?)(?=<br>)/;
-    const competitionDuration = userHistoryDetails?.title?.match(reg2)?.[0];
+    // 比赛类型+用时：title 格式为 "海斗-用时18分31秒 <spsmark>...</spsmark><br>kda:..."
+    // 截取第一个 < 左箭头前面的内容即可，如 "海斗-用时18分31秒"
+    const competitionType = (userHistoryDetails?.title ?? "").split("<")[0].trim();
     userHistoryDetails1.value = {
       ...userHistoryDetails,
       fullDate,
       competitionType,
-      competitionDuration,
     };
     // 相同gameId不请求
     if (!Reflect.has(gameDetails, userHistoryDetails.gameId)) {
