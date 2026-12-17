@@ -448,6 +448,7 @@ import {
   haitunHistoryEnrichMatchDetail,
 } from "@/api/haitunAdapter";
 import { jccFetchPlayerFull } from "@/api/jcc";
+import { wegameFetchPlayerFull } from "@/api/wegameAdapter";
 import {
   getSign,
   dataProcessing,
@@ -603,6 +604,13 @@ async function goSO1HistoryList(player) {
           })
         : baseName === "地址9"
         ? await jccFetchPlayerFull({
+            gameName: player.riotIdGameName,
+            tagLine: player.riotIdTagline,
+            areaId: player.areaId,
+            count: 20,
+          })
+        : baseName === "地址10"
+        ? await wegameFetchPlayerFull({
             gameName: player.riotIdGameName,
             tagLine: player.riotIdTagline,
             areaId: player.areaId,

@@ -155,6 +155,7 @@ import {
   haitunHistoryFetchPlayerFull,
 } from "@/api/haitunAdapter";
 import { jccFetchPlayerFull } from "@/api/jcc";
+import { wegameFetchPlayerFull } from "@/api/wegameAdapter";
 import { EventBus } from "@/utils/event-bus.js";
 import { areaMap, defaultUser } from "@/utils/area.js";
 import {
@@ -527,14 +528,15 @@ async function getHistoryOne() {
   // 取「当前环境实际生效」的地址下标：部分地址按平台/环境被隐藏，
   // 存储里可能还留着旧下标，getVisibleBaseUrlIndex() 会回退到地址8 并修正 storage
   const baseUrl = String(getVisibleBaseUrlIndex());
-  // 下标 3/4/5/6/7/8 = 地址4/5/6/7/8/9
+  // 下标 3/4/5/6/7/8/9 = 地址4/5/6/7/8/9/10
   if (
     baseUrl === "3" ||
     baseUrl === "4" ||
     baseUrl === "5" ||
     baseUrl === "6" ||
     baseUrl === "7" ||
-    baseUrl === "8"
+    baseUrl === "8" ||
+    baseUrl === "9"
   ) {
     const nicknameArr = userInfo.value.nickname?.split("#");
     if (nicknameArr.length < 2) {
@@ -582,6 +584,13 @@ async function getHistoryOne() {
               areaId: userInfo.value.areaId,
               count: userInfo.value.num,
             })
+          : baseUrl === "9"
+          ? await wegameFetchPlayerFull({
+              gameName: nicknameArr[0],
+              tagLine: nicknameArr[1],
+              areaId: userInfo.value.areaId,
+              count: userInfo.value.num,
+            })
           : await lesoFetchPlayerFull({
               gameName: nicknameArr[0],
               tagLine: nicknameArr[1],
@@ -589,6 +598,10 @@ async function getHistoryOne() {
             });
       recordData.value = {
         ...handlerso1Data({
+          // label 必须传：handlerso1Data 用 source.label 生成 recordData.name，
+          // 没有 name 时卡片顶部的头像/昵称/大区整块都会被隐藏
+          label: nicknameArr[0],
+          tagLine: nicknameArr[1],
           baseInfo: full.base,
           allrequestParams: [],
           list: full.matchHistory,

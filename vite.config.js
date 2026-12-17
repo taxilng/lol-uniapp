@@ -170,6 +170,28 @@ export default defineConfig({
       "/mylol-matches": {
         target: "http://127.0.0.1:3100",
       },
+      // WeGame LOL 助手 API 代理（地址10）
+      // H5 浏览器不允许手动设置 Cookie 请求头，通过代理注入。
+      // 请求头 x-wegame-cookie 携带 Cookie，代理层替换为真正的 Cookie 头转发。
+      "/wegame-api": {
+        target: "https://www.wegame.com.cn",
+        changeOrigin: true,
+        rewrite: p => p.replace(/^\/wegame-api/, ""),
+        configure: proxy => {
+          proxy.on("proxyReq", (proxyReq, req) => {
+            // 从自定义头读取 Cookie，注入到转发请求
+            const cookie = req.headers["x-wegame-cookie"] || "";
+            if (cookie) {
+              proxyReq.setHeader("cookie", cookie);
+            }
+            proxyReq.setHeader("origin", "https://www.wegame.com.cn");
+            proxyReq.setHeader("referer", "https://www.wegame.com.cn/helper/lol/");
+            proxyReq.setHeader("trpc-caller", "wegame.pallas.web.LolBattle");
+            // 删除自定义头，不转发给上游
+            proxyReq.removeHeader("x-wegame-cookie");
+          });
+        },
+      },
     },
   },
 });

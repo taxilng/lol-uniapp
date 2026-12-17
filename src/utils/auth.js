@@ -10,6 +10,7 @@ import {
   haitunBase,
   haitunHistoryBase,
   jccBase,
+  wegameBase,
   platform2areaId,
 } from "@/utils/area.js";
 
@@ -413,9 +414,17 @@ export function handlerso1Data(source) {
     const firstYours = firstGame?.participants.find(
       x => x.puuid === source.baseInfo?.puuid
     );
-    baseInfo.name = firstYours?.riotIdGameName;
-    baseInfo.tagLine = firstYours?.riotIdTagline;
-    baseInfo.nameInfoNew = `${firstYours?.riotIdGameName}#${firstYours?.riotIdTagline}`;
+    // 仅当 participant 返回了有效名称时才覆盖，否则保留 source.label
+    // （WeGame 摘要模式早期未传入 name，riotIdGameName 为空字符串会导致头像/昵称消失）
+    if (firstYours?.riotIdGameName) {
+      baseInfo.name = firstYours.riotIdGameName;
+    }
+    if (firstYours?.riotIdTagline) {
+      baseInfo.tagLine = firstYours.riotIdTagline;
+    }
+    if (firstYours?.riotIdGameName || firstYours?.riotIdTagline) {
+      baseInfo.nameInfoNew = `${firstYours?.riotIdGameName || baseInfo.name}#${firstYours?.riotIdTagline || baseInfo.tagLine || ""}`;
+    }
     // 第一局的时间
     const gameStartTimestamp =
       source.list[source.list.length - 1].gameStartTimestamp;
@@ -749,6 +758,8 @@ export function handlerso1Data(source) {
           "summaryOnly",
           // 概要来源：public=地址7(gameInfo)、official=地址8(/api/detail)
           "summarySource",
+          // WeGame 提前投降（3分钟重开），列表页用黄色背景区分
+          "wasEarlySurrender",
         ]),
         haitunAreaId: v.haitunAreaId ?? source?.haitunAreaId,
         premadeSize,
@@ -1300,13 +1311,15 @@ export function getBaseUrl() {
   // 地址8（我的战绩小助手完整历史）统一走 Trae 代理的
   // /haitun-history、/haitun-detail，也不提供 lzyumi 接口
   // 地址9（绩查查）走 /api/league/*，同样不提供 lzyumi 接口
+  // 地址10（WeGame）走 /api/v1/wegame.pallas.game.LolBattle/*，不提供 lzyumi 接口
   return (
     baseUrl === lesoBase ||
     baseUrl === czjBase ||
     baseUrl === wuwanBase ||
     baseUrl === haitunBase ||
     baseUrl === haitunHistoryBase ||
-    baseUrl === jccBase
+    baseUrl === jccBase ||
+    baseUrl === wegameBase
   )
     ? lzyumiA
     : baseUrl;

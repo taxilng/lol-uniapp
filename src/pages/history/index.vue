@@ -142,8 +142,9 @@
             <view
               class="p-2 m-2 shadow-md rounded-lg overflow-hidden"
               :class="{
-                'bg-green-100': item.win === true,
-                'bg-red-100': item.win === false,
+                'bg-yellow-100': item.wasEarlySurrender,
+                'bg-green-100': !item.wasEarlySurrender && item.win === true,
+                'bg-red-100': !item.wasEarlySurrender && item.win === false,
               }"
               v-for="(item, index) in pagedList"
               :key="index"
@@ -155,6 +156,11 @@
                   :size="40"
                   :wasMvp="item.wasMvp"
                   :wasSvp="item.wasSvp"
+                  :damageMax="item.damageMax"
+                  :defenseMax="item.defenseMax"
+                  :killsMax="item.killsMax"
+                  :assistsMax="item.assistsMax"
+                  :pentaKills="item.pentaKills > 0"
                 />
                 <view class="text-sm ml-2 flex-1">
                   <view class="flex flex-wrap items-center gap-y-1">
@@ -397,6 +403,10 @@ import {
   haitunResolveCloudSummoner,
 } from "@/api/haitunAdapter";
 import { jccFetchPlayerFull, jccMatchPage } from "@/api/jcc";
+import {
+  wegameFetchPlayerFull,
+  wegameHistoryPage,
+} from "@/api/wegameAdapter";
 import { getAugment } from "@/pages/history/utils/augment";
 import { areaMap, levelConfig } from "@/utils/area.js";
 import { dataProcessing, handlerso1Data } from "@/utils/auth.js";
@@ -663,6 +673,7 @@ async function update3(init) {
     const isHaitunPublic = baseName === "地址7";
     const isHaitunHistory = baseName === "地址8";
     const isJcc = baseName === "地址9";
+    const isWegame = baseName === "地址10";
     const isHaitun = isHaitunPublic || isHaitunHistory;
     const [gameName, tagLine] = (recordData.value.nameInfoNew ?? "").split("#");
     if (init) {
@@ -691,6 +702,13 @@ async function update3(init) {
           })
         : isJcc
         ? await jccFetchPlayerFull({
+            gameName,
+            tagLine,
+            areaId: recordData.value.areaId,
+            count: 20,
+          })
+        : isWegame
+        ? await wegameFetchPlayerFull({
             gameName,
             tagLine,
             areaId: recordData.value.areaId,
@@ -868,7 +886,8 @@ onLoad(query => {
 onMounted(() => {
   const userHistory = historyStore.historyList ?? {};
   recordData.value = { ...userHistory };
-  if (getBatchBaseUrlName() === "地址8") {
+  const baseName = getBatchBaseUrlName();
+  if (baseName === "地址8" || baseName === "地址10") {
     restoreHaitunPagination(userHistory);
   }
   console.log("列表能触发吗？", userHistory);

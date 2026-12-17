@@ -788,7 +788,7 @@
             </view>
             <view class="form-stack" style="margin-top: 8px">
               <text class="trigger-hint" style="font-size: 12px; color: #94a3b8;">
-                使用方法：\n1. 在浏览器中打开 wegame.com.cn 并登录\n2. 按 F12 打开开发者工具 → Network 标签\n3. 刷新页面，点击任意请求，复制 Cookie 头的完整值\n4. 粘贴到上方输入框并保存\n\n注意：Cookie 会过期，需定期更新。地址10 能查真实开黑成语和自定义模式。\n              </text>
+                使用方法：\n1. 在浏览器中打开 wegame.com.cn/helper/lol/ 并登录\n2. 按 F12 打开开发者工具 → Network 标签\n3. 刷新页面，点击任意请求（如 SearchPlayer）\n4. 在 Request Headers 中找到 Cookie 头，复制完整值\n5. 粘贴到上方输入框并保存\n\n注意：必须从 Network 面板的请求头复制 Cookie，不能使用 document.cookie（缺少 httpOnly 的 tgp_ticket 和 tgp_biz_ticket 会导致登录失败）。Cookie 会过期，需定期更新。地址10 能查真实开黑成语和自定义模式。\n              </text>
             </view>
           </view>
         </view>

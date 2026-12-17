@@ -32,6 +32,12 @@
   function = "haitun-history"
   path = "/haitun-tft-detail"
 
+# WeGame LOL 助手 API 代理（地址10）
+# H5 浏览器禁止手动设置 Cookie 头，通过 edge function 从 x-wegame-cookie 注入
+[[edge_functions]]
+  function = "wegame-proxy"
+  path = "/wegame-api/*"
+
 # 纯透传代理（上游不校验 Origin/Referer，redirect 代理即可）
 [[redirects]]
   from = "/leso/*"

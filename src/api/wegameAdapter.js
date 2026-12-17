@@ -40,6 +40,15 @@ import { md5 } from "@/utils/md5";
 const WEGAME_API_BASE = "https://www.wegame.com.cn";
 const WEGAME_LOL_BATTLE_API = "/api/v1/wegame.pallas.game.LolBattle";
 
+// H5 环境下浏览器不允许手动设置 Cookie 请求头，需要走代理。
+// 开发环境：vite proxy /wegame-api → https://www.wegame.com.cn
+// 生产环境：netlify edge function /wegame-api/*
+// APP / 小程序：直连，header 里带 Cookie 即可
+let WEGAME_PROXY_BASE = "";
+// #ifdef H5
+WEGAME_PROXY_BASE = "/wegame-api";
+// #endif
+
 // lzyumi 地址1-3 的服务端代理（可查隐藏战绩）
 const LZYUMI_BASES = [
   "https://lol.lzyumi.top",   // 地址1
@@ -62,49 +71,16 @@ const LZYUMI_AREA_NAMES = {
 };
 
 // WeGame 大区 ID → 名称映射
-// 注意：WeGame 的 area 体系和项目内部 areaId 体系不完全一致
-// WeGame 搜索结果中会返回每个角色所在的大区 area
-const WEGAME_AREA_MAP = {
-  1: { name: "艾欧尼亚" },
-  2: { name: "祖安" },
-  3: { name: "黑色玫瑰" },
-  4: { name: "男爵领域" },
-  5: { name: "峡谷之巅" },
-  6: { name: "教育网专区" },
-  7: { name: "巨神峰" },
-  8: { name: "雷瑟守备" },
-  9: { name: "裁决之地" },
-  10: { name: "黑色玫瑰2" },
-  11: { name: "暗影岛" },
-  12: { name: "钢铁烈阳" },
-  13: { name: "水晶之痕" },
-  14: { name: "德玛西亚" },
-  15: { name: "班德尔城" },
-  16: { name: "弗雷尔卓德" },
-  17: { name: "皮尔特沃夫" },
-  18: { name: "比尔吉沃特" },
-  19: { name: "扭曲丛林" },
-  20: { name: "恕瑞玛" },
-  21: { name: "巨龙之巢" },
-  22: { name: "均衡教派" },
-  23: { name: "影流" },
-  24: { name: "守望之海" },
-  25: { name: "征服之海" },
-  26: { name: "卡拉曼达" },
-  27: { name: "皮城警备" },
-  28: { name: "无畏先锋" },
-  29: { name: "战争学院" },
-  30: { name: "雷鸣海峡" },
-  // 联盟一区/二区等（大区合并后的新编号）
-  61: { name: "联盟一区" },
-  62: { name: "联盟二区" },
-  63: { name: "联盟三区" },
-};
+// WeGame 的 area 编号与项目内部 areaMap 完全一致（area=1 艾欧尼亚, area=3 祖安, area=14 黑色玫瑰…）
+// 直接复用 areaMap，避免维护两份映射导致不一致
+const WEGAME_AREA_MAP = Object.fromEntries(
+  Object.entries(areaMap).map(([id, info]) => [id, { name: info.name }])
+);
 
-// 项目内部大区名 → WeGame area 映射（用于默认值）
+// 大区名 → area 编号（反向映射，用于通过名称查找 area）
 const AREA_NAME_TO_WEGAME = {};
-Object.entries(WEGAME_AREA_MAP).forEach(([wgArea, info]) => {
-  AREA_NAME_TO_WEGAME[info.name] = Number(wgArea);
+Object.entries(areaMap).forEach(([id, info]) => {
+  AREA_NAME_TO_WEGAME[info.name] = Number(id);
 });
 
 // ==================== lzyumi 签名 & fallback ====================
@@ -294,6 +270,9 @@ function getWegameDefaultArea() {
 
 /**
  * 构建请求头
+ * H5 环境下浏览器禁止手动设置 Cookie 头，改用自定义头 x-wegame-cookie，
+ * 由代理层（vite proxy / netlify edge function）读取后注入为真正的 Cookie 头。
+ * APP / 小程序环境直接在 header 中设置 Cookie。
  */
 function buildHeaders(cookie, extra = {}) {
   const headers = {
@@ -306,13 +285,21 @@ function buildHeaders(cookie, extra = {}) {
     ...extra,
   };
   if (cookie) {
+    // #ifdef H5
+    headers["x-wegame-cookie"] = cookie;
+    // #endif
+    // #ifndef H5
     headers["Cookie"] = cookie;
+    // #endif
   }
   return headers;
 }
 
 /**
  * 统一请求封装
+ *
+ * H5：走 /wegame-api 代理（浏览器禁止手动设置 Cookie 头，由代理注入）
+ * APP / 小程序：直连 https://www.wegame.com.cn，header 带 Cookie
  */
 async function wegameRequest(url, data, options = {}) {
   const cookie = getWegameCookie();
@@ -325,7 +312,17 @@ async function wegameRequest(url, data, options = {}) {
   }
 
   const method = options.method || "POST";
-  const fullUrl = url.startsWith("http") ? url : `${WEGAME_API_BASE}${url}`;
+
+  // H5 走代理，APP/小程序 直连
+  let fullUrl;
+  // #ifdef H5
+  fullUrl = url.startsWith("http")
+    ? url.replace(WEGAME_API_BASE, WEGAME_PROXY_BASE)
+    : `${WEGAME_PROXY_BASE}${url}`;
+  // #endif
+  // #ifndef H5
+  fullUrl = url.startsWith("http") ? url : `${WEGAME_API_BASE}${url}`;
+  // #endif
 
   const response = await uni.request({
     url: fullUrl,
@@ -341,36 +338,32 @@ async function wegameRequest(url, data, options = {}) {
       ? JSON.parse(response.data)
       : response.data;
 
-  if (statusCode >= 200 && statusCode < 300) {
-    return body;
-  }
+  // WeGame API 即使业务出错（如隐藏战绩），HTTP 状态码仍返回 200，
+  // 业务错误码在 body.result.error_code 中，必须在 return body 之前判断
+  const errCode = body?.result?.error_code;
 
   // 8000102 = 未登录
-  if (body?.result?.error_code === 8000102) {
+  if (errCode === 8000102) {
     const error = new Error("WeGame Cookie 已过期，请重新获取");
     error.code = "COOKIE_EXPIRED";
     throw error;
   }
 
-  // 8000004 = 隐藏战绩
-  if (body?.result?.error_code === 8000004) {
-    const error = new Error("该玩家战绩已隐藏");
+  // 8000004 / 8000021 = 隐藏战绩
+  if (errCode === 8000004 || errCode === 8000021) {
+    const error = new Error("该玩家已隐藏战绩");
     error.code = "PRIVATE";
     throw error;
   }
 
-  // 8000021 = 用户配置限制（隐藏战绩）
-  // WeGame LOL 助手网页端无法查隐藏战绩，但 lzyumi 可以
-  if (body?.result?.error_code === 8000021) {
-    const error = new Error("该玩家战绩已隐藏");
-    error.code = "PRIVATE";
-    throw error;
+  if (statusCode >= 200 && statusCode < 300) {
+    return body;
   }
 
   const errorMsg =
     body?.result?.error_message || body?.message || `请求失败 (${statusCode})`;
   const error = new Error(errorMsg);
-  error.code = body?.result?.error_code;
+  error.code = errCode;
   error.data = body;
   throw error;
 }
@@ -396,13 +389,20 @@ async function wegameSearchPlayer(nickname, pageSize = 20) {
     requestData
   );
 
+  // WeGame 搜不到人时返回 error_code=8228001 + error_message="success" + players=[]
+  // 这个 error_message 会被弹窗显示成 "success"，需要单独处理
+  const players = result?.players || [];
+  if (players.length === 0) {
+    throw new Error(`未找到召唤师 "${nickname}"，请检查名称是否正确`);
+  }
+
   if (result?.result?.error_code !== 0) {
     throw new Error(
       result?.result?.error_message || "搜索召唤师失败"
     );
   }
 
-  return result?.players || [];
+  return players;
 }
 
 /**
@@ -705,13 +705,28 @@ function normalizeWegameParticipant(player, options = {}) {
     // WeGame 特有：真实开黑标识
     teamMadeSize: Number(player?.teamMadeSize || player?.team_made_size) || 0,
     teamParticipantId: Number(player?.teamParticipantId || player?.team_participant_id) || 0,
-    isMvp: player?.battleHonour?.isMvp || 0,
-    isSvp: player?.battleHonour?.isSvp || 0,
-    isPentaKills: player?.battleHonour?.isPentaKills || 0,
-    isQuadraKills: player?.battleHonour?.isQuadraKills || 0,
-    isTripleKills: player?.battleHonour?.isTripleKills || 0,
-    isDoubleKills: player?.battleHonour?.isDoubleKills || 0,
-    isZeroDeath: player?.battleHonour?.isZeroDeath || 0,
+    // battleHonour：GetBattleDetail 用驼峰（player.battleHonour），
+    // GetBattleList 摘要手动构建，WeGame 原始字段为下划线（battle_honour），
+    // 同时兼容两种命名
+    isMvp: player?.battleHonour?.isMvp || player?.battle_honour?.isMvp || 0,
+    isSvp: player?.battleHonour?.isSvp || player?.battle_honour?.isSvp || 0,
+    isPentaKills: player?.battleHonour?.isPentaKills || player?.battle_honour?.isPentaKills || 0,
+    isQuadraKills: player?.battleHonour?.isQuadraKills || player?.battle_honour?.isQuadraKills || 0,
+    isTripleKills: player?.battleHonour?.isTripleKills || player?.battle_honour?.isTripleKills || 0,
+    isDoubleKills: player?.battleHonour?.isDoubleKills || player?.battle_honour?.isDoubleKills || 0,
+    isZeroDeath: player?.battleHonour?.isZeroDeath || player?.battle_honour?.isZeroDeath || 0,
+    // 与地址1/8统一的 MVP/SVP 字符串字段（"mvp"/"svp"/""），
+    // handlerso1Data 通过 pick(yours, ["wasMvp", "wasSvp"]) 提取，
+    // HeroAvatar 也按此值渲染图标
+    wasMvp: (player?.battleHonour?.isMvp || player?.battle_honour?.isMvp || player?.was_mvp) ? "mvp" : "",
+    wasSvp: (player?.battleHonour?.isSvp || player?.battle_honour?.isSvp || player?.was_svp) ? "svp" : "",
+    // 荣誉标记（布尔）：摘要模式无全队数据无法计算，详情模式由 buildWegameMatchFromDetail 补算
+    damageMax: false,
+    defenseMax: false,
+    killsMax: false,
+    assistsMax: false,
+    healMax: false,
+    godLike: false,
   };
 }
 
@@ -723,8 +738,15 @@ function buildWegameMatchFromList(battle, ctx) {
   if (!battle) return null;
 
   // 从 battle 摘要中构建当前玩家的 participant
+  // 传入 ctx 中的 gameName/tagLine，让 normalizeWegameParticipant 能解析出
+  // riotIdGameName 和 riotIdTagline，否则 handlerso1Data 会用空字符串覆盖
+  // recordData.name，导致 RecordCard 的 v-if="recordData.name" 不渲染头像和昵称
+  const participantName = ctx.tagLine
+    ? `${ctx.gameName}#${ctx.tagLine}`
+    : ctx.gameName || "";
   const participant = normalizeWegameParticipant({
     openid: ctx.puuid,
+    name: participantName,
     championId: battle.champion_id,
     teamId: battle.team_id,
     win: battle.win,
@@ -740,11 +762,22 @@ function buildWegameMatchFromList(battle, ctx) {
     tripleKills: battle.triple_kills,
     quadraKills: battle.quadra_kills,
     pentaKills: battle.penta_kills,
-    battleHonour: {
+    // WeGame GetBattleList 摘要自带 was_mvp/was_svp（1/0），
+    // 同时也携带 battle_honour 对象（含 isPentaKills/isQuadraKills 等）
+    was_mvp: battle.was_mvp,
+    was_svp: battle.was_svp,
+    battleHonour: battle.battle_honour || {
       isMvp: battle.was_mvp,
       isSvp: battle.was_svp,
     },
   }, { requestAreaId: ctx.requestAreaId });
+
+  // WeGame GetBattleList 摘要自带 most_* 标记（1/0），直接覆盖到 participant 上，
+  // 这样列表页无需全队数据即可展示「最大伤害/承伤/人头/助攻」荣誉图标
+  participant.damageMax = !!battle.most_damage_dealt_to_champions;
+  participant.defenseMax = !!battle.most_total_damage_taken;
+  participant.killsMax = !!battle.most_kills;
+  participant.assistsMax = !!battle.most_assists;
 
   // 开黑成语
   const teamSize = Number(battle.team_made_size) || 0;
@@ -775,6 +808,8 @@ function buildWegameMatchFromList(battle, ctx) {
     wegameSkinIndex: String(battle.skin_index || "000"),
     wegameChampionId: Number(battle.champion_id) || 0,
     wegameGameScore: Number(battle.game_score) || 0,
+    // 提前投降（3分钟重开），列表页用黄色背景区分
+    wasEarlySurrender: !!battle.was_early_surrender,
   };
 }
 
@@ -790,6 +825,23 @@ function buildWegameMatchFromDetail(detail, ctx) {
 
   // 按 teamId 排序
   allParticipants.sort((a, b) => a.teamId - b.teamId);
+
+  // 计算荣誉标记（最大伤害/承伤/人头/助攻），与 handlerso1Data/haitunAdapter 逻辑一致
+  if (allParticipants.length > 1) {
+    let damageMaxIndex = 0, defenseMaxIndex = 0, killsMaxIndex = 0, assistsMaxIndex = 0;
+    allParticipants.forEach((p, i) => {
+      const dmg = p.totalDamageDealtToChampions || 0;
+      const def = p.totalDamageTaken || 0;
+      if (dmg > (allParticipants[damageMaxIndex].totalDamageDealtToChampions || 0)) damageMaxIndex = i;
+      if (def > (allParticipants[defenseMaxIndex].totalDamageTaken || 0)) defenseMaxIndex = i;
+      if (p.kills > allParticipants[killsMaxIndex].kills) killsMaxIndex = i;
+      if (p.assists > allParticipants[assistsMaxIndex].assists) assistsMaxIndex = i;
+    });
+    allParticipants[damageMaxIndex].damageMax = true;
+    allParticipants[defenseMaxIndex].defenseMax = true;
+    allParticipants[killsMaxIndex].killsMax = true;
+    allParticipants[assistsMaxIndex].assistsMax = true;
+  }
 
   // 构建队伍统计
   const teamDetails = detail.team_details || [];
@@ -984,26 +1036,80 @@ export async function wegameFetchPlayerFull({
   count = 20,
   queueId = 0,
 }) {
-  // 1. 搜索召唤师（WeGame 搜索不支持带 #tagLine，只用 gameName 搜索）
-  const players = await wegameSearchPlayer(gameName, 50);
+  // 1. 搜索召唤师
+  // WeGame SearchPlayer 接口原生支持 "游戏名#tagLine" 格式（抓包验证），
+  // 直接传完整 nickname 精确搜索；搜不到再用 gameName 模糊搜兜底
+  let players = [];
+  if (tagLine) {
+    try {
+      players = await wegameSearchPlayer(`${gameName}#${tagLine}`, 50);
+    } catch (e) {
+      // 精确搜失败，继续走模糊搜
+    }
+  }
+  if (players.length === 0) {
+    players = await wegameSearchPlayer(gameName, 50);
+  }
 
   if (!players || players.length === 0) {
     throw new Error(`未找到召唤师 "${gameName}"，请检查名称是否正确`);
   }
 
+  // 将用户选择的大区（项目 areaId）转为 WeGame area 编号
+  // WeGame 的 area 编号与项目 areaMap 完全一致，直接使用
+  let expectedWegameArea = undefined;
+  if (areaId) {
+    expectedWegameArea = Number(areaId);
+  }
+
   // 2. 从搜索结果中找到匹配的玩家
-  // WeGame 的 tag_num 和 Riot ID 的 tagLine 不是同一个体系
-  // 但如果有 tagLine，优先匹配 tag_num；否则取等级最高的
+  // WeGame 的 tag_num 和 Riot ID 的 tagLine 不是同一个体系，
+  // 匹配优先级：tag_num 精确匹配 > 用户选择的大区匹配 > 等级最高
   let targetPlayer = null;
 
+  // 2a. 尝试通过 tag_num 匹配
   if (tagLine) {
-    // 尝试通过 tag_num 匹配
     const tagNum = Number(tagLine);
     targetPlayer = players.find(p => Number(p.tag_num) === tagNum);
   }
 
+  // 2b. tag_num 匹配失败，用用户选择的大区来匹配
+  if (!targetPlayer && expectedWegameArea !== undefined) {
+    const areaMatches = players
+      .filter(p => Number(p.area) === expectedWegameArea)
+      .sort((a, b) => (b.level || 0) - (a.level || 0));
+    if (areaMatches.length > 0) {
+      targetPlayer = areaMatches[0];
+    }
+  }
+
+  // 2c. 精确搜索结果中没有目标大区的玩家，补充模糊搜索扩大范围后重试大区匹配
+  // （WeGame 精确搜 "名字#tag" 可能只返回部分大区的结果，模糊搜能覆盖更多大区）
+  if (!targetPlayer && expectedWegameArea !== undefined && tagLine) {
+    try {
+      const fuzzyPlayers = await wegameSearchPlayer(gameName, 50);
+      // 合并去重（按 openid）
+      const seenIds = new Set(players.map(p => p.openid));
+      fuzzyPlayers.forEach(p => {
+        if (p.openid && !seenIds.has(p.openid)) {
+          players.push(p);
+          seenIds.add(p.openid);
+        }
+      });
+      // 在合并后的结果中重新按大区匹配
+      const areaMatches = players
+        .filter(p => Number(p.area) === expectedWegameArea)
+        .sort((a, b) => (b.level || 0) - (a.level || 0));
+      if (areaMatches.length > 0) {
+        targetPlayer = areaMatches[0];
+      }
+    } catch (e) {
+      // 模糊搜失败，忽略
+    }
+  }
+
+  // 2d. 仍然没匹配到，取搜索结果中等级最高的
   if (!targetPlayer) {
-    // 没有匹配 tagLine，取搜索结果中等级最高的
     targetPlayer = players.sort((a, b) => (b.level || 0) - (a.level || 0))[0];
   }
 
@@ -1016,16 +1122,13 @@ export async function wegameFetchPlayerFull({
 
   // 3. 获取召唤师详情（可能抛出 PRIVATE 错误 = 隐藏战绩）
   let summoner = null;
-  let isHidden = false;
 
   try {
     summoner = await wegameGetSummonerInfo(openId, playerArea);
   } catch (error) {
     if (error.code === "PRIVATE") {
-      // 隐藏战绩：WeGame LOL 助手网页端无法查询
-      // 标记后走 lzyumi fallback
-      isHidden = true;
-      console.log("WeGame 返回隐藏战绩，尝试 lzyumi fallback");
+      // 隐藏战绩：WeGame LOL 助手网页端无法查询，直接提示用户
+      throw new Error("该玩家已隐藏战绩");
     } else {
       throw error;
     }
@@ -1039,68 +1142,6 @@ export async function wegameFetchPlayerFull({
     gameName,
     tagLine,
   };
-
-  // ============ 隐藏战绩 fallback：通过 lzyumi 查询 ============
-  if (isHidden) {
-    const lzyumiResult = await lzyumiFetchPlayer({
-      gameName,
-      tagLine,
-      area: playerArea,
-      count,
-    });
-
-    if (lzyumiResult) {
-      // lzyumi 成功查到隐藏战绩
-      const lzyumiBattles = lzyumiResult.data || [];
-      const lzyumiBattleInfo = lzyumiResult.battleInfo || {};
-      const lzyumiOpenId = lzyumiBattleInfo.openId || openId;
-
-      // 用 lzyumi 的 openId 更新 ctx
-      ctx.puuid = lzyumiOpenId;
-
-      const matchHistory = lzyumiBattles
-        .map(battle => buildLzyumiMatch(battle, ctx))
-        .filter(Boolean);
-
-      const areaInfo = WEGAME_AREA_MAP[playerArea] || {};
-      const regionName = areaInfo.name || "";
-
-      const base = {
-        puuid: lzyumiOpenId,
-        profileIconId: String(lzyumiBattleInfo.iconId || targetPlayer.icon_id || ""),
-        iconId: String(lzyumiBattleInfo.iconId || targetPlayer.icon_id || ""),
-        level: Number(lzyumiBattleInfo.level || targetPlayer.level) || 0,
-        gameName: lzyumiBattleInfo.name || gameName,
-        tagLine: tagLine || "",
-        regionName,
-        privacy: "PRIVATE",
-        lastGameDate: 0,
-      };
-
-      const statistics = buildWegameStatistics(matchHistory, lzyumiOpenId);
-
-      return {
-        puuid: lzyumiOpenId,
-        lolId: lzyumiOpenId,
-        areaId: String(playerArea),
-        haitunAreaId: String(playerArea),
-        serverId: String(playerArea),
-        base,
-        matchHistory,
-        hasMore: lzyumiBattles.length >= count,
-        nextStartIdx: lzyumiBattles.length,
-        historySource: "lzyumi",
-        recentOnly: false,
-        statistics,
-        ranks: [],
-        wegameCtx: ctx,
-        wegameTitle: "隐藏战绩（通过 lzyumi 查询，开黑标识不可用）",
-      };
-    }
-
-    // lzyumi 也查不到，抛出错误
-    throw new Error("该玩家战绩已隐藏，lzyumi 也无法查询");
-  }
 
   // ============ 正常流程：WeGame API 查询 ============
   // 4. 并行获取战绩列表 + 赛季统计 + 总览
@@ -1202,7 +1243,67 @@ export async function wegameFetchPlayerFull({
 }
 
 /**
- * 从 GetBattleReport 结果提取段位队列
+ * WeGame sid → 赛季名称映射
+ *
+ * WeGame 的 season_list 中每个 sid 对应一个赛季的一个阶段（赛段/季前赛），
+ * 从 sid=1（S3）到 sid=27（S16第三赛段），共 27 个阶段。
+ * 每个 sid 同时包含单双排（total/wins/losses）和灵活排位（team_total/team_wins/team_losses）数据。
+ *
+ * 映射规则（与 lzyumi 的赛季列表结构对齐）：
+ *   S16: 3 个赛段 → sid 25/26/27
+ *   S15: 3 个赛段 → sid 22/23/24
+ *   S14: 3 个赛段 → sid 19/20/21
+ *   S13: 2 赛段 + 季前赛 → sid 16/17/18
+ *   S12: 正赛 + 季前赛 → sid 14/15
+ *   S11: 正赛 + 季前赛 → sid 12/13
+ *   S10: 正赛 + 季前赛 → sid 10/11
+ *   S9:  正赛 + 季前赛 → sid 8/9
+ *   S8:  正赛 → sid 7
+ *   S7:  正赛 + 季前赛 → sid 5/6
+ *   S6:  季前赛 → sid 4
+ *   S5:  排位赛 → sid 3
+ *   S4:  排位赛 → sid 2
+ *   S3:  排位赛 → sid 1
+ */
+const SID_TO_SEASON_NAME = {
+  27: "S16第三赛段",
+  26: "S16第二赛段",
+  25: "S16第一赛段",
+  24: "S15第三赛段",
+  23: "S15第二赛段",
+  22: "S15第一赛段",
+  21: "S14第三赛段",
+  20: "S14第二赛段",
+  19: "S14第一赛段",
+  18: "S13第二赛段",
+  17: "S13第一赛段",
+  16: "S13季前赛",
+  15: "S12",
+  14: "S12季前赛",
+  13: "S11",
+  12: "S11季前赛",
+  11: "S10",
+  10: "S10季前赛",
+  9:  "S9",
+  8:  "S9季前赛",
+  7:  "S8",
+  6:  "S7",
+  5:  "S7季前赛",
+  4:  "S6",
+  3:  "S5",
+  2:  "S4",
+  1:  "S3",
+};
+
+/**
+ * 从 GetBattleReport 结果提取赛季排位队列
+ *
+ * 将 season_list 中每个有数据（有场次或有段位）的赛季阶段转换为排位条目，
+ * 生成类似 lzyumi mapOneInfoList 的赛季排位列表（如 "S16第三赛段单双排"、"S16第三赛段灵活排位"）。
+ *
+ * @param {Object} reportResult - GetBattleReport 返回数据
+ * @param {Object} summoner - 召唤师信息（未使用，保留兼容）
+ * @returns {Array} 排位队列数组，每条含 label/tier/wins/losses/total/rate/winPoint
  */
 function extractRankedQueues(reportResult, summoner) {
   if (!reportResult) return [];
@@ -1210,41 +1311,67 @@ function extractRankedQueues(reportResult, summoner) {
   const ranks = [];
   const seasonList = reportResult?.season_list || [];
 
-  // 找到最新有数据的赛季
-  const activeSeason = seasonList.find(s => s.total > 0 || s.team_total > 0);
-  if (!activeSeason) return [];
+  // season_list 按 sid 从大到小排列（最新赛季在前），
+  // 遍历所有赛季，将每个有数据（有场次或有段位）的赛季阶段转为排位条目
+  seasonList.forEach(season => {
+    const sid = season.sid;
+    const seasonName = SID_TO_SEASON_NAME[sid];
+    if (!seasonName) return; // 未知 sid 跳过
 
-  // 单排/双排
-  if (activeSeason.total > 0) {
-    ranks.push({
-      queueType: "RANKED_SOLO_5x5",
-      tier: tierNumToName(activeSeason.tier),
-      rank: "-",
-      wins: activeSeason.wins,
-      losses: activeSeason.losses,
-      total: activeSeason.total,
-      rate: activeSeason.total > 0
-        ? ((activeSeason.wins / activeSeason.total) * 100).toFixed(1)
-        : "0",
-      winPoint: activeSeason.win_point || 0,
-    });
-  }
+    // 单排/双排：有场次或有段位（tier 非 0/255）才生成条目
+    const hasSoloData = season.total > 0 ||
+      (season.tier !== undefined && season.tier !== 0 && season.tier !== 255);
+    if (hasSoloData) {
+      const total = season.total || 0;
+      const wins = season.wins || 0;
+      const losses = season.losses || 0;
+      const soloTier = tierNumToName(season.tier);
+      ranks.push({
+        queueType: `SEASON_SOLO_${sid}`,
+        label: `${seasonName}单双排`,
+        tier: soloTier,
+        rank: "-",
+        wins,
+        losses,
+        total,
+        rate: total > 0
+          ? ((wins / total) * 100).toFixed(1)
+          : "0",
+        winPoint: season.win_point || 0,
+        // RecordCard 的 kind="rank" 模板读取 leaguePoints 显示胜点
+        leaguePoints: season.win_point || 0,
+        // 无段位时不显示胜点
+        isUnranked: soloTier === "无段位",
+      });
+    }
 
-  // 灵活组排
-  if (activeSeason.team_total > 0) {
-    ranks.push({
-      queueType: "RANKED_FLEX_SR",
-      tier: tierNumToName(activeSeason.team_tier),
-      rank: "-",
-      wins: activeSeason.team_wins,
-      losses: activeSeason.team_losses,
-      total: activeSeason.team_total,
-      rate: activeSeason.team_total > 0
-        ? ((activeSeason.team_wins / activeSeason.team_total) * 100).toFixed(1)
-        : "0",
-      winPoint: activeSeason.team_win_point || 0,
-    });
-  }
+    // 灵活组排：有场次或有段位（team_tier 非 0/255）才生成条目
+    const hasFlexData = season.team_total > 0 ||
+      (season.team_tier !== undefined && season.team_tier !== 0 && season.team_tier !== 255);
+    if (hasFlexData) {
+      const teamTotal = season.team_total || 0;
+      const teamWins = season.team_wins || 0;
+      const teamLosses = season.team_losses || 0;
+      const flexTier = tierNumToName(season.team_tier);
+      ranks.push({
+        queueType: `SEASON_FLEX_${sid}`,
+        label: `${seasonName}灵活排位`,
+        tier: flexTier,
+        rank: "-",
+        wins: teamWins,
+        losses: teamLosses,
+        total: teamTotal,
+        rate: teamTotal > 0
+          ? ((teamWins / teamTotal) * 100).toFixed(1)
+          : "0",
+        winPoint: season.team_win_point || 0,
+        // RecordCard 的 kind="rank" 模板读取 leaguePoints 显示胜点
+        leaguePoints: season.team_win_point || 0,
+        // 无段位时不显示胜点
+        isUnranked: flexTier === "无段位",
+      });
+    }
+  });
 
   return ranks;
 }
@@ -1272,7 +1399,7 @@ function tierNumToName(tierNum) {
 }
 
 /**
- * 提取段位列表
+ * 提取段位列表（过滤掉 0 场 0 胜的赛季，只保留有实际数据的排位记录）
  */
 function extractRanks(reportResult, summoner) {
   const rankedQueues = extractRankedQueues(reportResult, summoner);
