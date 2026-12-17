@@ -1514,7 +1514,9 @@ export function navigateToWithLimit(options) {
 export function yundingDataProcessing(source) {
   const nameInfoNew = source.battleInfo.nameInfoNew;
   const mapOneInfoList = source.battleInfo.mapOneInfoList;
-  const Ranking = mapOneInfoList;
+  // 部分云顶接口（如地址3 部分账号）不返回 mapOneInfoList，只给头像/等级等基础信息，
+  // 直接遍历会抛 TypeError，这里兜底为空数组，并让排位统计在无该字段时整体隐藏
+  const Ranking = Array.isArray(mapOneInfoList) ? mapOneInfoList : [];
   let rankingTotal = 0;
   let rankingWins = 0;
   Ranking.forEach(rank => {
@@ -1526,7 +1528,11 @@ export function yundingDataProcessing(source) {
     total: rankingTotal,
     losses: rankingTotal - rankingWins,
     netWin: rankingWins * 2 - rankingTotal,
-    rate: rankingTotal ? ((rankingWins / rankingTotal) * 100).toFixed(2) : 0,
+    rate: Array.isArray(mapOneInfoList)
+      ? rankingTotal
+        ? ((rankingWins / rankingTotal) * 100).toFixed(2)
+        : 0
+      : undefined,
   };
   const pattern1 = /^(.*?)#(\d+)$/;
   const name = nameInfoNew.match(pattern1)[1];
