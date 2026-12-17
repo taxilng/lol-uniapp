@@ -152,9 +152,11 @@ export function dataProcessing(data, dataRange, noFilter) {
     netWin: rankingWins * 2 - rankingTotal,
     rate: rankingTotal ? ((rankingWins / rankingTotal) * 100).toFixed(2) : 0,
   };
+  // nameInfoNew 可能不带「#数字」尾标（如只返回「大乱斗一坑四」），直接取 match 结果会抛错
   const pattern1 = /^(.*?)#(\d+)$/;
-  const name = nameInfoNew.match(pattern1)[1];
-  const tagLine = nameInfoNew.match(pattern1)[2];
+  const nameMatch = String(nameInfoNew ?? "").match(pattern1);
+  const name = nameMatch ? nameMatch[1] : String(nameInfoNew ?? "");
+  const tagLine = nameMatch ? nameMatch[2] : "";
   return {
     ...data,
     ...data.battleInfo,
@@ -173,10 +175,12 @@ function handlerData(source, dataRange, battleInfo, noFilter) {
   const startTime = titleTime.startsWith("20")
     ? titleTime.slice(0, 10)
     : titleTime.slice(0, 5);
-  let effectiveCompetition = noFilter === 'unfilteredRestart' ? source.filter(
-    v => v.gameId) : source.filter(
-    v => v.title && !v.title?.includes("重开局") && !v.title?.includes("人机")
-  );
+  // 列表展示口径：重开局、时长 <180 秒的对局也展示（与地址4~9 一致），
+  // 这里只排除无标题的无效数据和人机局
+  let effectiveCompetition =
+    noFilter === "unfilteredRestart"
+      ? source.filter(v => v.gameId)
+      : source.filter(v => v.title && !v.title?.includes("人机"));
 
   // console.log("有效局", effectiveCompetition);
   if (dataRange?.before) {
@@ -193,7 +197,24 @@ function handlerData(source, dataRange, battleInfo, noFilter) {
       );
     });
   }
-  const totalGames = effectiveCompetition.length;
+  // 统计口径：重开局 + 时长 <180 秒的对局只展示、不参与统计（与地址4~9 一致）。
+  // 旧链路对局没有 gameDuration，时长从 title 的「用时X分Y秒」解析，解析不到视为有效局
+  const isRemakeGame = v => String(v?.title ?? "").includes("重开局");
+  const gameDurationOf = v => {
+    const match = String(v?.title ?? "").match(/用时(?:(\d+)分)?(\d+)秒/);
+    return match ? Number(match[1] || 0) * 60 + Number(match[2]) : NaN;
+  };
+  const countedCompetition = effectiveCompetition.filter(v => {
+    if (isRemakeGame(v)) return false;
+    const duration = gameDurationOf(v);
+    return !Number.isFinite(duration) || duration > 180;
+  });
+  // 跳详情页需要的 openId/areaId 对全部对局（含重开局、短局）都要补上
+  effectiveCompetition.forEach(v => {
+    v.openId = battleInfo.openId;
+    v.areaId = battleInfo.areaId;
+  });
+  const totalGames = countedCompetition.length;
   let wins = 0;
   let losses = 0;
   let mvp = 0;
@@ -228,9 +249,7 @@ function handlerData(source, dataRange, battleInfo, noFilter) {
 
   const pattern = /\d+\((\d+-\d+-\d+)\)/;
   const pattern1 = /<br>(.+)(?=\()/;
-  effectiveCompetition.forEach(v => {
-    v.openId = battleInfo.openId;
-    v.areaId = battleInfo.areaId;
+  countedCompetition.forEach(v => {
     const match = v.title?.match(pattern);
     if (match?.length) {
       const k_d_a = match[1];
@@ -919,6 +938,9 @@ const GAME_CACHE_FIELDS = [
   "titleTime",
   "title",
   "battleTypeStr",
+  // 合并行里每局所属账号（详情页顶部昵称/头像展示用）
+  "ownerName",
+  "ownerIcon",
 ];
 
 const RECORD_CACHE_FIELDS = [
@@ -1102,6 +1124,20 @@ export function formatQueryElapsed(ms) {
   return `${parseFloat(seconds.toFixed(1))}秒`;
 }
 
+// 合并后给每条对局标记「这局实际是哪个账号打的」（昵称 + 头像），
+// 详情页顶部的昵称/头像按它展示，避免合并行里 source 账号的对局显示成 target 的信息
+function markGameOwner(list, owner) {
+  if (!Array.isArray(list)) return list;
+  const ownerName = owner?.nameInfoNew;
+  if (!ownerName) return list;
+  const ownerIcon = owner?.profileIcon ?? owner?.iconId;
+  return list.map(game =>
+    game?.ownerName
+      ? game
+      : { ...game, ownerName, ownerIcon: game?.ownerIcon ?? ownerIcon }
+  );
+}
+
 export function handlerMerge(source) {
   const mergeListStr = uni.getStorageSync("mergeList");
   let mergeList = [];
@@ -1166,7 +1202,10 @@ export function handlerMerge(source) {
                   b.totalGames -
                   (a.totalWins * 2 - a.totalGames)
               ),
-              list: [...newTarget.list, ...sourceOne.list],
+              list: [
+                ...markGameOwner(newTarget.list, newTarget),
+                ...markGameOwner(sourceOne.list, sourceOne),
+              ],
             };
           }
         });
@@ -1273,10 +1312,16 @@ export function handlerMergeOld(source) {
                 newTarget.startTime > sourceOne.startTime
                   ? newTarget.startTime
                   : sourceOne.startTime,
-              data: [...newTarget.data, ...sourceOne.data],
+              data: [
+                ...markGameOwner(newTarget.data, newTarget),
+                ...markGameOwner(sourceOne.data, sourceOne),
+              ],
               effectiveCompetition: [
-                ...newTarget.effectiveCompetition,
-                ...sourceOne.effectiveCompetition,
+                ...markGameOwner(
+                  newTarget.effectiveCompetition,
+                  newTarget
+                ),
+                ...markGameOwner(sourceOne.effectiveCompetition, sourceOne),
               ],
             };
           }
@@ -1534,9 +1579,11 @@ export function yundingDataProcessing(source) {
         : 0
       : undefined,
   };
+  // nameInfoNew 可能不带「#数字」尾标，直接取 match 结果会抛错
   const pattern1 = /^(.*?)#(\d+)$/;
-  const name = nameInfoNew.match(pattern1)[1];
-  const tagLine = nameInfoNew.match(pattern1)[2];
+  const nameMatch = String(nameInfoNew ?? "").match(pattern1);
+  const name = nameMatch ? nameMatch[1] : String(nameInfoNew ?? "");
+  const tagLine = nameMatch ? nameMatch[2] : "";
   let data = source.data;
   let totalGames = data?.length;
   // 第一局的时间

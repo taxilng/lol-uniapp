@@ -18,6 +18,7 @@
             :size="40"
             :loading="loading"
             :iconId="
+              userHistoryDetails1.ownerIcon ??
               userHistoryDetails1.profileIcon ??
               userHistory.iconId ??
               userHistory.profileIcon
@@ -28,7 +29,11 @@
               class="ml-2 text-base"
               color="#000"
               size="1rem"
-              :text="userHistory.nameInfoNew ?? userHistory.riotIdGameName"
+              :text="
+                userHistoryDetails1.ownerName ??
+                userHistory.nameInfoNew ??
+                userHistory.riotIdGameName
+              "
               overlay
               direction="bottom"
             ></uv-tooltip>
@@ -1024,7 +1029,12 @@ onMounted(() => {
             userHistory.value
           );
           if (full && !full.summaryOnly) {
-            userHistoryDetails1.value = full;
+            // 概要对象被整体替换时保留合并行标记的所属账号，避免顶部昵称/头像回退成合并目标
+            userHistoryDetails1.value = {
+              ...full,
+              ownerName: userHistoryDetails1.value.ownerName,
+              ownerIcon: userHistoryDetails1.value.ownerIcon,
+            };
           }
         } catch (error) {
           console.log("补全对局详情失败", error);

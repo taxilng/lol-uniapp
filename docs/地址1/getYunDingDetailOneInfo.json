@@ -1,0 +1,1597 @@
+{
+    "code": 1,
+    "message": "操作成功",
+    "messageDetail": "",
+    "publicInfo": "未知",
+    "onlineInfo": null,
+    "battleInfo": null,
+    "isHaveCurry": 0,
+    "curryMap": null,
+    "dbazdinfo": null,
+    "data": {
+        "duration": 1969,
+        "tft_set_number": 16,
+        "set_name": "s16",
+        "member_exploit_list": [
+            {
+                "traits": [
+                    {
+                        "tier_current": 4,
+                        "name": "TFT16_Yordle",
+                        "style": 4,
+                        "id": 0,
+                        "tier_total": 5,
+                        "num_units": 10
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Defender",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 3,
+                        "num_units": 2
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Longshot",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 4,
+                        "num_units": 2
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Sorcerer",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 3,
+                        "num_units": 2
+                    }
+                ],
+                "companion": {
+                    "skin_id": 51,
+                    "content_id": "60674b50-6911-4521-93c2-e55b69a0a0eb",
+                    "species": "PetTFTAvatar"
+                },
+                "level": 10,
+                "openid": "i0/ERc9gWLcGPTY+yGCp9MzrUTo8knf13mTW89J2kaQ=",
+                "active_trait_num": 4,
+                "game_score": 1,
+                "piece_list_price": 123,
+                "augmentsStr": "",
+                "blood": 0,
+                "head_icon_id": "1",
+                "players_eliminated": 4,
+                "time_eliminated": 1960.9149169921875,
+                "areaId": 3,
+                "piece_list": [
+                    {
+                        "name": "",
+                        "base_price": 1,
+                        "star_num": 3,
+                        "id": 0,
+                        "character_id": "TFT16_Lulu",
+                        "piece_price": 9,
+                        "items": [],
+                        "itemNames": [],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 1,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Rumble",
+                        "piece_price": 3,
+                        "items": [],
+                        "itemNames": [
+                            "TFT5_Item_GargoyleStoneplateRadiant",
+                            "TFT_Item_Artifact_LightshieldCrest",
+                            "TFT_Item_IonicSpark"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 2,
+                        "star_num": 3,
+                        "id": 0,
+                        "character_id": "TFT16_Tristana",
+                        "piece_price": 18,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_RapidFireCannon",
+                            "TFT_Item_InfinityEdge",
+                            "TFT_Item_Deathblade"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 2,
+                        "star_num": 3,
+                        "id": 0,
+                        "character_id": "TFT16_Teemo",
+                        "piece_price": 18,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_AdaptiveHelm",
+                            "TFT_Item_BlueBuff",
+                            "TFT_Item_GuardianAngel"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 2,
+                        "star_num": 3,
+                        "id": 0,
+                        "character_id": "TFT16_Poppy",
+                        "piece_price": 18,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_RedBuff",
+                            "TFT_Item_GargoyleStoneplate",
+                            "TFT_Item_Crownguard"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 3,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Kobuko",
+                        "piece_price": 9,
+                        "items": [],
+                        "itemNames": [],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 3,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Kennen",
+                        "piece_price": 9,
+                        "items": [],
+                        "itemNames": [
+                            "TFTEventER_Item_ChaliceOfHarmony",
+                            "TFTEventER_Item_WillOfTheAncients",
+                            "TFTEventER_Item_RunicBulwark"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Veigar",
+                        "piece_price": 12,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_RabadonsDeathcap"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Fizz",
+                        "piece_price": 12,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_UnstableConcoction",
+                            "TFT_Item_HextechGunblade",
+                            "TFT_Item_RabadonsDeathcap"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 5,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Ziggs",
+                        "piece_price": 15,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_JeweledGauntlet",
+                            "TFT_Item_Leviathan",
+                            "TFT_Item_Artifact_EternalPact"
+                        ],
+                        "chosen": ""
+                    }
+                ],
+                "total_damage_to_players": 128,
+                "nickname": "GiveMeSunny#76790",
+                "gold_left": 6,
+                "total_trait_num": 12,
+                "game_rank_list": [
+                    {
+                        "tier": 255,
+                        "turbo_rank_title": "",
+                        "league_points": 0,
+                        "rank": 0
+                    }
+                ],
+                "ranking": 1
+            },
+            {
+                "traits": [
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_DarkChild",
+                        "style": 3,
+                        "id": 0,
+                        "tier_total": 1,
+                        "num_units": 1
+                    },
+                    {
+                        "tier_current": 2,
+                        "name": "TFT16_Freljord",
+                        "style": 2,
+                        "id": 0,
+                        "tier_total": 3,
+                        "num_units": 5
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Sorcerer",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 3,
+                        "num_units": 3
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Warden",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 4,
+                        "num_units": 2
+                    }
+                ],
+                "companion": {
+                    "skin_id": 3,
+                    "content_id": "922c85dd-3cd3-4f05-98dd-fc3269a19693",
+                    "species": "PetChibiLux"
+                },
+                "level": 9,
+                "openid": "gwqA6vX39u1vxxX+7wFJltVN5yZ+4prf3mTW89J2kaQ=",
+                "active_trait_num": 4,
+                "game_score": 4,
+                "piece_list_price": 72,
+                "augmentsStr": "",
+                "blood": 0,
+                "head_icon_id": "50003",
+                "players_eliminated": 1,
+                "time_eliminated": 1959.8133544921875,
+                "areaId": 3,
+                "piece_list": [
+                    {
+                        "name": "",
+                        "base_price": 2,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Ashe",
+                        "piece_price": 6,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_RunaansHurricane",
+                            "TFT_Item_MadredsBloodrazor"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 3,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Sejuani",
+                        "piece_price": 9,
+                        "items": [],
+                        "itemNames": [],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 3,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Loris",
+                        "piece_price": 9,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_SpectralGauntlet",
+                            "TFT_Item_BrambleVest",
+                            "TFTEventER_Item_RunicBulwark"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Lissandra",
+                        "piece_price": 12,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_Artifact_BlightingJewel",
+                            "TFTEventER_Item_MikaelsCrucible",
+                            "TFTEventER_Item_WillOfTheAncients"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Braum",
+                        "piece_price": 12,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_NightHarvester",
+                            "TFT5_Item_WarmogsArmorRadiant",
+                            "TFT_Item_WarmogsArmor"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 1,
+                        "id": 0,
+                        "character_id": "TFT16_Swain",
+                        "piece_price": 4,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_RabadonsDeathcap",
+                            "TFT_Item_PowerGauntlet",
+                            "TFT_Item_RunaansHurricane"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 5,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Annie",
+                        "piece_price": 15,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_JeweledGauntlet",
+                            "TFT_Item_ArchangelsStaff",
+                            "TFT_Item_GuinsoosRageblade"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 5,
+                        "star_num": 1,
+                        "id": 0,
+                        "character_id": "TFT16_Volibear",
+                        "piece_price": 5,
+                        "items": [],
+                        "itemNames": [
+                            "TFT9_Item_OrnnHullbreaker",
+                            "TFT_Item_WarmogsArmor",
+                            "TFT_Item_AdaptiveHelm"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 0,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_AnnieTibbers",
+                        "piece_price": 0,
+                        "items": [],
+                        "itemNames": [],
+                        "chosen": ""
+                    }
+                ],
+                "total_damage_to_players": 135,
+                "nickname": "BLEACH丶镜花水月#44168",
+                "gold_left": 59,
+                "total_trait_num": 11,
+                "game_rank_list": [
+                    {
+                        "tier": 255,
+                        "turbo_rank_title": "",
+                        "league_points": 0,
+                        "rank": 0
+                    }
+                ],
+                "ranking": 2
+            },
+            {
+                "traits": [
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_KindredUnique",
+                        "style": 3,
+                        "id": 0,
+                        "tier_total": 1,
+                        "num_units": 1
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_ShyvanaUnique",
+                        "style": 3,
+                        "id": 0,
+                        "tier_total": 1,
+                        "num_units": 1
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Soulbound",
+                        "style": 3,
+                        "id": 0,
+                        "tier_total": 1,
+                        "num_units": 1
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_TheBoss",
+                        "style": 3,
+                        "id": 0,
+                        "tier_total": 1,
+                        "num_units": 1
+                    },
+                    {
+                        "tier_current": 2,
+                        "name": "TFT16_Ionia",
+                        "style": 2,
+                        "id": 0,
+                        "tier_total": 4,
+                        "num_units": 6
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Brawler",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 3,
+                        "num_units": 2
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Juggernaut",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 3,
+                        "num_units": 2
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Rapidfire",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 4,
+                        "num_units": 2
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Sorcerer",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 3,
+                        "num_units": 2
+                    }
+                ],
+                "companion": {
+                    "skin_id": 2,
+                    "content_id": "e2cb006f-de80-48e1-b234-8b565f002a70",
+                    "species": "PetChibiMorgana"
+                },
+                "level": 9,
+                "openid": "GLf0pv789jM13liv0DbG3xiV5wBdyEeo3mTW89J2kaQ=",
+                "active_trait_num": 9,
+                "game_score": 4,
+                "piece_list_price": 111,
+                "augmentsStr": "",
+                "blood": 0,
+                "head_icon_id": "77002",
+                "players_eliminated": 1,
+                "time_eliminated": 1958.561767578125,
+                "areaId": 3,
+                "piece_list": [
+                    {
+                        "name": "",
+                        "base_price": 1,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Shen",
+                        "piece_price": 3,
+                        "items": [],
+                        "itemNames": [
+                            "TFTEventER_Item_RunicBulwark"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 3,
+                        "star_num": 1,
+                        "id": 0,
+                        "character_id": "TFT16_Ahri",
+                        "piece_price": 3,
+                        "items": [],
+                        "itemNames": [],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 3,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Kennen",
+                        "piece_price": 9,
+                        "items": [],
+                        "itemNames": [],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Wukong",
+                        "piece_price": 12,
+                        "items": [],
+                        "itemNames": [
+                            "TFTEventER_Item_RunicBulwark",
+                            "TFT_Item_DragonsClaw",
+                            "TFT5_Item_NightHarvesterRadiant"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Yunara",
+                        "piece_price": 12,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_RunaansHurricane",
+                            "TFT_Item_InfinityEdge",
+                            "TFT_Item_GuinsoosRageblade"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Swain",
+                        "piece_price": 12,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_NightHarvester",
+                            "TFT_Item_SteraksGage"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 5,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Kindred",
+                        "piece_price": 15,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_RunaansHurricane",
+                            "TFT_Item_Leviathan",
+                            "TFT_Item_GuinsoosRageblade"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 5,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Lucian",
+                        "piece_price": 15,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_Artifact_EternalPact",
+                            "TFTEventER_Item_MikaelsCrucible",
+                            "TFT_Item_RapidFireCannon"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 5,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Shyvana",
+                        "piece_price": 15,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_UnstableConcoction",
+                            "TFT_Item_Morellonomicon"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 5,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Sett",
+                        "piece_price": 15,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_Artifact_Mittens",
+                            "TFT_Item_Bloodthirster",
+                            "TFT_Item_Artifact_ProwlersClaw"
+                        ],
+                        "chosen": ""
+                    }
+                ],
+                "total_damage_to_players": 133,
+                "nickname": "思博第一深情#27276",
+                "gold_left": 1,
+                "total_trait_num": 13,
+                "game_rank_list": [
+                    {
+                        "tier": 255,
+                        "turbo_rank_title": "",
+                        "league_points": 0,
+                        "rank": 0
+                    }
+                ],
+                "ranking": 3
+            },
+            {
+                "traits": [
+                    {
+                        "tier_current": 3,
+                        "name": "TFT16_Demacia",
+                        "style": 4,
+                        "id": 0,
+                        "tier_total": 4,
+                        "num_units": 7
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Heroic",
+                        "style": 3,
+                        "id": 0,
+                        "tier_total": 1,
+                        "num_units": 1
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_KaisaUnique",
+                        "style": 3,
+                        "id": 0,
+                        "tier_total": 1,
+                        "num_units": 1
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_SylasTrait",
+                        "style": 3,
+                        "id": 0,
+                        "tier_total": 1,
+                        "num_units": 1
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Defender",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 3,
+                        "num_units": 3
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Juggernaut",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 3,
+                        "num_units": 2
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Longshot",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 4,
+                        "num_units": 2
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Sorcerer",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 3,
+                        "num_units": 3
+                    }
+                ],
+                "companion": {
+                    "skin_id": 2,
+                    "content_id": "12065c27-2725-4c60-bd80-8ab98809f045",
+                    "species": "PetChibiZed"
+                },
+                "level": 10,
+                "openid": "BlbLj1+UO0jRxUBjFt63+zIarWIui7UI3mTW89J2kaQ=",
+                "active_trait_num": 8,
+                "game_score": 5,
+                "piece_list_price": 108,
+                "augmentsStr": "",
+                "blood": 0,
+                "head_icon_id": "56002",
+                "players_eliminated": 0,
+                "time_eliminated": 1864.2532958984375,
+                "areaId": 3,
+                "piece_list": [
+                    {
+                        "name": "",
+                        "base_price": 1,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_JarvanIV",
+                        "piece_price": 3,
+                        "items": [],
+                        "itemNames": [
+                            "TFTEventER_Item_RunicBulwark",
+                            "TFT_Item_Artifact_AegisOfDawn",
+                            "TFT5_Item_FrozenHeartRadiant"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 1,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Sona",
+                        "piece_price": 3,
+                        "items": [],
+                        "itemNames": [
+                            "TFTEventER_Item_MikaelsCrucible",
+                            "TFTEventER_Item_WillOfTheAncients"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 2,
+                        "star_num": 1,
+                        "id": 0,
+                        "character_id": "TFT16_Poppy",
+                        "piece_price": 2,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_GargoyleStoneplate",
+                            "TFT_Item_GiantsBelt"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 3,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Vayne",
+                        "piece_price": 9,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_RapidFireCannon",
+                            "TFT_Item_InfinityEdge",
+                            "TFT_Item_RunaansHurricane"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Garen",
+                        "piece_price": 12,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_Redemption"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Lux",
+                        "piece_price": 12,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_SpearOfShojin",
+                            "TFT_Item_BlueBuff"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 1,
+                        "id": 0,
+                        "character_id": "TFT16_Kaisa",
+                        "piece_price": 4,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_Artifact_Fishbones"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Swain",
+                        "piece_price": 12,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_Redemption",
+                            "TFT_Item_WarmogsArmor",
+                            "TFT_Item_BrambleVest"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 5,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Volibear",
+                        "piece_price": 15,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_InfinityEdge",
+                            "TFT_Item_LastWhisper",
+                            "TFT_Item_PowerGauntlet"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 10,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Sylas",
+                        "piece_price": 21,
+                        "items": [],
+                        "itemNames": [],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 5,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Galio",
+                        "piece_price": 15,
+                        "items": [],
+                        "itemNames": [],
+                        "chosen": ""
+                    }
+                ],
+                "total_damage_to_players": 104,
+                "nickname": "柠檬超甜丶#10975",
+                "gold_left": 0,
+                "total_trait_num": 14,
+                "game_rank_list": [
+                    {
+                        "tier": 255,
+                        "turbo_rank_title": "",
+                        "league_points": 0,
+                        "rank": 0
+                    }
+                ],
+                "ranking": 4
+            },
+            {
+                "traits": [
+                    {
+                        "tier_current": 3,
+                        "name": "TFT16_Freljord",
+                        "style": 4,
+                        "id": 0,
+                        "tier_total": 3,
+                        "num_units": 7
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Blacksmith",
+                        "style": 3,
+                        "id": 0,
+                        "tier_total": 1,
+                        "num_units": 1
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Chronokeeper",
+                        "style": 3,
+                        "id": 0,
+                        "tier_total": 1,
+                        "num_units": 1
+                    },
+                    {
+                        "tier_current": 2,
+                        "name": "TFT16_Warden",
+                        "style": 2,
+                        "id": 0,
+                        "tier_total": 4,
+                        "num_units": 3
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_DarkinWeapon",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 3,
+                        "num_units": 1
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Invoker",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 2,
+                        "num_units": 3
+                    }
+                ],
+                "companion": {
+                    "skin_id": 2,
+                    "content_id": "9c9fc734-3faa-4d39-92bd-20d6a1736e5d",
+                    "species": "PetChibiLulu"
+                },
+                "level": 9,
+                "openid": "LvxC+V/HYUVQVoDgKZpNNtqRocUkmC/S3mTW89J2kaQ=",
+                "active_trait_num": 6,
+                "game_score": 5,
+                "piece_list_price": 84,
+                "augmentsStr": "",
+                "blood": 0,
+                "head_icon_id": "1",
+                "players_eliminated": 0,
+                "time_eliminated": 1802.9669189453125,
+                "areaId": 3,
+                "piece_list": [
+                    {
+                        "name": "",
+                        "base_price": 1,
+                        "star_num": 1,
+                        "id": 0,
+                        "character_id": "TFT16_Anivia",
+                        "piece_price": 1,
+                        "items": [],
+                        "itemNames": [
+                            "TFTEventER_Item_MikaelsCrucible",
+                            "TFTEventER_Item_ChaliceOfHarmony",
+                            "TFT_Item_Artifact_BlightingJewel"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 2,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Ashe",
+                        "piece_price": 6,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_MadredsBloodrazor"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 3,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Sejuani",
+                        "piece_price": 9,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_ThiefsGloves",
+                            "TFT_Item_InfinityEdge",
+                            "TFT_Item_Bloodthirster"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 3,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Loris",
+                        "piece_price": 9,
+                        "items": [],
+                        "itemNames": [
+                            "TFTEventER_Item_RunicBulwark",
+                            "TFT_Item_SpectralGauntlet",
+                            "TFT_Item_Artifact_ProwlersClaw"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Lissandra",
+                        "piece_price": 12,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_Artifact_LudensTempest",
+                            "TFT5_Item_GiantSlayerRadiant",
+                            "TFT_Item_ArchangelsStaff"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Braum",
+                        "piece_price": 12,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_DragonsClaw",
+                            "TFT_Item_Redemption",
+                            "TFT_Item_WarmogsArmor"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 5,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Ornn",
+                        "piece_price": 15,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_DragonsClaw",
+                            "TFT_Item_Crownguard",
+                            "TFT_Item_NightHarvester"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 5,
+                        "star_num": 1,
+                        "id": 0,
+                        "character_id": "TFT16_Zilean",
+                        "piece_price": 5,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_ThiefsGloves",
+                            "TFT_Item_Crownguard",
+                            "TFT_Item_GuinsoosRageblade"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 5,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Volibear",
+                        "piece_price": 15,
+                        "items": [],
+                        "itemNames": [
+                            "TFT16_TheDarkinScythe",
+                            "TFT_Item_TitansResolve",
+                            "TFT_Item_Bloodthirster"
+                        ],
+                        "chosen": ""
+                    }
+                ],
+                "total_damage_to_players": 85,
+                "nickname": "告诉桃花不用开了#26665",
+                "gold_left": 1,
+                "total_trait_num": 10,
+                "game_rank_list": [
+                    {
+                        "tier": 255,
+                        "turbo_rank_title": "",
+                        "league_points": 0,
+                        "rank": 0
+                    }
+                ],
+                "ranking": 5
+            },
+            {
+                "traits": [
+                    {
+                        "tier_current": 3,
+                        "name": "TFT16_Void",
+                        "style": 4,
+                        "id": 0,
+                        "tier_total": 4,
+                        "num_units": 7
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Blacksmith",
+                        "style": 3,
+                        "id": 0,
+                        "tier_total": 1,
+                        "num_units": 1
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_KaisaUnique",
+                        "style": 3,
+                        "id": 0,
+                        "tier_total": 1,
+                        "num_units": 1
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Brawler",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 3,
+                        "num_units": 2
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Freljord",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 3,
+                        "num_units": 3
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Longshot",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 4,
+                        "num_units": 2
+                    }
+                ],
+                "companion": {
+                    "skin_id": 3,
+                    "content_id": "acc611d2-a068-45ae-b523-ad9c745bbe03",
+                    "species": "PetChibiAatrox"
+                },
+                "level": 9,
+                "openid": "C3BQ+Bh5MbNyK67MGJi32POu8ONksa6e3mTW89J2kaQ=",
+                "active_trait_num": 6,
+                "game_score": 6,
+                "piece_list_price": 70,
+                "augmentsStr": "",
+                "blood": 0,
+                "head_icon_id": "1",
+                "players_eliminated": 0,
+                "time_eliminated": 1801.0142822265625,
+                "areaId": 3,
+                "piece_list": [
+                    {
+                        "name": "",
+                        "base_price": 1,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_KogMaw",
+                        "piece_price": 3,
+                        "items": [],
+                        "itemNames": [
+                            "TFTEventER_Item_WillOfTheAncients",
+                            "TFTEventER_Item_ChaliceOfHarmony",
+                            "TFT_Item_RunaansHurricane"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 2,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_RekSai",
+                        "piece_price": 6,
+                        "items": [],
+                        "itemNames": [
+                            "TFT16_Item_FreljordEmblemItem"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 2,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_ChoGath",
+                        "piece_price": 6,
+                        "items": [],
+                        "itemNames": [
+                            "TFTEventER_Item_RunicBulwark",
+                            "TFT_Item_Crownguard",
+                            "TFT_Item_Artifact_SilvermereDawn"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 3,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Malzahar",
+                        "piece_price": 9,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_SpearOfShojin"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_BelVeth",
+                        "piece_price": 12,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_TitansResolve",
+                            "TFT_Item_SteraksGage",
+                            "TFT_Item_Bloodthirster"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_RiftHerald",
+                        "piece_price": 12,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_RedBuff",
+                            "TFT_Item_SpectralGauntlet",
+                            "TFT_Item_WarmogsArmor"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Kaisa",
+                        "piece_price": 12,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_GuinsoosRageblade",
+                            "TFT_Item_UnstableConcoction",
+                            "TFT_Item_Morellonomicon"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 5,
+                        "star_num": 1,
+                        "id": 0,
+                        "character_id": "TFT16_Ornn",
+                        "piece_price": 5,
+                        "items": [],
+                        "itemNames": [],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 5,
+                        "star_num": 1,
+                        "id": 0,
+                        "character_id": "TFT16_Volibear",
+                        "piece_price": 5,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_TearOfTheGoddess",
+                            "TFT5_Item_SteraksGageRadiant",
+                            "TFT_Item_Artifact_TalismanOfAscension"
+                        ],
+                        "chosen": ""
+                    }
+                ],
+                "total_damage_to_players": 82,
+                "nickname": "BLEACH丶流刃若火#28705",
+                "gold_left": 62,
+                "total_trait_num": 12,
+                "game_rank_list": [
+                    {
+                        "tier": 255,
+                        "turbo_rank_title": "",
+                        "league_points": 0,
+                        "rank": 0
+                    }
+                ],
+                "ranking": 6
+            },
+            {
+                "traits": [
+                    {
+                        "tier_current": 3,
+                        "name": "TFT16_Bilgewater",
+                        "style": 4,
+                        "id": 0,
+                        "tier_total": 4,
+                        "num_units": 9
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Glutton",
+                        "style": 3,
+                        "id": 0,
+                        "tier_total": 1,
+                        "num_units": 1
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Brawler",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 3,
+                        "num_units": 3
+                    },
+                    {
+                        "tier_current": 1,
+                        "name": "TFT16_Gunslinger",
+                        "style": 1,
+                        "id": 0,
+                        "tier_total": 2,
+                        "num_units": 2
+                    }
+                ],
+                "companion": {
+                    "skin_id": 2,
+                    "content_id": "18b832fa-e6e0-46f7-8b38-1ffca1537d82",
+                    "species": "PetChibiMissFortune"
+                },
+                "level": 9,
+                "openid": "H86lQGcfL9ruxA+ZpSQKxYOY4k6LS3a03mTW89J2kaQ=",
+                "active_trait_num": 4,
+                "game_score": 6,
+                "piece_list_price": 111,
+                "augmentsStr": "",
+                "blood": 0,
+                "head_icon_id": "127677",
+                "players_eliminated": 0,
+                "time_eliminated": 1560.4825439453125,
+                "areaId": 3,
+                "piece_list": [
+                    {
+                        "name": "",
+                        "base_price": 1,
+                        "star_num": 3,
+                        "id": 0,
+                        "character_id": "TFT16_Illaoi",
+                        "piece_price": 9,
+                        "items": [],
+                        "itemNames": [],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 2,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_TwistedFate",
+                        "piece_price": 6,
+                        "items": [],
+                        "itemNames": [
+                            "TFTEventER_Item_MikaelsCrucible",
+                            "TFT_Item_NeedlesslyLargeRod"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 2,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Graves",
+                        "piece_price": 6,
+                        "items": [],
+                        "itemNames": [],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 3,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Nautilus",
+                        "piece_price": 9,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_DragonsClaw",
+                            "TFT_Item_WarmogsArmor"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 3,
+                        "star_num": 3,
+                        "id": 0,
+                        "character_id": "TFT16_Gangplank",
+                        "piece_price": 27,
+                        "items": [],
+                        "itemNames": [
+                            "TFT9_Item_OrnnHorizonFocus",
+                            "TFT_Item_InfinityEdge"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_MissFortune",
+                        "piece_price": 12,
+                        "items": [],
+                        "itemNames": [
+                            "TFT16_Item_Bilgewater_FirstMatesFlintlock",
+                            "TFT_Item_TearOfTheGoddess"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Fizz",
+                        "piece_price": 12,
+                        "items": [],
+                        "itemNames": [
+                            "TFT_Item_GuinsoosRageblade",
+                            "TFT_Item_Bloodthirster",
+                            "TFT_Item_Leviathan"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 5,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_TahmKench",
+                        "piece_price": 15,
+                        "items": [],
+                        "itemNames": [
+                            "TFTEventER_Item_RunicBulwark",
+                            "TFT5_Item_IonicSparkRadiant",
+                            "TFT_Item_WarmogsArmor"
+                        ],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 5,
+                        "star_num": 2,
+                        "id": 0,
+                        "character_id": "TFT16_Volibear",
+                        "piece_price": 15,
+                        "items": [],
+                        "itemNames": [
+                            "TFT16_Item_BilgewaterEmblemItem",
+                            "TFT_Item_TitansResolve"
+                        ],
+                        "chosen": ""
+                    }
+                ],
+                "total_damage_to_players": 48,
+                "nickname": "彼奇堡丶泡芙老师#67153",
+                "gold_left": 0,
+                "total_trait_num": 11,
+                "game_rank_list": [
+                    {
+                        "tier": 255,
+                        "turbo_rank_title": "",
+                        "league_points": 0,
+                        "rank": 0
+                    }
+                ],
+                "ranking": 7
+            },
+            {
+                "traits": [],
+                "companion": {
+                    "skin_id": 2,
+                    "content_id": "2f6b20eb-94c0-4de1-96c8-bd46653ecb97",
+                    "species": "PetChibiSeraphine"
+                },
+                "level": 4,
+                "openid": "B/chu45K+uQAtrXmKQptC6pcAFcJywPu3mTW89J2kaQ=",
+                "active_trait_num": 0,
+                "game_score": 7,
+                "piece_list_price": 10,
+                "augmentsStr": "",
+                "blood": 0,
+                "head_icon_id": "1",
+                "players_eliminated": 0,
+                "time_eliminated": 604.7637329101562,
+                "areaId": 3,
+                "piece_list": [
+                    {
+                        "name": "",
+                        "base_price": 2,
+                        "star_num": 1,
+                        "id": 0,
+                        "character_id": "TFT16_Tristana",
+                        "piece_price": 2,
+                        "items": [],
+                        "itemNames": [],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 1,
+                        "id": 0,
+                        "character_id": "TFT16_Garen",
+                        "piece_price": 4,
+                        "items": [],
+                        "itemNames": [],
+                        "chosen": ""
+                    },
+                    {
+                        "name": "",
+                        "base_price": 4,
+                        "star_num": 1,
+                        "id": 0,
+                        "character_id": "TFT16_BelVeth",
+                        "piece_price": 4,
+                        "items": [],
+                        "itemNames": [],
+                        "chosen": ""
+                    }
+                ],
+                "total_damage_to_players": 0,
+                "nickname": "寂寞不爱孤独#73378",
+                "gold_left": 67,
+                "total_trait_num": 6,
+                "game_rank_list": [
+                    {
+                        "tier": 255,
+                        "turbo_rank_title": "",
+                        "league_points": 0,
+                        "rank": 0
+                    }
+                ],
+                "ranking": 8
+            }
+        ],
+        "end_time": "1789396248",
+        "game_match_type": 8,
+        "game_id": "p8WZiIU1frX/2BeTNqtU2g=="
+    }
+}

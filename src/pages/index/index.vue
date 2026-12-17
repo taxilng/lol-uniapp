@@ -1436,7 +1436,11 @@ async function getHistorys(searchType = "history", searchRange = "all") {
           };
         });
         // console.log("我来试试", newData);
-        newData = handlerMergeOld(newData);
+        // 批量查询（总胜场/总胜率/总Carry/黑胜场/黑Carry）按「数据合并」配置合并账号；
+        // 在线查询写入在线时间 tab，不合并，每个查询到的账号各占一行
+        if (searchType === "history") {
+          newData = handlerMergeOld(newData);
+        }
         const myTableData =
           searchType === "history" ? tableData1.value : tableDataOnline.value;
         newData.forEach(y => {

@@ -934,6 +934,9 @@ const lesoHasMore = ref(true);
 // 首次进入时列表是查询流程按 size=20 预拉的，先本地裁剪到 pageSize 作为第 1 页；
 // 一旦翻页/换条数走过接口，列表本身就是「恰好一页」，直接整段渲染。
 const lesoRealFetched = ref(false);
+// 地址1~3（本地切片分页）首屏全量展开：进入列表时把已加载的全部战绩（如 25 条）
+// 一次展示在第 1 页，上下滑动查看；点「下一页」或换每页条数后回到原有分页逻辑。
+const firstPageExpanded = ref(false);
 
 // 真实分页页缓存：page → { matchList, hasMore }，避免翻页时重复调接口消耗查询次数
 // key 格式：`${page}:${size}`，换每页条数后自动失效
@@ -984,6 +987,10 @@ const pagedList = computed(() => {
     return lesoRealFetched.value
       ? activeList.value
       : activeList.value.slice(0, pageSize.value);
+  }
+  // 地址1~3 首屏：已加载的战绩（含合并后的数据，如 25 条）一次性全展示，不分页切片
+  if (!firstPageExpanded.value && currentPage.value === 1) {
+    return activeList.value;
   }
   return activeList.value.slice(pageStart.value, pageStart.value + pageSize.value);
 });
@@ -1219,6 +1226,8 @@ async function goPage(target) {
       return;
     }
   }
+  // 首屏是「全量展开」状态，翻页成功后回到原有本地分页逻辑
+  firstPageExpanded.value = true;
   currentPage.value = target;
 }
 
@@ -1238,6 +1247,8 @@ async function onPageSizeChange(event) {
     await ensureLoaded(size);
   }
   pageSize.value = size;
+  // 换每页条数后不再全量展开，按新的每页条数正常分页
+  firstPageExpanded.value = true;
   currentPage.value = 1;
 }
 

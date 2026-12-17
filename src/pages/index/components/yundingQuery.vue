@@ -567,17 +567,22 @@ async function getHistoryOne() {
   }
   const sign = getSign();
   loading.value = true;
-  searchPlayerAll({
-    nickname: userInfo.value.nickname,
-    allCount: userInfo.value.num,
-    areaId: userInfo.value.areaId,
-    areaName: userInfo.value.areaName,
-    filter: userInfo.value.competitionType,
-    modelId: "2",
-    seleMe: 1,
-    openId: "",
-    ...sign,
-  })
+  // 云顶查询不展示资产信息，跳过 findSkinListInfoAll 请求以提升查询速度
+  searchPlayerAll(
+    {
+      nickname: userInfo.value.nickname,
+      allCount: userInfo.value.num,
+      areaId: userInfo.value.areaId,
+      areaName: userInfo.value.areaName,
+      filter: userInfo.value.competitionType,
+      modelId: "2",
+      seleMe: 1,
+      openId: "",
+      ...sign,
+    },
+    undefined,
+    { skipAssets: true }
+  )
     .then(resp => {
       loading.value = false;
       const res = resp.data;

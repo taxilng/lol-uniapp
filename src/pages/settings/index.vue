@@ -59,15 +59,19 @@
             v-for="(row, index) in tableUsers"
             :key="row.value"
             :class="{ 'table-row-dragging': draggingIndex === index }"
-            @touchstart="onRowPressStart(row, index, $event)"
-            @touchmove.stop="onRowPressMove($event)"
-            @touchend="onRowPressEnd($event)"
-            @touchcancel="onRowPressEnd($event)"
             @mousedown="onRowMouseDown(row, index, $event)"
             @mousemove="onRowMouseMove($event)"
             @mouseup="onRowMouseUp($event)"
           >
-            <view class="flex-1 table-name">
+            <!-- 只有昵称区接管触摸（长按拖动排序），显示/删除两列不拦手势，
+                 这样在开关、删除按钮上以及列表空白处都能正常上下滑动页面 -->
+            <view
+              class="flex-1 table-name"
+              @touchstart="onRowPressStart(row, index, $event)"
+              @touchmove="onRowPressMove($event)"
+              @touchend="onRowPressEnd($event)"
+              @touchcancel="onRowPressEnd($event)"
+            >
               <text class="table-name-text" @click.stop="copyRowNickname(row)">
                 {{ row.label }}
               </text>
@@ -79,14 +83,11 @@
                 {{ copiedTip === row.value ? "已复制" : "点击复制" }}
               </text>
             </view>
-            <view class="w-20 flex justify-center" @touchstart.stop>
-              <uv-switch
-                v-model="row.visible"
-                size="20"
-                @change="onVisibleChange(row)"
-              ></uv-switch>
+            <!-- 整格可点：小程序里 20px 的开关本体太小，容易点不中 -->
+            <view class="w-20 flex justify-center" @click="toggleRowVisible(row)">
+              <uv-switch :model-value="row.visible" size="20"></uv-switch>
             </view>
-            <view class="w-20 flex justify-center" @touchstart.stop>
+            <view class="w-20 flex justify-center">
               <uv-button
                 size="small"
                 type="error"
@@ -1848,6 +1849,12 @@ function initUserTable() {
 }
 
 // 显示开关：只控制批量查询下拉的 options，不影响勾选状态
+// 整格点击由 toggleRowVisible 接管，开关本身只做展示（拿不到点击时也不影响切换）
+function toggleRowVisible(row) {
+  row.visible = !row.visible;
+  onVisibleChange(row);
+}
+
 function onVisibleChange(row) {
   let visibleList = readJsonStorage("batchVisibleUserList", null);
   if (!Array.isArray(visibleList)) {
