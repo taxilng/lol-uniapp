@@ -1316,23 +1316,20 @@ export function getBaseUrl() {
  * 当前环境实际生效的接口地址下标。
  *
  * 设置页「接口地址」下拉里，部分地址按平台/环境隐藏了（见 utils/area.js 的 hidden 标记）：
- * - 地址7：全平台可见
+ * - 地址7/地址8：云函数新增来源校验，暂时隐藏
  * - 地址6：微信小程序端不可见
  * - 地址5：正式打包的 H5 不可见
  *
- * 但存储里可能还留着旧下标（例如小程序之前选过地址6，正式包隐藏了地址7），
- * 这里统一回退到默认地址8（掌盟）并顺手修正 storage，
+ * 但存储里可能还留着旧下标（例如之前选过地址7/8），
+ * 这里统一回退到默认地址1并顺手修正 storage，
  * 避免线上继续悄悄走被隐藏的线路。
  */
-// 默认接口地址下标：优先取「地址8 · 掌盟」，找不到时回退到 0（地址1）
-const DEFAULT_BASE_INDEX = (() => {
-  const i = baseUrlList.findIndex(item => item?.name === "地址8");
-  return i >= 0 ? i : 0;
-})();
+// 默认接口地址下标：地址7/8 已隐藏，回退到 0（地址1）
+const DEFAULT_BASE_INDEX = 0;
 
 export function getVisibleBaseUrlIndex() {
   const raw = uni.getStorageSync("baseUrl");
-  // storage 为空（用户从未选过地址）→ 使用默认地址8
+  // storage 为空（用户从未选过地址）→ 使用默认地址1
   if (raw === "" || raw === undefined || raw === null) {
     return DEFAULT_BASE_INDEX;
   }
@@ -1361,9 +1358,9 @@ export function isNewChainBase(name) {
   );
 }
 
-// 接口地址名称（统一取设置页 baseUrl 下标，默认「地址8」）
+// 接口地址名称（统一取设置页 baseUrl 下标，默认「地址1」）
 export function getBatchBaseUrlName() {
-  return baseUrlList?.[getVisibleBaseUrlIndex()]?.name ?? "地址8";
+  return baseUrlList?.[getVisibleBaseUrlIndex()]?.name ?? "地址1";
 }
 
 // 一次性迁移：2026-12-06 接口地址重排（原地址5→地址3、原地址3→地址4、原地址4→地址5），

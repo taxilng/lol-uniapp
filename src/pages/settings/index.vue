@@ -150,39 +150,8 @@
               <uv-icon name="arrow-right" color="#94a3b8"></uv-icon>
             </template>
           </uv-form-item>
-          <!-- #ifdef MP-WEIXIN || APP-PLUS -->
-          <uv-form-item
-            v-if="haitunDirectEnabled"
-            label="地址8 AppSecret"
-            borderBottom
-          >
-            <uv-input
-              v-model="haitunMiniAppSecretInput"
-              type="text"
-              placeholder="填写微信小程序 AppSecret"
-              border="none"
-              clearable
-            ></uv-input>
-          </uv-form-item>
-          <!-- #endif -->
+          <!-- 地址7/地址8 已隐藏（云函数来源校验失效），AppSecret 输入区域暂时不展示 -->
         </uv-form>
-        <!-- #ifdef MP-WEIXIN || APP-PLUS -->
-        <view v-if="haitunDirectEnabled" class="action-row">
-          <uv-button
-            size="small"
-            type="primary"
-            text="保存 AppSecret"
-            @click="saveHaitunMiniAppSecret"
-          ></uv-button>
-          <uv-button
-            size="small"
-            type="error"
-            :plain="true"
-            text="清除 AppSecret"
-            @click="clearHaitunMiniAppSecretInput"
-          ></uv-button>
-        </view>
-        <!-- #endif -->
       </view>
     </view>
 
@@ -1131,7 +1100,7 @@ function deleteCzjAccount(acc) {
     content: `确定删除账号 ${acc.name} 吗？`,
     success: ({ confirm }) => {
       if (!confirm) return;
-      removeCzjAccount(acc.name);
+      removeCjAccount(acc.name);
       delete czjAccountCache.value[acc.name];
       buildCzjRows(getCzjCurrentAccount(), false);
       getStorageStr();
@@ -1311,15 +1280,14 @@ function modeconfirm4(e) {
   getStorageStr();
 }
 
-const baseUrl = ref("地址8");
+const baseUrl = ref("地址1");
 function initBaseUrl() {
   // 当前存储的地址若在当前环境被隐藏，getVisibleBaseUrlIndex() 会回退并修正 storage
   const idx = getVisibleBaseUrlIndex();
   baseUrl.value =
     visibleBaseUrlList.find(item => item.index === idx)?.label ??
-    visibleBaseUrlList.find(item => item.name === "地址8")?.label ??
     visibleBaseUrlList[0]?.label ??
-    "地址8";
+    "地址1";
 }
 
 const haitunMiniAppSecretInput = ref("");

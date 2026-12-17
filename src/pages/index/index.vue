@@ -346,7 +346,7 @@ const userInfo = ref({
   competitionTypeName: "全部比赛",
   queueId: 0,
   dateRange: "",
-  batchBaseUrl: "地址8",
+  batchBaseUrl: "地址1",
 });
 
 // 地址5（峡谷查个分）/ 地址6（吾玩战绩）在底层请求做了 2 秒防封间隔，

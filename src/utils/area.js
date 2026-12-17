@@ -488,8 +488,11 @@ export const jccBase = `https://cha.888mb.cn`;
  */
 const IS_DEV_BUILD = !!(import.meta.env && import.meta.env.DEV);
 
-// 地址7（我的战绩小助手 · 最近40场）：全平台可见
-const HIDE_ADDR7 = false;
+// 地址7（我的战绩小助手 · 最近40场）：云函数新增来源校验，HTTP API 调用全部被拒，暂时隐藏
+const HIDE_ADDR7 = true;
+
+// 地址8（掌盟完整历史）：同走 lol-zhangmeng-api 云函数，同样被拒，暂时隐藏
+const HIDE_ADDR8 = true;
 
 // 地址6（吾玩战绩）：微信小程序端隐藏，H5 / APP 可见
 // #ifdef MP-WEIXIN
@@ -562,7 +565,12 @@ export const baseUrlList = [
     value: haitunBase,
     hidden: HIDE_ADDR7,
   },
-  { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
+  {
+    name: "地址8",
+    label: "地址8 · 掌盟",
+    value: haitunHistoryBase,
+    hidden: HIDE_ADDR8,
+  },
   { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
 ];
 // #endif
@@ -581,7 +589,12 @@ export const baseUrlList = [
     value: haitunBase,
     hidden: HIDE_ADDR7,
   },
-  { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
+  {
+    name: "地址8",
+    label: "地址8 · 掌盟",
+    value: haitunHistoryBase,
+    hidden: HIDE_ADDR8,
+  },
   { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
 ];
 // #endif
@@ -600,7 +613,12 @@ export const baseUrlList = [
     value: haitunBase,
     hidden: HIDE_ADDR7,
   },
-  { name: "地址8", label: "地址8 · 掌盟", value: haitunHistoryBase },
+  {
+    name: "地址8",
+    label: "地址8 · 掌盟",
+    value: haitunHistoryBase,
+    hidden: HIDE_ADDR8,
+  },
   { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
 ];
 // #endif
