@@ -753,8 +753,9 @@ const historyStore = userHistoryStore();
 function handleOpenHistory() {
   if (!editStatus.value) {
     historyStore.setHistoryList(item.value);
+    // fromTab：记录从首页哪个 tab 进入，列表页刷新时据此决定是否同步在线时间数据
     navigateToWithLimit({
-      url: `/pages/history/index?nameInfoNew=${encodeURIComponent(item.value?.nameInfoNew ?? "")}`,
+      url: `/pages/history/index?nameInfoNew=${encodeURIComponent(item.value?.nameInfoNew ?? "")}&fromTab=${encodeURIComponent(activeTab.value?.value ?? "")}`,
     });
   }
 }

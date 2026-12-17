@@ -13,8 +13,8 @@
           </view>
           
 
-          <view class="ml-2 flex-1">
-            <view class="font-medium flex items-center leading-none">
+          <view class="ml-2 min-w-0 flex-1">
+            <view class="font-medium flex flex-wrap items-center leading-none">
               <uv-tooltip
                 class="text-base"
                 color="#000"
@@ -53,7 +53,11 @@
               v-html="normalizeRecordHtml(recordData.messageDetail)"
             ></view>
           </view>
-          <view class="ml-2 p-2" v-if="recordData.list" @click="refreshRecords">
+          <view
+            class="ml-2 p-2 shrink-0"
+            v-if="recordData.list || recordData.effectiveCompetition || recordData.data"
+            @click="refreshRecords"
+          >
             <uv-icon name="moments" color="#2979ff" size="28"></uv-icon>
           </view>
         </view>
@@ -562,15 +566,19 @@ function refreshRecords() {
   allCount.value = 10;
   noMoreData.value = false;
   currentPage.value = 1;
+  // 刷新后重新按「首屏全量展开」展示第一页
+  firstPageExpanded.value = false;
+  // 只有从在线时间 tab 进入的列表，刷新才同步在线时间数据
+  const syncOnline = isOnlineEntry.value;
   if (isRealPaging.value) {
-    fetchLesoRealPage(1, pageSize.value, true);
+    fetchLesoRealPage(1, pageSize.value, true, syncOnline);
     return;
   }
   if (isLesoOrCzjBase()) {
-    update3(true);
+    update3(true, syncOnline);
     return;
   }
-  updateRecord();
+  updateRecord(false, syncOnline);
 }
 
 const allCount = ref(10);
@@ -657,7 +665,7 @@ function hideBrokenIcon(e) {
 }
 
 // 接口3 列表更新
-async function update3(init) {
+async function update3(init, syncOnline = true) {
   const baseName = getBatchBaseUrlName();
   if (!isNewChainBase(baseName)) return;
   // 首次刷新可以没有 puuid，由地址4/5根据玩家名和标签解析；
@@ -744,7 +752,8 @@ async function update3(init) {
         );
       }
       // 接口3/4 的在线查询与接口1/2/5 共用 lolOnline 缓存，按 nameInfoNew 替换/追加
-      saveLolOnlineCache(recordData.value);
+      // 仅在线时间入口的刷新需要同步在线时间，其他 tab 进入保持原在线时间数据
+      if (syncOnline) saveLolOnlineCache(recordData.value);
       persistLolRecord();
     } else {
       // 滚动加载：按页增量拉取（每页 20 场）
@@ -868,10 +877,17 @@ async function update3(init) {
   }
 }
 
+// 从首页哪个 tab 进入（onlineTimeOld/onlineTime 即在线时间）：
+// 只有在线时间入口刷新时才同步更新在线时间数据，其他 tab 进入刷新不动原在线时间
+const entryTab = ref("");
+const isOnlineEntry = computed(() =>
+  ["onlineTimeOld", "onlineTime"].includes(entryTab.value)
+);
 // F5 刷新兜底：URL 带 nameInfoNew 且 pinia 数据为空时，从「lol」本地缓存恢复记录；
 // 缓存也没有（换设备/清缓存/名字被多次编码）就直接按 URL 里的名字回源查一次
 const pendingUrlName = ref("");
 onLoad(query => {
+  entryTab.value = safeDecodeName(query?.fromTab ?? "");
   if (historyStore.historyList?.nameInfoNew || !query?.nameInfoNew) return;
   const name = safeDecodeName(query.nameInfoNew);
   const restored =
@@ -1008,7 +1024,7 @@ watch(totalPages, value => {
  * 只替换 list（保留头像/段位/统计等 base 信息），详情索引按当前页从 0 开始。
  * 注意：地址6（吾玩）的页码是 0 基，故传 target - 1。
  */
-async function fetchLesoRealPage(target, size, isRefresh = false) {
+async function fetchLesoRealPage(target, size, isRefresh = false, syncOnline = true) {
   if (pageLoading.value) return;
   const [gameName, tagLine] = (recordData.value.nameInfoNew ?? "").split("#");
   if (!recordData.value.puuid || !gameName) return;
@@ -1146,8 +1162,8 @@ async function fetchLesoRealPage(target, size, isRefresh = false) {
     currentPage.value = target;
     lesoRealFetched.value = true;
     // 刷新后把新数据写回 lolOnline 缓存（在线时间 tab），保证返回首页后
-    // 在线时间 tab 能看到刷新后的最新在线状态，用户最新在线时间排在前面
-    saveLolOnlineCache(recordData.value);
+    // 在线时间 tab 能看到刷新后的最新在线状态；非在线时间入口的刷新不写，保持原数据
+    if (syncOnline) saveLolOnlineCache(recordData.value);
     persistLolRecord();
     historyStore.setHistoryList(recordData.value);
   } catch (error) {
@@ -1306,7 +1322,7 @@ function persistLolRecord() {
   }
 }
 
-function updateRecord(skipAssets = false) {
+function updateRecord(skipAssets = false, syncOnline = true) {
   const userHistory = historyStore.historyList ?? {};
   const areaName = areaMap[userHistory.areaId]?.name || userHistory.regionName || "";
   loading.value = true;
@@ -1353,7 +1369,8 @@ function updateRecord(skipAssets = false) {
 
       // 先取出已缓存的 lolOnline，再按 nameInfoNew 更新对应项后保存
       // 不能用 openId 匹配：同一账号不同大区的 openId 相同，会互相覆盖
-      saveLolOnlineCache(newData, userHistory.nameInfoNew);
+      // 只有从在线时间 tab 进入的列表刷新，才需要更新在线时间数据
+      if (syncOnline) saveLolOnlineCache(newData, userHistory.nameInfoNew);
       persistLolRecord();
 
       uni.showToast({

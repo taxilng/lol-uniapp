@@ -21,8 +21,8 @@
           />
         </view>
 
-        <view class="ml-2 flex-1">
-          <view class="font-medium flex items-center">
+        <view class="ml-2 min-w-0 flex-1">
+          <view class="font-medium flex flex-wrap items-center">
             <uv-tooltip
               class="text-base"
               color="#000"
@@ -44,6 +44,13 @@
             class="message-detail text-xs"
             v-html="renderImg(recordData.messageDetail)"
           ></view>
+        </view>
+        <view
+          class="ml-2 p-2 shrink-0"
+          v-if="recordData.name || recordData.data?.length"
+          @click.stop="refreshTft"
+        >
+          <uv-icon name="moments" color="#2979ff" size="28"></uv-icon>
         </view>
       </view>
 
@@ -160,7 +167,7 @@ import {
 import { getCzjTftMatch, czjFetchYundingRecord } from "@/api/czj";
 import { getLesoTftMatch, lesoFetchYundingRecord } from "@/api/leso";
 import { getJccTftMatch, jccFetchYundingRecord } from "@/api/jcc";
-import { getHaitunTftMatch } from "@/api/haitunAdapter";
+import { getHaitunTftMatch, haitunFetchYundingRecord } from "@/api/haitunAdapter";
 import { areaMap, levelConfig, platformMap } from "@/utils/area.js";
 import screenshot from "@/utils/screenshot";
 import { userHistoryStore } from "@/stores/userHistory";
@@ -645,6 +652,45 @@ function renderImg(messageDetail) {
 
 const loading = ref(false);
 
+// 刷新列表：回到第一页，调用「查询第一页」的接口重新拉取
+async function refreshTft() {
+  if (pageLoading.value || loading.value) return;
+  currentPage.value = 1;
+  hasMore.value = true;
+  lesoHasMore.value = true;
+  lesoRealFetched.value = false;
+  clearPageCache();
+  // 地址4/5/6/9：接口支持分页，直接重新请求第一页
+  if (isLesoRealPaging.value) {
+    await fetchLesoTftRealPage(1);
+    return;
+  }
+  // 地址7/8：云顶历史接口只回最近 10 场，重新拉这一页即可
+  if (recordData.value.__haitunTft) {
+    const { name, tagLine, areaId } = recordData.value;
+    if (!name) return;
+    pageLoading.value = true;
+    try {
+      const next = await haitunFetchYundingRecord({
+        gameName: name,
+        tagLine,
+        areaId,
+        count: pageSize.value,
+      });
+      applyFetchedRecord(next);
+      hasMore.value = false;
+      lesoHasMore.value = false;
+    } catch (error) {
+      uni.showToast({ title: error?.message || "刷新失败", icon: "none" });
+    } finally {
+      pageLoading.value = false;
+    }
+    return;
+  }
+  // 地址1/2/3：用查询第一页的接口重新拉取
+  updateRecord();
+}
+
 function updateRecord() {
   if (
     recordData.value.__wuwanTft ||
@@ -656,8 +702,10 @@ function updateRecord() {
     // 云顶战绩不支持在原页面重新拉取，名称处已提供点击复制昵称
     return;
   }
-  const userHistory = historyStore.historyList ?? {};
-  const { name: areaName } = areaMap[userHistory.areaId];
+  // 刷新场景下 store 可能为空（数据从 localStorage 恢复），回退到当前页面数据
+  const stored = historyStore.historyList;
+  const userHistory = stored?.nameInfoNew ? stored : recordData.value || {};
+  const { name: areaName } = areaMap[userHistory.areaId] ?? {};
   loading.value = true;
   searchPlayerAll({
     nickname: userHistory.nameInfoNew?.replace("#", "*~*~*"),

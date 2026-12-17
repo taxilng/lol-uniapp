@@ -175,12 +175,12 @@ function handlerData(source, dataRange, battleInfo, noFilter) {
   const startTime = titleTime.startsWith("20")
     ? titleTime.slice(0, 10)
     : titleTime.slice(0, 5);
-  // 列表展示口径：重开局、时长 <180 秒的对局也展示（与地址4~9 一致），
-  // 这里只排除无标题的无效数据和人机局
+  // 列表展示口径：人机、重开局、时长 <180 秒的对局都展示（与地址4~9 一致），
+  // 这里只排除无标题的无效数据
   let effectiveCompetition =
     noFilter === "unfilteredRestart"
       ? source.filter(v => v.gameId)
-      : source.filter(v => v.title && !v.title?.includes("人机"));
+      : source.filter(v => v.title);
 
   // console.log("有效局", effectiveCompetition);
   if (dataRange?.before) {
@@ -197,19 +197,20 @@ function handlerData(source, dataRange, battleInfo, noFilter) {
       );
     });
   }
-  // 统计口径：重开局 + 时长 <180 秒的对局只展示、不参与统计（与地址4~9 一致）。
+  // 统计口径：人机 + 重开局 + 时长 <180 秒的对局只展示、不参与统计（与地址4~9 一致）。
   // 旧链路对局没有 gameDuration，时长从 title 的「用时X分Y秒」解析，解析不到视为有效局
   const isRemakeGame = v => String(v?.title ?? "").includes("重开局");
+  const isBotGame = v => String(v?.title ?? "").includes("人机");
   const gameDurationOf = v => {
     const match = String(v?.title ?? "").match(/用时(?:(\d+)分)?(\d+)秒/);
     return match ? Number(match[1] || 0) * 60 + Number(match[2]) : NaN;
   };
   const countedCompetition = effectiveCompetition.filter(v => {
-    if (isRemakeGame(v)) return false;
+    if (!v?.title || isRemakeGame(v) || isBotGame(v)) return false;
     const duration = gameDurationOf(v);
     return !Number.isFinite(duration) || duration > 180;
   });
-  // 跳详情页需要的 openId/areaId 对全部对局（含重开局、短局）都要补上
+  // 跳详情页需要的 openId/areaId 对全部对局（含人机、重开局、短局）都要补上
   effectiveCompetition.forEach(v => {
     v.openId = battleInfo.openId;
     v.areaId = battleInfo.areaId;
