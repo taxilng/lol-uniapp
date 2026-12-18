@@ -12,7 +12,10 @@
   >
     <view class="settings-header">
       <view class="settings-header-copy">
-        <text class="settings-title">设置</text>
+        <view class="settings-title-row">
+          <text class="settings-title">设置</text>
+          <text class="settings-version">{{ appVersion }}</text>
+        </view>
         <text class="settings-subtitle">管理查询偏好、账号和本地数据</text>
       </view>
       <view
@@ -948,6 +951,10 @@ import {
   isDebugEnabled,
   setDebugEnabled,
 } from "@/utils/debugConsole";
+// 构建时由 vite.config.js 从 src/manifest.json 的 versionName 注入
+/* global __APP_VERSION__ */
+const appVersion =
+  typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "";
 
 // APP 端拿不到页面 WebView 的 document 事件，把真实触摸转报给验证码风控
 function trackWuwanTouch(kind, event) {
@@ -2641,6 +2648,18 @@ function backups() {
   padding: 24px 20px 40px;
   color: #0f172a;
   background: #f8fafc;
+}
+
+.settings-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.settings-version {
+  font-size: 12px;
+  line-height: 18px;
+  color: #94a3b8;
 }
 
 .settings-header {

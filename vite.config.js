@@ -1,7 +1,25 @@
+import fs from "node:fs";
+import path from "node:path";
 import { defineConfig } from "vite";
 import tailwindcss from "tailwindcss";
 import uni from "@dcloudio/vite-plugin-uni";
 import uniTailwind from "@uni-helper/vite-plugin-uni-tailwind";
+
+// 版本号统一从 src/manifest.json 的 versionName 读取，构建时注入
+function readManifestVersionName() {
+  try {
+    const manifestPath = path.resolve(process.cwd(), "src/manifest.json");
+    const raw = fs.readFileSync(manifestPath, "utf8");
+    const cleaned = raw
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+    const version = JSON.parse(cleaned)?.versionName;
+    return typeof version === "string" ? version.trim() : "";
+  } catch (error) {
+    console.warn("[manifest] 读取 versionName 失败", error);
+    return "";
+  }
+}
 
 const isMpWeixin = process.env.UNI_PLATFORM === "mp-weixin";
 // 手机调试防打断模式（dev:h5:stable）：关闭 HMR 后，其他会话保存文件、
@@ -54,6 +72,9 @@ const requestLoggerPlugin = {
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [uni(), uniTailwind(), stripClientPlugin, requestLoggerPlugin],
+  define: {
+    __APP_VERSION__: JSON.stringify(readManifestVersionName()),
+  },
   publicDir: "public",
   build: isMpWeixin
     ? {
