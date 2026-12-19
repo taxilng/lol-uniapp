@@ -39,7 +39,7 @@
               {{ rankEloLoading ? "隐藏分" : dataRankEloNum }}
             </view>
             <view class="mt-1 text-xs">
-              在线时间: {{ recordData.onlineInfo }}
+              在线时间: {{ displayOnlineInfo }}
             </view>
             <PlayerAssets
               v-if="recordData.assets"
@@ -423,6 +423,69 @@ const historyStore = userHistoryStore();
 const dataRankEloNum = ref("");
 
 const recordData = ref({});
+// onlineInfo 为空时，用最后一场战绩的结束时间兜底展示在线时间
+const displayOnlineInfo = computed(() => {
+  const data = recordData.value || {};
+  if (data.onlineInfo) return data.onlineInfo;
+  const list = Array.isArray(data.list)
+    ? data.list
+    : Array.isArray(data.effectiveCompetition)
+    ? data.effectiveCompetition
+    : Array.isArray(data.data)
+    ? data.data
+    : [];
+  let latestEndTime = 0;
+  list.forEach(item => {
+    if (!item) return;
+    let end = 0;
+    const start = Number(item.gameStartTimestamp ?? item.gameCreation ?? 0);
+    if (start) {
+      end = item.gameEndTimestamp
+        ? Number(item.gameEndTimestamp)
+        : start + (Number(item.gameDuration) || 0) * 1000;
+    }
+    // 地址1-3 旧链路：没有时间戳，只有 titleTime（开赛时间，缺年份）和 title 里的用时
+    if (!end && item.titleTime) {
+      const match = String(item.titleTime).match(
+        /(?:(\d{4})-)?(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{2}):(\d{2})/
+      );
+      if (match) {
+        const now = new Date();
+        const year = match[1] ? Number(match[1]) : now.getFullYear();
+        const startDate = new Date(
+          year,
+          Number(match[2]) - 1,
+          Number(match[3]),
+          Number(match[4]),
+          Number(match[5]),
+          Number(match[6])
+        );
+        // 没带年份且算出来晚于当前时间，说明是跨年的上一年战绩
+        if (!match[1] && startDate.getTime() > now.getTime() + 86400000) {
+          startDate.setFullYear(year - 1);
+        }
+        let duration = Number(item.gameDuration) || 0;
+        if (!duration) {
+          const durationMatch = String(item.title || "").match(
+            /用时(?:(\d+)分)?(\d+)秒/
+          );
+          if (durationMatch) {
+            duration =
+              (Number(durationMatch[1]) || 0) * 60 +
+              Number(durationMatch[2] || 0);
+          }
+        }
+        end = startDate.getTime() + duration * 1000;
+      }
+    }
+    if (!end && item.end_time) {
+      const raw = Number(item.end_time);
+      end = raw > 1e12 ? raw : raw * 1000;
+    }
+    if (end > latestEndTime) latestEndTime = end;
+  });
+  return latestEndTime ? parseTime(latestEndTime) : "";
+});
 const router = useRouter();
 const shareLoading = ref(false);
 // console.log(recordData.value);

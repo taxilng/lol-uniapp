@@ -23,59 +23,8 @@
       </view>
     </view>
 
-    <!-- 我的阵容 -->
-    <view class="mx-2 mt-2 p-3 bg-white shadow-md rounded-lg">
-      <view class="font-semibold mb-2">
-        我的阵容
-        <text class="ml-1 text-xs text-gray-500">
-          {{ me?.name || '' }}{{ me?.tagLine ? `#${me.tagLine}` : '' }}
-        </text>
-      </view>
-      <view class="flex flex-wrap gap-2">
-        <view
-          v-for="trait in me?.traits || []"
-          :key="trait.id"
-          class="flex items-center bg-slate-100 rounded px-2 py-1"
-        >
-          <img v-if="trait.icon" class="w-5 h-5 mr-1" :src="trait.icon" alt="" />
-          <text class="text-xs">{{ traitName(trait) }}</text>
-          <text class="text-xs text-blue-500 ml-1">{{ trait.units }}</text>
-        </view>
-      </view>
-      <view class="mt-3 flex flex-wrap">
-        <view
-          v-for="(unit, index) in me?.units || []"
-          :key="`${unit.id}-${index}`"
-          class="w-14 mr-2 mb-2"
-        >
-          <view class="relative">
-            <img v-if="unit.icon" class="w-14 h-14 rounded" :src="unit.icon" alt="" :style="{ border: `2px solid ${costBorderColor(unit.cost)}` }" />
-            <text
-              v-if="unit.starLevel"
-              class="absolute bottom-0 text-xs text-yellow-300 px-1 rounded whitespace-nowrap"
-              style="background: rgba(0, 0, 0, 0.6); font-size: 10px; left: 50%; transform: translateX(-50%)"
-            >
-              {{ starText(unit.starLevel) }}
-            </text>
-          </view>
-          <view class="text-xs text-center truncate">{{ unit.name }}</view>
-          <view class="flex justify-center flex-nowrap">
-            <img
-              v-for="(item, itemIndex) in unit.items || []"
-              v-show="item.icon"
-              :key="itemIndex"
-              class="tft-item-lg rounded mt-0.5 shrink-0"
-              :src="item.icon"
-              alt=""
-            />
-          </view>
-        </view>
-      </view>
-    </view>
-
     <!-- 全部玩家 -->
     <view class="mx-2 mt-2 p-3 bg-white shadow-md rounded-lg">
-      <view class="font-semibold mb-1">全部玩家</view>
       <view
         v-for="player in sortedPlayers"
         :key="player.puuid"
@@ -90,9 +39,18 @@
               alt=""
             />
             <view class="min-w-0">
-              <view class="text-sm truncate" @click="handleSelectPlayer(player)">
+              <view
+                class="text-sm truncate"
+                :class="{ 'text-fuchsia-500': player.isMe }"
+                @click="handleSelectPlayer(player)"
+              >
                 {{ player.name }}
-                <text class="text-xs text-gray-400">#{{ player.tagLine }}</text>
+                <text
+                  class="text-xs"
+                  :class="player.isMe ? 'text-fuchsia-500' : 'text-gray-400'"
+                >
+                  #{{ player.tagLine }}
+                </text>
                 <text v-if="player.isMe" class="text-xs text-blue-500 ml-1">我</text>
               </view>
               <view class="text-xs text-gray-500">
@@ -266,12 +224,6 @@ const durationText = computed(() => {
 
 <style scoped>
 /* 装备图标宽度 = 英雄格子宽度 / 3，3 件正好一行铺满、不换行 */
-/* 我的阵容：英雄格子 w-14 = 112rpx → 112 / 3 ≈ 37rpx */
-.tft-item-lg {
-  width: 37rpx;
-  height: 37rpx;
-}
-
 /* 全部玩家：英雄格子 w-10 = 80rpx → 80 / 3 ≈ 26rpx */
 .tft-item-sm {
   width: 26rpx;

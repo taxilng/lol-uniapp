@@ -799,7 +799,7 @@
       </view>
     </view>
 
-    <view class="settings-section settings-section-last">
+    <view class="settings-section">
       <text class="section-label">本地数据</text>
       <view class="settings-list">
         <!-- 缓存管理 -->
@@ -850,6 +850,45 @@
               text="导出"
               @click="exportStorage"
             ></uv-button>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view class="settings-section settings-section-last">
+      <text class="section-label">日志</text>
+      <view class="settings-list">
+        <view class="collapse-trigger" @click="logVisible = !logVisible">
+          <view class="trigger-copy">
+            <text class="trigger-title">更新日志</text>
+            <text class="trigger-hint">
+              {{ appVersion ? `v${appVersion} 更新内容` : "查看版本更新内容" }}
+            </text>
+          </view>
+          <uv-icon
+            :name="logVisible ? 'arrow-down' : 'arrow-right'"
+            size="16"
+            color="#94a3b8"
+          ></uv-icon>
+        </view>
+        <view v-if="logVisible" class="expand-area changelog-area">
+          <view
+            class="changelog-item"
+            v-for="(log, logIndex) in changelogs"
+            :key="logIndex"
+          >
+            <view class="changelog-head">
+              <text class="changelog-version">v{{ log.version }}</text>
+              <text class="changelog-date">{{ log.date }}</text>
+            </view>
+            <view
+              class="changelog-line"
+              v-for="(line, lineIndex) in log.items"
+              :key="lineIndex"
+            >
+              <text class="changelog-dot">•</text>
+              <text class="changelog-text">{{ line }}</text>
+            </view>
           </view>
         </view>
       </view>
@@ -955,6 +994,21 @@ import {
 /* global __APP_VERSION__ */
 const appVersion =
   typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "";
+
+// 更新日志（默认收起，点击展开）
+const logVisible = ref(false);
+const changelogs = [
+  {
+    version: "2.1.31",
+    date: "2026年12月19日",
+    items: [
+      "修复战绩列表点刷新没反应的问题（地址4/6/9 的老缓存数据）",
+      "在线时间拿不到时，改成显示最近一局打完的时间",
+      "云顶详情去掉了「我的阵容」卡片和「全部玩家」标题，自己的昵称改成紫色",
+      "地址1-3 的云顶详情换成和地址4 一样的样式，先用第一份数据把页面显示出来，再用第二份数据补上头像、羁绊和装备图标，打开更快",
+    ],
+  },
+];
 
 // APP 端拿不到页面 WebView 的 document 事件，把真实触摸转报给验证码风控
 function trackWuwanTouch(kind, event) {
@@ -2789,6 +2843,57 @@ function backups() {
 
 .expand-area {
   padding: 0 16px 16px;
+}
+
+.changelog-area {
+  border-top: 1px solid #f1f5f9;
+  padding-top: 12px;
+}
+
+.changelog-item + .changelog-item {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.changelog-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.changelog-version {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1d4ed8;
+}
+
+.changelog-date {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.changelog-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.changelog-dot {
+  flex-shrink: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: #64748b;
+}
+
+.changelog-text {
+  flex: 1;
+  font-size: 13px;
+  line-height: 20px;
+  color: #334155;
+  word-break: break-all;
 }
 
 .table-header {
