@@ -1026,12 +1026,25 @@ watch(totalPages, value => {
  */
 async function fetchLesoRealPage(target, size, isRefresh = false, syncOnline = true) {
   if (pageLoading.value) return;
-  const [gameName, tagLine] = (recordData.value.nameInfoNew ?? "").split("#");
-  if (!recordData.value.puuid || !gameName) return;
   const baseName = getBatchBaseUrlName();
   const isJcc = baseName === "地址9";
   const isWuwan = baseName === "地址6";
-  if (!isJcc && !recordData.value.serverId) return;
+  const [gameName, tagLine] = (recordData.value.nameInfoNew ?? "").split("#");
+  const needServerId = !isJcc && !recordData.value.serverId;
+  // 旧缓存记录可能没带 puuid / serverId：不能直接 return，否则点刷新不会发出任何请求。
+  // 回退到完整解析链路（update3 init）补齐身份并重新拉取数据。
+  if (!recordData.value.puuid || !gameName || needServerId) {
+    if (!gameName) return;
+    await update3(true, syncOnline);
+    const stillMissingIdentity =
+      !recordData.value.puuid ||
+      (needServerId && !recordData.value.serverId);
+    // 翻页场景：补齐身份后继续请求目标页；刷新场景第一页已由 update3 拉完，直接返回
+    if (!isRefresh && target > 1 && !stillMissingIdentity) {
+      return fetchLesoRealPage(target, size, false, syncOnline);
+    }
+    return;
+  }
 
   // 刷新时清空页缓存，确保拿到最新数据
   if (isRefresh) clearLesoPageCache();
