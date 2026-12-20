@@ -41,7 +41,7 @@ import {
 import {
   normalizeLzyumiTftDetail,
   enrichLzyumiTftMatch,
-} from "@/utils/lzyumiTftDetail";
+} from "@/pages/history/lzyumiTftDetail";
 
 const historyStore = userHistoryStore();
 const userHistory = ref({});
