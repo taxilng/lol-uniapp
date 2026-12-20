@@ -999,6 +999,14 @@ const appVersion =
 const logVisible = ref(false);
 const changelogs = [
   {
+    version: "2.1.32",
+    date: "2026年12月20日",
+    items: [
+      "峡谷详情里，开黑队友的名字也标成橙色加粗了（跟列表的「N黑」用的是同一套算法），自己的名字还是紫色",
+      "首页峡谷查询的昵称输入框，清除按钮往左挪了一点，点击区域也加大了，更好按",
+    ],
+  },
+  {
     version: "2.1.31",
     date: "2026年12月19日",
     items: [

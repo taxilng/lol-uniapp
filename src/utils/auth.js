@@ -515,20 +515,23 @@ export function handlerso1Data(source) {
       );
       // 概要链路（地址8）只有自己一名参与者，几黑/徽标/占比无法计算，需隐藏
       const hasFullLineup = v.participants.length > 1;
-      // 本场组队人数（几黑）：自己 + 同队中与本玩家同模式同队出现≥2场的队友
-      const premadeSize = hasFullLineup
-        ? 1 +
-          v.participants.filter((x, i) => {
-          const isYourTeam =
-            (yourIndex < 5 && i < 5) || (yourIndex >= 5 && i >= 5);
-          return (
-            x.puuid &&
-            x.puuid !== source.baseInfo?.puuid &&
-            isYourTeam &&
-            (premadeCoCount[`${v.queueId}_${x.puuid}`] || 0) >= 2
-          );
-        }).length
-        : 0;
+      // 本场开黑队友 puuid（口径与列表「N黑」一致：同模式同队共同出现≥2场）
+      const premadeTeammatePuuids = hasFullLineup
+        ? v.participants
+            .filter((x, i) => {
+              const isYourTeam =
+                (yourIndex < 5 && i < 5) || (yourIndex >= 5 && i >= 5);
+              return (
+                x.puuid &&
+                x.puuid !== source.baseInfo?.puuid &&
+                isYourTeam &&
+                (premadeCoCount[`${v.queueId}_${x.puuid}`] || 0) >= 2
+              );
+            })
+            .map(x => x.puuid)
+        : [];
+      // 本场组队人数（几黑）：自己 + 开黑队友
+      const premadeSize = hasFullLineup ? 1 + premadeTeammatePuuids.length : 0;
       // console.log("你的index", yourIndex);
       const yourMatchPlayers = v.participants
         .map((v, i) => {
@@ -783,6 +786,8 @@ export function handlerso1Data(source) {
         ]),
         haitunAreaId: v.haitunAreaId ?? source?.haitunAreaId,
         premadeSize,
+        // 详情页给开黑队友染色用，与列表「N黑」同一份推算结果
+        premadeTeammatePuuids,
         ...pick(yours, [
           "championId",
           "win",

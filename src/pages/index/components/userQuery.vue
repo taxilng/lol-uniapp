@@ -9,6 +9,7 @@
     >
       <uv-form-item label="召唤师名称" prop="userInfo.nickname" borderBottom>
         <uv-input
+          class="nickname-input"
           v-model="userInfo.nickname"
           placeholder="请输入名称"
           border="none"
@@ -755,3 +756,23 @@ function calculationSessions() {
   }
 }
 </script>
+
+<style lang="scss" scoped>
+/* 峡谷 tab 召唤师名称输入框：清除按钮往左挪，并扩大手机点击热区 */
+.nickname-input {
+  :deep(.uv-input__content__clear) {
+    position: relative;
+    margin-right: 16px; // 与右侧边缘拉开距离，整体往左挪
+    transform: none; // 去掉缩放，灰点保持原来的 20x20 圆形
+  }
+  // 用绝对定位的伪元素向外扩展点击热区（约 44x44），不占布局空间，输入框不会被撑高
+  :deep(.uv-input__content__clear::after) {
+    content: "";
+    position: absolute;
+    top: -12px;
+    right: -12px;
+    bottom: -12px;
+    left: -12px;
+  }
+}
+</style>

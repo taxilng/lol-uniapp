@@ -327,9 +327,9 @@
                       @click="goSO1HistoryList(player)"
                       class="cursor-pointer"
                       :class="{
-                        'text-fuchsia-500': player.riotIdGameName?.includes(
-                          userHistoryDetails1.riotIdGameName,
-                        ),
+                        'text-fuchsia-500': isDetailSelf(player),
+                        'text-orange-400 font-bold':
+                          isPremadeTeammate(player) && !isDetailSelf(player),
                       }"
                     >
                       {{ formatSO1PlayerName(player) }}
@@ -902,6 +902,20 @@ function formatSO1PlayerName(player) {
   return `${name}#${tagline}`;
 }
 
+// 本场开黑队友：直接用列表「N黑」推算时落下的 puuid 结果，保证两处口径一致。
+// 颜色沿用列表的开黑橙（text-orange-400），自己仍是品红，二者不叠加。
+function isPremadeTeammate(player) {
+  const puuids = userHistoryDetails1.value?.premadeTeammatePuuids;
+  return Boolean(
+    player?.puuid && Array.isArray(puuids) && puuids.includes(player.puuid)
+  );
+}
+
+function isDetailSelf(player) {
+  const selfName = userHistoryDetails1.value?.riotIdGameName;
+  return Boolean(selfName && player?.riotIdGameName?.includes(selfName));
+}
+
 function isSO1ControlMax(player) {
   const participants = userHistoryDetails1.value?.participants || [];
   const max = participants.reduce(
@@ -1034,6 +1048,10 @@ onMounted(() => {
               ...full,
               ownerName: userHistoryDetails1.value.ownerName,
               ownerIcon: userHistoryDetails1.value.ownerIcon,
+              // 补全 10 人数据时保留本场开黑队友推算结果，供昵称染色
+              premadeTeammatePuuids:
+                full.premadeTeammatePuuids ??
+                userHistoryDetails1.value.premadeTeammatePuuids,
             };
           }
         } catch (error) {
