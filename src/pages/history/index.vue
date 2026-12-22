@@ -1063,6 +1063,11 @@ const pagedList = computed(() => {
     if (isMergedFirstPage()) {
       return activeList.value;
     }
+    // 首屏全量展开：批量查询预拉了 20 条，进入列表时一次性全部展示，
+    // 翻到第二页后 lesoRealFetched=true，走接口返回的单页数据
+    if (!lesoRealFetched.value && currentPage.value === 1) {
+      return activeList.value;
+    }
     return lesoRealFetched.value
       ? activeList.value
       : activeList.value.slice(0, pageSize.value);
