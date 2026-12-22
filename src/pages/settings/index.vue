@@ -924,6 +924,14 @@ const appVersion =
 const logVisible = ref(false);
 const changelogs = [
   {
+    version: "2.1.34",
+    date: "2026年12月22日",
+    items: [
+      "皮肤/炫彩预览的资产查询接口修复接口报错的问题",
+      "峡谷战绩查询mapOneInfoList:{} 遍历出错的问题",
+    ],
+  },
+  {
     version: "2.1.33",
     date: "2026年12月22日",
     items: [
