@@ -140,16 +140,21 @@ export function getCachedPlayerAssets(openId, areaId) {
 
 // 地址1/2/5 玩家资产：英雄、皮肤、炫彩数量及预览列表
 export async function searchPlayerAssets(
-  { openId, areaId },
+  { openId, areaId, praise },
   baseUrl = getBaseUrl()
 ) {
+  const params = {
+    openId,
+    areaId,
+    ...getSign(),
+  };
+  // 官网请求 findSkinListInfoAll 会带上 battleInfo.praise，缺少时接口会报错
+  if (praise !== undefined && praise !== null && praise !== "") {
+    params.praise = praise;
+  }
   const response = await requestLzyumiGet(
     "/lzyumi/lol/info/findSkinListInfoAll",
-    {
-      openId,
-      areaId,
-      ...getSign(),
-    },
+    params,
     baseUrl
   );
   const payload = parseResponseData(response?.data);
@@ -180,6 +185,7 @@ export const searchPlayerAll = (data, baseUrl = getBaseUrl(), options = {}) =>
         {
           openId,
           areaId: payload?.battleInfo?.areaId ?? data?.areaId,
+          praise: payload?.battleInfo?.praise ?? payload?.praise,
         },
         baseUrl
       );

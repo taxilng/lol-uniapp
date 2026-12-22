@@ -56,6 +56,10 @@ const props = defineProps({
     type: [String, Number],
     default: "",
   },
+  praise: {
+    type: [String, Number],
+    default: "",
+  },
 });
 
 const hasAssets = computed(() =>
@@ -93,6 +97,7 @@ async function openPreview(kind) {
       const assets = await searchPlayerAssets({
         openId: props.openId,
         areaId: props.areaId,
+        praise: props.praise,
       });
       items = kind === "chromas" ? assets.chromaList : assets.skinList;
     } catch (error) {
@@ -107,7 +112,9 @@ async function openPreview(kind) {
   uni.navigateTo({
     url: `/pages/assets/index?kind=${kind}&openId=${encodeURIComponent(
       String(props.openId)
-    )}&areaId=${encodeURIComponent(String(props.areaId))}`,
+    )}&areaId=${encodeURIComponent(
+      String(props.areaId)
+    )}&praise=${encodeURIComponent(String(props.praise ?? ""))}`,
     success: res => {
       res.eventChannel.emit("cachedAssets", items);
     },

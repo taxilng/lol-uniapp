@@ -47,6 +47,7 @@
               :assets="recordData.assets"
               :openId="recordData.openId || recordData.battleInfo?.openId"
               :areaId="recordData.areaId || recordData.battleInfo?.areaId"
+              :praise="recordData.praise ?? recordData.battleInfo?.praise"
             />
             <view
               class="message-detail text-xs"

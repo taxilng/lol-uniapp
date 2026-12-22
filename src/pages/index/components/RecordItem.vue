@@ -192,6 +192,7 @@
         :assets="item.assets"
         :openId="item.openId || item.battleInfo?.openId"
         :areaId="item.areaId || item.battleInfo?.areaId"
+        :praise="item.praise ?? item.battleInfo?.praise"
       />
       <view class="flex flex-wrap text-sm text-gray-500 gap-2 mt-2">
         <view

@@ -86,12 +86,14 @@ const failedImages = ref({});
 
 let openId = "";
 let areaId = "";
+let praise = "";
 let kind = "skins";
 
 onLoad(query => {
   kind = query.kind === "chromas" ? "chromas" : "skins";
   openId = decodeQueryParam(query.openId);
   areaId = decodeQueryParam(query.areaId);
+  praise = decodeQueryParam(query.praise);
   uni.setNavigationBarTitle({
     title: kind === "chromas" ? "炫彩预览" : "皮肤预览",
   });
@@ -143,7 +145,7 @@ function decodeQueryParam(value) {
 async function loadAssets() {
   loading.value = true;
   try {
-    const assets = await searchPlayerAssets({ openId, areaId });
+    const assets = await searchPlayerAssets({ openId, areaId, praise });
     items.value = kind === "chromas" ? assets.chromaList : assets.skinList;
   } catch (e) {
     error.value = e?.message || "资产预览加载失败";

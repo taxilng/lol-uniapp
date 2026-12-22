@@ -213,6 +213,7 @@ function handlerData(source, dataRange, battleInfo, noFilter) {
   effectiveCompetition.forEach(v => {
     v.openId = battleInfo.openId;
     v.areaId = battleInfo.areaId;
+    v.praise = battleInfo.praise;
   });
   const totalGames = countedCompetition.length;
   let wins = 0;
@@ -936,6 +937,7 @@ const GAME_CACHE_FIELDS = [
   "gameId",
   "openId",
   "areaId",
+  "praise",
   "isWin",
   "wasMvp",
   "wasSvp",
@@ -1015,6 +1017,7 @@ const RECORD_CACHE_FIELDS = [
   "value",
   "openId",
   "areaId",
+  "praise",
   "haitunAreaId",
   "haitunNextStartIdx",
   "haitunHasMore",
@@ -1048,6 +1051,7 @@ export function trimLolRecordCache(record) {
     trimmed.battleInfo = {
       openId: trimmed.battleInfo.openId,
       areaId: trimmed.battleInfo.areaId,
+      praise: trimmed.battleInfo.praise,
       seasonInfoMap: pick(trimmed.battleInfo.seasonInfoMap || {}, [
         "maxTier",
         "maxQueue",
