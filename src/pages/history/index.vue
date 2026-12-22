@@ -146,9 +146,9 @@
             <view
               class="p-2 m-2 shadow-md rounded-lg overflow-hidden"
               :class="{
-                'bg-yellow-100': item.wasEarlySurrender,
-                'bg-green-100': !item.wasEarlySurrender && item.win === true,
-                'bg-red-100': !item.wasEarlySurrender && item.win === false,
+                'bg-yellow-100': item.wasEarlySurrender || isShortGame(item),
+                'bg-green-100': !item.wasEarlySurrender && !isShortGame(item) && item.win === true,
+                'bg-red-100': !item.wasEarlySurrender && !isShortGame(item) && item.win === false,
               }"
               v-for="(item, index) in pagedList"
               :key="index"
@@ -316,8 +316,9 @@
           <view
             class="p-2 m-2 shadow-md rounded-lg overflow-hidden"
             :class="{
-              'bg-green-100': item.isWin === 1,
-              'bg-red-100': item.isWin === 2,
+              'bg-yellow-100': isShortGame(item),
+              'bg-green-100': !isShortGame(item) && item.isWin === 1,
+              'bg-red-100': !isShortGame(item) && item.isWin === 2,
             }"
             v-for="(item, index) in pagedList"
             :key="index"
@@ -721,6 +722,22 @@ function gameModeName(item) {
     return item.gameMode;
   }
   return levelConfig.game_mod[item.queueId];
+}
+
+// 重开局 / 极短对局：时长不足 180 秒视为重开局，列表背景标黄。
+// 地址4~9 直接读 gameDuration；地址1~3 没有 gameDuration，
+// 从 title 的「用时X分Y秒」解析，或 title 包含「重开局」直接判定。
+function isShortGame(item) {
+  const duration = Number(item?.gameDuration);
+  if (duration > 0) return duration < 180;
+  const title = String(item?.title ?? "");
+  if (title.includes("重开局")) return true;
+  const match = title.match(/用时(?:(\d+)分)?(\d+)秒/);
+  if (match) {
+    const seconds = Number(match[1] || 0) * 60 + Number(match[2]);
+    return seconds > 0 && seconds < 180;
+  }
+  return false;
 }
 
 function hideBrokenIcon(e) {
