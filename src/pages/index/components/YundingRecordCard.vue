@@ -249,6 +249,7 @@
               <img class="w-6 h-6 rounded-lg" :src="getDanImg(item)" alt="" />
               <text class="ml-2">{{ item.type }}</text>
               <text
+                v-if="item.tier && item.tier !== '-'"
                 class="ml-2 text-white px-1 rounded"
                 :style="{ background: getRanks(item.tier) }"
               >
@@ -439,7 +440,7 @@ const queueRows = computed(() => {
       key: `rank-${item.queueType}`,
     }));
   const modeRows = (recordData.value?.battleInfo?.mapOneInfoList || [])
-    .filter(item => item.total > 1)
+    .filter(item => item.total > 0)
     .map((item, index) => ({
       ...item,
       kind: "mode",

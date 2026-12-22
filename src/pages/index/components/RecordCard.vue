@@ -202,10 +202,11 @@
               item.kind === "rank" ? item.label : item.type
             }}</text>
             <text
+              v-if="item.tier && item.tier !== '-'"
               class="ml-2 text-white px-1 rounded"
               :style="{ background: getRanks(item.tier) }"
             >
-              {{ item.tier || "未定级" }}
+              {{ item.tier }}
             </text>
           </view>
 
@@ -375,7 +376,7 @@ const queueRows = computed(() => {
   const modeRows = (recordData.value?.battleInfo?.mapOneInfoList || [])
     .filter(
       item =>
-        item.total > 1 &&
+        item.total > 0 &&
         item.type !== "经典对局" &&
         item.type !== "大乱斗"
     )
