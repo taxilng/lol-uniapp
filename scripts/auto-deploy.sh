@@ -2,7 +2,6 @@
 #!/bin/sh
 # LOL 战绩查询站点 —— GitHub push 自动部署轮询器
 # 由 launchd 每 10 分钟调用；有新提交才执行完整部署流水线。
-# 密钥不写入本文件：从 $STATE_DIR/env 读取（MINI_APP_SECRET=...）。
 
 set -u
 
@@ -11,7 +10,6 @@ STATE_DIR="$HOME/.lol-auto-deploy"
 MARKER="$STATE_DIR/last-deployed.sha"
 LOCK="$STATE_DIR/deploy.lock"
 LOG="$STATE_DIR/deploy.log"
-ENV_FILE="$STATE_DIR/env"
 SITE_ID="37lgeq9cbqw7zfjc0n4"
 BRANCH="main"
 
@@ -88,18 +86,6 @@ if ! pnpm build:h5 >> "$LOG" 2>&1; then
   exit 1
 fi
 
-# 读取本地密钥文件
-if [ ! -f "$ENV_FILE" ]; then
-  log "错误：缺少 $ENV_FILE（内含 MINI_APP_SECRET），本轮放弃"
-  exit 1
-fi
-# shellcheck disable=SC1090
-. "$ENV_FILE"
-if [ -z "${MINI_APP_SECRET:-}" ]; then
-  log "错误：$ENV_FILE 未定义 MINI_APP_SECRET，本轮放弃"
-  exit 1
-fi
-
 # 组包（与 V25 验证过的布局一致：deploy-h5/server.js + dist 产物作 public，端口 3000）
 SRC="$(mktemp -d "${TMPDIR%/:-/tmp}/trae-deploy.XXXXXX")"
 trap 'rm -rf "$SRC"; cleanup' EXIT INT TERM
@@ -142,8 +128,7 @@ cat > "$SRC/execution-config.json" <<EOF
     "start_script": "run.sh",
     "port": 3000,
     "environment": {
-      "PORT": "3000",
-      "MINI_APP_SECRET": "$MINI_APP_SECRET"
+      "PORT": "3000"
     }
   }
 }
@@ -165,7 +150,7 @@ CREATE_RESP="$(sh "$CLI" deployments create \
   --execution-config "$SRC/execution-config.json" \
   --app-tags 123,189 \
   --title "自动部署 $SHORT_SHA" \
-  --description "GitHub push 自动部署：commit $REMOTE_SHA（$SUBJECT）。流水线与 V25 一致：deploy-h5/server.js 运行时（端口 3000，MINI_APP_SECRET 已注入），/haitun-history、/haitun-detail 服务端处理器，/czj /wuwan-api origin/referer 注入，/bspapp 单上游，/leso /ape 直连。" 2>>"$LOG")"
+  --description "GitHub push 自动部署：commit $REMOTE_SHA（$SUBJECT）。流水线与 V25 一致：deploy-h5/server.js 运行时（端口 3000），保留代理 /czj /wuwan-api /leso（origin/referer 注入），静态站点托管。" 2>>"$LOG")"
 
 DEPLOY_ID="$(printf '%s' "$CREATE_RESP" | sed -n 's/.*"deployment_id":"\(dep_[a-z0-9]*\)".*/\1/p')"
 if [ -z "$DEPLOY_ID" ]; then
