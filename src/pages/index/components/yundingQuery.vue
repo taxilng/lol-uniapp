@@ -665,8 +665,10 @@ function handleAfterSuccess() {
 
 function handOtherData(data) {
   console.log("我的data", data, data.battleInfo);
-  const nameInfoNew = data.battleInfo.nameInfoNew;
-  const mapOneInfoList = data.battleInfo.mapOneInfoList;
+  const nameInfoNew = data.battleInfo?.nameInfoNew ?? "";
+  const mapOneInfoList = Array.isArray(data.battleInfo?.mapOneInfoList)
+    ? data.battleInfo.mapOneInfoList
+    : [];
   const allChaotic = mapOneInfoList.find(v => v.type === "大乱斗");
   const allMatching = mapOneInfoList.find(v => v.type === "经典对局");
   const Ranking = mapOneInfoList.filter(
@@ -683,11 +685,12 @@ function handOtherData(data) {
     total: rankingTotal,
     losses: rankingTotal - rankingWins,
     netWin: rankingWins * 2 - rankingTotal,
-    rate: ((rankingWins / rankingTotal) * 100).toFixed(2),
+    rate: rankingTotal ? ((rankingWins / rankingTotal) * 100).toFixed(2) : 0,
   };
   const pattern1 = /^(.*?)#(\d+)$/;
-  const name = nameInfoNew.match(pattern1)[1];
-  const tagLine = nameInfoNew.match(pattern1)[2];
+  const nameMatch = String(nameInfoNew).match(pattern1);
+  const name = nameMatch ? nameMatch[1] : String(nameInfoNew);
+  const tagLine = nameMatch ? nameMatch[2] : "";
   return {
     ...data,
     ...data.battleInfo,

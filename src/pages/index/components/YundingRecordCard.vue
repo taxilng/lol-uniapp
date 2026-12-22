@@ -439,7 +439,8 @@ const queueRows = computed(() => {
       kind: "rank",
       key: `rank-${item.queueType}`,
     }));
-  const modeRows = (recordData.value?.battleInfo?.mapOneInfoList || [])
+  const mapOneInfoList = recordData.value?.battleInfo?.mapOneInfoList;
+  const modeRows = (Array.isArray(mapOneInfoList) ? mapOneInfoList : [])
     .filter(item => item.total > 0)
     .map((item, index) => ({
       ...item,

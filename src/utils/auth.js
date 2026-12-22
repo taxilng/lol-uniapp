@@ -129,8 +129,10 @@ export function addSelectedUserList(userInfo) {
 }
 
 export function dataProcessing(data, dataRange, noFilter) {
-  const nameInfoNew = data.battleInfo.nameInfoNew;
-  const mapOneInfoList = data.battleInfo.mapOneInfoList;
+  const nameInfoNew = data.battleInfo?.nameInfoNew;
+  const mapOneInfoList = Array.isArray(data.battleInfo?.mapOneInfoList)
+    ? data.battleInfo.mapOneInfoList
+    : [];
   const allChaotic = mapOneInfoList.find(v => v.type === "大乱斗");
   const allMatching = mapOneInfoList.find(v => v.type === "经典对局");
   const Ranking = mapOneInfoList.filter(

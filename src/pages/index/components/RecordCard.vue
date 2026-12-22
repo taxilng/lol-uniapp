@@ -373,7 +373,8 @@ const queueRows = computed(() => {
       kind: "rank",
       key: `rank-${item.queueType || item.label}`,
     }));
-  const modeRows = (recordData.value?.battleInfo?.mapOneInfoList || [])
+  const mapOneInfoList = recordData.value?.battleInfo?.mapOneInfoList;
+  const modeRows = (Array.isArray(mapOneInfoList) ? mapOneInfoList : [])
     .filter(
       item =>
         item.total > 0 &&
@@ -385,7 +386,27 @@ const queueRows = computed(() => {
       kind: "mode",
       key: `mode-${item.type || index}`,
     }));
-  return [...rankRows, ...modeRows];
+  // 地址1 等场景 mapOneInfoList 为空对象时，用 seasonInfoMap.nowSeason 兜底展示排位
+  const seasonRows = [];
+  if (!modeRows.length) {
+    const nowSeason = recordData.value?.battleInfo?.seasonInfoMap?.nowSeason;
+    const tier = String(nowSeason?.tier ?? "").trim();
+    const total = Number(nowSeason?.total) || 0;
+    const winPoint = Number(nowSeason?.winPoint) || 0;
+    const hasTier = Boolean(tier && tier !== "-");
+    if (nowSeason && (hasTier || total > 0 || winPoint > 0)) {
+      seasonRows.push({
+        type: "当前赛季排位",
+        tier: hasTier ? tier : "未定位",
+        total,
+        winPoint,
+        rate: nowSeason.rate,
+        kind: "mode",
+        key: "mode-now-season",
+      });
+    }
+  }
+  return [...rankRows, ...modeRows, ...seasonRows];
 });
 
 const ranks = [
