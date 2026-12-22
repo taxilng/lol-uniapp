@@ -449,39 +449,9 @@ export const czjBase = `https://chazhanji.cn`;
 // 吾玩战绩（地址6）统一走网页端接口，不再使用 mini.lolcha.cn 的小程序接口
 export const wuwanBase = `https://cha.lolcha.cn`;
 
-// 「我的战绩小助手」微信小程序（wx9906e2cbc3825763）查询接口地址
-// 走 /rest/search、/rest/gameLists、/rest/gameInfo 等（POST）
-// 需 MD5 签名（appkey 888666、secret 4e88520557f25a576452459f0738fe89）与登录 token，
-// 与 lzyumi 的 /lzyumi/* 体系不兼容
-export const haitunBase = `https://lol.haitun.run`;
-
-// 地址8：微信小程序默认走字节 Trae 服务端代理；安卓 App 默认直接调用
-// 微信接口，两侧都可通过 VITE_HAITUN_WECHAT_CLOUD 显式覆盖。
-let haitunHistoryBaseValue = "https://37lgeq9cbqw7zfjc0n4.traesite.cn";
-let defaultWechatDirectMode = "0";
-// #ifdef APP-PLUS
-defaultWechatDirectMode = "1";
-// #endif
-const configuredWechatCloud =
-  import.meta.env && import.meta.env.VITE_HAITUN_WECHAT_CLOUD;
-const wechatCloudEnabled = !["0", "false", "off", "no"].includes(
-  String(configuredWechatCloud ?? defaultWechatDirectMode)
-    .trim()
-    .toLowerCase(),
-);
-if (wechatCloudEnabled) {
-  haitunHistoryBaseValue = "https://api.weixin.qq.com";
-}
-export const haitunHistoryBase = haitunHistoryBaseValue;
-
-// 地址9：绩查查（cha.888mb.cn / m.888mb.cn），双站点互为备用线路
+// 地址7（原地址9）：绩查查（cha.888mb.cn / m.888mb.cn），双站点互为备用线路
 // 查询走 /api/league/*，账号密码在设置页添加，不提供 lzyumi 接口
 export const jccBase = `https://cha.888mb.cn`;
-
-// 地址10：WeGame LOL 助手接口（直接调用 wegame.com.cn API）
-// 需在设置页配置 WeGame Cookie，能查真实开黑成语和自定义模式
-// API: /api/v1/wegame.pallas.game.LolBattle/{GetSummonerInfo|GetBattleReport|...}
-export const wegameBase = `https://www.wegame.com.cn`;
 
 /* ------------------------------------------------------------------ */
 /* 设置页「接口地址」下拉的可见性（2026-12-13）                        */
@@ -492,12 +462,6 @@ export const wegameBase = `https://www.wegame.com.cn`;
  * 用于区分「开发环境才显示」的地址。
  */
 const IS_DEV_BUILD = !!(import.meta.env && import.meta.env.DEV);
-
-// 地址7（我的战绩小助手 · 最近40场）：云函数新增来源校验，HTTP API 调用全部被拒，暂时隐藏
-const HIDE_ADDR7 = true;
-
-// 地址8（掌盟完整历史）：同走 lol-zhangmeng-api 云函数，同样被拒，暂时隐藏
-const HIDE_ADDR8 = true;
 
 // 地址6（吾玩战绩）：微信小程序端隐藏，H5 / APP 可见
 // #ifdef MP-WEIXIN
@@ -520,7 +484,7 @@ const HIDE_ADDR5 = false;
 // label：设置页下拉展示用（地址N + 域名简称/中文简称）；name 保持"地址N"不变（页面判断依赖它）
 // 地址1/2/3 是同一套 lzyumi 系接口（/lzyumi/lol/info，只换域名）；地址4（搜联盟）/地址5（峡谷查个分）有专属适配器
 // 注意：hidden 只是「设置页下拉里不展示」，baseUrlList 的长度与顺序保持不变——
-// 存储的 baseUrl 是列表下标（地址4~9 依次为 3~8，userQuery.vue 等处还按硬编码下标判断），
+// 存储的 baseUrl 是列表下标（地址4~7 依次为 3~6），
 // 裁剪数组会让老用户存的下标指到别的地址。
 const commonBaseUrlList = [
   {
@@ -552,9 +516,7 @@ const commonBaseUrlList = [
 ];
 
 // 地址6（吾玩战绩）：H5 走 /wuwan-api 代理到 cha.lolcha.cn；APP / 小程序直连 cha.lolcha.cn
-// 地址7（我的战绩小助手）：lol.haitun.run，POST + MD5 签名 + token，需专门适配
-// 地址8（我的战绩小助手完整历史）：微信小程序走 Trae 代理，
-// 安卓 App 默认直连微信接口并用 startIdx 分页
+// 地址7（绩查查）：cha.888mb.cn，账号密码在设置页添加
 // #ifdef MP-WEIXIN
 export const baseUrlList = [
   ...commonBaseUrlList,
@@ -564,20 +526,7 @@ export const baseUrlList = [
     value: wuwanBase,
     hidden: HIDE_ADDR6,
   },
-  {
-    name: "地址7",
-    label: "地址7 · 战绩小助手",
-    value: haitunBase,
-    hidden: HIDE_ADDR7,
-  },
-  {
-    name: "地址8",
-    label: "地址8 · 掌盟",
-    value: haitunHistoryBase,
-    hidden: HIDE_ADDR8,
-  },
-  { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
-  { name: "地址10", label: "地址10 · WeGame", value: wegameBase },
+  { name: "地址7", label: "地址7 · 绩查查", value: jccBase },
 ];
 // #endif
 // #ifdef H5
@@ -589,20 +538,7 @@ export const baseUrlList = [
     value: "https://cha.lolcha.cn",
     hidden: HIDE_ADDR6,
   },
-  {
-    name: "地址7",
-    label: "地址7 · 战绩小助手",
-    value: haitunBase,
-    hidden: HIDE_ADDR7,
-  },
-  {
-    name: "地址8",
-    label: "地址8 · 掌盟",
-    value: haitunHistoryBase,
-    hidden: HIDE_ADDR8,
-  },
-  { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
-  { name: "地址10", label: "地址10 · WeGame", value: wegameBase },
+  { name: "地址7", label: "地址7 · 绩查查", value: jccBase },
 ];
 // #endif
 // #ifdef APP-PLUS
@@ -614,20 +550,7 @@ export const baseUrlList = [
     value: "https://cha.lolcha.cn",
     hidden: HIDE_ADDR6,
   },
-  {
-    name: "地址7",
-    label: "地址7 · 战绩小助手",
-    value: haitunBase,
-    hidden: HIDE_ADDR7,
-  },
-  {
-    name: "地址8",
-    label: "地址8 · 掌盟",
-    value: haitunHistoryBase,
-    hidden: HIDE_ADDR8,
-  },
-  { name: "地址9", label: "地址9 · 绩查查", value: jccBase },
-  { name: "地址10", label: "地址10 · WeGame", value: wegameBase },
+  { name: "地址7", label: "地址7 · 绩查查", value: jccBase },
 ];
 // #endif
 // #ifndef MP-WEIXIN

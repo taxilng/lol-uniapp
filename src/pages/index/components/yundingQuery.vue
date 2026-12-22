@@ -154,7 +154,6 @@ import {
   formatQueryElapsed,
 } from "@/utils/auth";
 import { wuwanFetchYundingRecord, getWuwanTftMatch } from "@/api/wuwanAdapter";
-import { haitunFetchYundingRecord, getHaitunTftMatch } from "@/api/haitunAdapter";
 import {
   czjFetchYundingRecord,
   getCzjTftMatch,
@@ -516,11 +515,10 @@ async function getHistoryOne() {
   //   return;
   // }
   queryStartTime = Date.now();
-  // 地址4（搜联盟）/ 地址5（峡谷查个分）/ 地址6（吾玩战绩）/ 地址7、地址8（战绩小助手）/
-  // 地址9（绩查查）：走各自的云顶专用接口
+  // 地址4（搜联盟）/ 地址5（峡谷查个分）/ 地址6（吾玩战绩）/ 地址7（绩查查）：走各自的云顶专用接口
   const tftBaseName = getBatchBaseUrlName();
   if (
-    ["地址4", "地址5", "地址6", "地址7", "地址8", "地址9"].includes(tftBaseName)
+    ["地址4", "地址5", "地址6", "地址7"].includes(tftBaseName)
   ) {
     const nicknameArr = String(userInfo.value.nickname || "").split("#");
     if (nicknameArr.length < 2) {
@@ -537,10 +535,8 @@ async function getHistoryOne() {
           ? czjFetchYundingRecord
           : tftBaseName === "地址6"
           ? wuwanFetchYundingRecord
-          : tftBaseName === "地址9"
+          : tftBaseName === "地址7"
           ? jccFetchYundingRecord
-          : tftBaseName === "地址7" || tftBaseName === "地址8"
-          ? haitunFetchYundingRecord
           : lesoFetchYundingRecord;
       recordData.value = await fetchRecord({
         gameName: nicknameArr[0],
@@ -656,7 +652,6 @@ function handleAfterSuccess() {
       recordData.value.__lesoTft ? getLesoTftMatch
       : recordData.value.__czjTft ? getCzjTftMatch
       : recordData.value.__wuwanTft ? getWuwanTftMatch
-      : recordData.value.__haitunTft ? getHaitunTftMatch
       : recordData.value.__jccTft ? getJccTftMatch
       : null;
     if (tftGet) {

@@ -447,13 +447,7 @@ import {
 import { lesoFetchPlayerFull } from "@/api/leso";
 import { czjFetchPlayerFull } from "@/api/czj";
 import { wuwanFetchPlayerFull } from "@/api/wuwanAdapter";
-import {
-  haitunFetchPlayerFull,
-  haitunHistoryFetchPlayerFull,
-  haitunHistoryEnrichMatchDetail,
-} from "@/api/haitunAdapter";
 import { jccFetchPlayerFull } from "@/api/jcc";
-import { wegameFetchPlayerFull } from "@/api/wegameAdapter";
 import {
   getSign,
   dataProcessing,
@@ -577,7 +571,7 @@ async function goSO1HistoryList(player) {
   }
   try {
     loading.value = true;
-    // 地址4/5/6/7/8：解析召唤师后拉战绩，无实时对局接口
+    // 地址4/5/6/7：解析召唤师后拉战绩，无实时对局接口
     const baseName = getBatchBaseUrlName();
     const full =
       baseName === "地址5"
@@ -594,28 +588,7 @@ async function goSO1HistoryList(player) {
             count: 20,
           })
         : baseName === "地址7"
-        ? await haitunFetchPlayerFull({
-            gameName: player.riotIdGameName,
-            tagLine: player.riotIdTagline,
-            areaId: player.areaId,
-            count: 20,
-          })
-        : baseName === "地址8"
-        ? await haitunHistoryFetchPlayerFull({
-            gameName: player.riotIdGameName,
-            tagLine: player.riotIdTagline,
-            areaId: player.areaId,
-            count: 20,
-          })
-        : baseName === "地址9"
         ? await jccFetchPlayerFull({
-            gameName: player.riotIdGameName,
-            tagLine: player.riotIdTagline,
-            areaId: player.areaId,
-            count: 20,
-          })
-        : baseName === "地址10"
-        ? await wegameFetchPlayerFull({
             gameName: player.riotIdGameName,
             tagLine: player.riotIdTagline,
             areaId: player.areaId,
@@ -643,9 +616,6 @@ async function goSO1HistoryList(player) {
       serverId: full.serverId,
       areaId: player.translateAreaId ?? player.areaId,
       lolId: full.lolId,
-      haitunAreaId: full.haitunAreaId,
-      haitunNextStartIdx: full.nextStartIdx,
-      haitunHasMore: full.hasMore,
       currentGame: {},
     };
     historyStore.setSingleData(recordData);
@@ -1021,46 +991,8 @@ onMounted(() => {
       loading.value = false;
     }
   } else {
-    // 地址4/5/6/7/8 的历史条目已经是完整 Match-V5，不需要再请求 lzyumi 详情。
+    // 地址4/5/6/7 的历史条目已经是完整 Match-V5，不需要再请求 lzyumi 详情。
     userHistoryDetails1.value = { ...userHistoryDetails };
-  }
-
-  // 地址7/8概要对局（列表只查概览接口）：点开详情时再补全 10 人数据；
-  // 失败则保留概要视图（缺失字段已隐藏）。
-  const needEnrichDetail =
-    userHistoryDetails1.value.summaryOnly &&
-    userHistoryDetails1.value.gameId &&
-    (userHistory.value?.puuid || userHistory.value?.nameInfoNew);
-  // 地址7/8 改造后详情走云函数 /api/detail，已自带海克斯强化，不再需要单独补全
-
-  if (needEnrichDetail) {
-    loading.value = true;
-    (async () => {
-      if (needEnrichDetail) {
-        try {
-          const full = await haitunHistoryEnrichMatchDetail(
-            userHistoryDetails1.value,
-            userHistory.value
-          );
-          if (full && !full.summaryOnly) {
-            // 概要对象被整体替换时保留合并行标记的所属账号，避免顶部昵称/头像回退成合并目标
-            userHistoryDetails1.value = {
-              ...full,
-              ownerName: userHistoryDetails1.value.ownerName,
-              ownerIcon: userHistoryDetails1.value.ownerIcon,
-              // 补全 10 人数据时保留本场开黑队友推算结果，供昵称染色
-              premadeTeammatePuuids:
-                full.premadeTeammatePuuids ??
-                userHistoryDetails1.value.premadeTeammatePuuids,
-            };
-          }
-        } catch (error) {
-          console.log("补全对局详情失败", error);
-        }
-      }
-})().finally(() => {
-      loading.value = false;
-    });
   }
 });
 </script>

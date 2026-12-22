@@ -154,7 +154,7 @@
               <uv-icon name="arrow-right" color="#94a3b8"></uv-icon>
             </template>
           </uv-form-item>
-          <!-- 地址7/地址8 已隐藏（云函数来源校验失效），AppSecret 输入区域暂时不展示 -->
+          <!-- 地址7/地址8 已删除 -->
         </uv-form>
       </view>
     </view>
@@ -628,14 +628,14 @@
           </view>
         </view>
 
-        <!-- 地址9：绩查查账号池（cha.888mb.cn / m.888mb.cn 双线路） -->
+        <!-- 地址7：绩查查账号池（cha.888mb.cn / m.888mb.cn 双线路） -->
         <view class="pool-block">
           <view
             class="collapse-trigger"
             @click="jccPoolVisible = !jccPoolVisible"
           >
             <view class="trigger-copy">
-              <text class="trigger-title">绩查查账号池（地址9）</text>
+              <text class="trigger-title">绩查查账号池（地址7）</text>
               <text class="trigger-hint">
                 {{ jccAccountRows.length }} 个账号
               </text>
@@ -726,76 +726,6 @@
           </view>
         </view>
 
-        <!-- 地址10：WeGame Cookie 配置 -->
-        <view class="pool-block">
-          <view
-            class="collapse-trigger"
-            @click="wegamePoolVisible = !wegamePoolVisible"
-          >
-            <view class="trigger-copy">
-              <text class="trigger-title">WeGame 配置（地址10）</text>
-              <text class="trigger-hint">
-                {{ wegameCookieInput ? '已配置' : '未配置' }}
-              </text>
-            </view>
-            <uv-icon
-              :name="wegamePoolVisible ? 'arrow-down' : 'arrow-right'"
-              size="16"
-              color="#94a3b8"
-            ></uv-icon>
-          </view>
-          <view v-if="wegamePoolVisible" class="expand-area pool-content">
-            <view class="form-stack" style="margin-bottom: 8px">
-              <uv-textarea
-                v-model="wegameCookieInput"
-                :maxlength="-1"
-                placeholder="请粘贴 WeGame Cookie（登录 wegame.com.cn 后从浏览器 F12 → Network → 任意请求的 Cookie 头复制）"
-                :auto-height="true"
-              ></uv-textarea>
-            </view>
-            <view class="form-stack" style="margin-bottom: 8px">
-              <uv-input
-                v-model="wegameDefaultAreaInput"
-                placeholder="默认大区 ID（1=艾欧尼亚, 2=祖安, 3=黑色玫瑰, 5=峡谷之巅...）"
-                type="number"
-                border="bottom"
-                clearable
-                @blur="saveWegameDefaultArea"
-              ></uv-input>
-            </view>
-            <view class="action-row">
-              <uv-button
-                size="small"
-                type="primary"
-                text="保存 Cookie"
-                @click="saveWegameCookie"
-              ></uv-button>
-              <uv-button
-                size="small"
-                type="success"
-                text="测试连接"
-                :loading="wegameTesting"
-                @click="testWegameCookie"
-              ></uv-button>
-              <uv-button
-                size="small"
-                type="error"
-                :plain="true"
-                text="清除"
-                @click="clearWegameCookie"
-              ></uv-button>
-            </view>
-            <view v-if="wegameTestResult" class="form-stack" style="margin-top: 8px">
-              <text class="trigger-hint" :class="wegameTestResult.valid ? 'text-green' : 'text-red'">
-                {{ wegameTestResult.message }}
-              </text>
-            </view>
-            <view class="form-stack" style="margin-top: 8px">
-              <text class="trigger-hint" style="font-size: 12px; color: #94a3b8;">
-                使用方法：\n1. 在浏览器中打开 wegame.com.cn/helper/lol/ 并登录\n2. 按 F12 打开开发者工具 → Network 标签\n3. 刷新页面，点击任意请求（如 SearchPlayer）\n4. 在 Request Headers 中找到 Cookie 头，复制完整值\n5. 粘贴到上方输入框并保存\n\n注意：必须从 Network 面板的请求头复制 Cookie，不能使用 document.cookie（缺少 httpOnly 的 tgp_ticket 和 tgp_biz_ticket 会导致登录失败）。Cookie 会过期，需定期更新。地址10 能查真实开黑成语和自定义模式。\n              </text>
-            </view>
-          </view>
-        </view>
       </view>
     </view>
 
@@ -965,11 +895,6 @@ import {
   setWuwanWebBaseUrl,
 } from "@/api/wuwanWeb";
 import {
-  clearHaitunMiniAppSecret,
-  getHaitunMiniAppSecret,
-  setHaitunMiniAppSecret,
-} from "@/api/haitunAdapter";
-import {
   getJccAccountPool,
   getJccCurrentAccount,
   hasJccToken,
@@ -1057,8 +982,6 @@ onMounted(() => {
   buildWuwanWebRows();
   buildJccRows();
   wuwanWebBaseInput.value = getWuwanWebBaseUrl();
-  initHaitunMiniAppSecret();
-  initWegameConfig();
 });
 
 function init() {
@@ -1085,8 +1008,6 @@ function clearpart() {
 
 function clearAll() {
   uni.clearStorage();
-  clearHaitunMiniAppSecret();
-  haitunMiniAppSecretInput.value = "";
 }
 
 // 搜联盟账号池使用情况表格（登录过/已用完，高亮当前账号）
@@ -1432,45 +1353,6 @@ function initBaseUrl() {
     "地址1";
 }
 
-const haitunMiniAppSecretInput = ref("");
-let defaultHaitunDirectMode = "0";
-// #ifdef APP-PLUS
-defaultHaitunDirectMode = "1";
-// #endif
-const haitunDirectEnabled = !["0", "false", "off", "no"].includes(
-  String(
-    (import.meta.env && import.meta.env.VITE_HAITUN_WECHAT_CLOUD) ??
-      defaultHaitunDirectMode,
-  )
-    .trim()
-    .toLowerCase(),
-);
-function initHaitunMiniAppSecret() {
-  haitunMiniAppSecretInput.value = getHaitunMiniAppSecret();
-}
-function saveHaitunMiniAppSecret() {
-  const secret = haitunMiniAppSecretInput.value.trim();
-  if (!secret) {
-    uni.showToast({ title: "请输入 AppSecret", icon: "none" });
-    return;
-  }
-  setHaitunMiniAppSecret(secret);
-  haitunMiniAppSecretInput.value = secret;
-  uni.showToast({ title: "AppSecret 已保存", icon: "success" });
-}
-function clearHaitunMiniAppSecretInput() {
-  uni.showModal({
-    title: "清除 AppSecret",
-    content: "清除后地址8直连将无法获取微信 access_token。",
-    success: ({ confirm }) => {
-      if (!confirm) return;
-      clearHaitunMiniAppSecret();
-      haitunMiniAppSecretInput.value = "";
-      uni.showToast({ title: "已清除", icon: "success" });
-    },
-  });
-}
-
 // 吾玩战绩账号池（H5 / APP / 小程序 统一走账号密码登录）
 const wuwanWebAccountInput = ref("");
 const wuwanWebPasswordInput = ref("");
@@ -1509,7 +1391,7 @@ function refreshWuwanWebSettings({ resetSession = false } = {}) {
   buildWuwanWebRows();
 }
 
-/* 地址9：绩查查账号池（cha.888mb.cn / m.888mb.cn 双线路） */
+/* 地址9已改为地址7：绩查查账号池 */
 const jccPoolVisible = ref(false);
 const jccAccountRows = ref([]);
 const jccAccountInput = ref("");
@@ -1656,59 +1538,7 @@ async function checkinJccAccount(acc) {
   }
 }
 
-/* 地址10：WeGame Cookie 配置 */
-const wegamePoolVisible = ref(false);
-const wegameCookieInput = ref("");
-const wegameDefaultAreaInput = ref("");
-const wegameTesting = ref(false);
-const wegameTestResult = ref(null);
-
-function initWegameConfig() {
-  wegameCookieInput.value = uni.getStorageSync("wegameCookie") || "";
-  wegameDefaultAreaInput.value = uni.getStorageSync("wegameDefaultArea") || "1";
-}
-
-function saveWegameCookie() {
-  const cookie = wegameCookieInput.value.trim();
-  uni.setStorageSync("wegameCookie", cookie);
-  uni.showToast({ title: "已保存", icon: "success" });
-  getStorageStr();
-}
-
-function saveWegameDefaultArea() {
-  const area = wegameDefaultAreaInput.value.trim();
-  uni.setStorageSync("wegameDefaultArea", area || "1");
-}
-
-function clearWegameCookie() {
-  wegameCookieInput.value = "";
-  uni.removeStorageSync("wegameCookie");
-  uni.showToast({ title: "已清除", icon: "none" });
-  getStorageStr();
-}
-
-async function testWegameCookie() {
-  // 先保存再测试
-  saveWegameCookie();
-  saveWegameDefaultArea();
-  wegameTesting.value = true;
-  wegameTestResult.value = null;
-  try {
-    const { verifyWegameCookie } = await import("@/api/wegameAdapter");
-    const result = await verifyWegameCookie();
-    wegameTestResult.value = result;
-    if (result.valid) {
-      uni.showToast({ title: "连接成功", icon: "success" });
-    } else {
-      uni.showToast({ title: result.message || "连接失败", icon: "none" });
-    }
-  } catch (error) {
-    wegameTestResult.value = { valid: false, message: error?.message || "测试失败" };
-    uni.showToast({ title: error?.message || "测试失败", icon: "none" });
-  } finally {
-    wegameTesting.value = false;
-  }
-}
+/* 地址10 WeGame 配置已删除 */
 
 function saveWuwanWebAccount() {
   try {

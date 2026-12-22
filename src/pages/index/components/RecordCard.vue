@@ -19,7 +19,7 @@
             <h2 class="text-2xl font-semibold text-gray-800">
               {{ recordData.nameInfoNew }}
             </h2>
-            <!-- 大区名（地址9 由服务端自动匹配回传，如「联盟一区」） -->
+            <!-- 大区名（地址7 由服务端自动匹配回传，如「联盟一区」） -->
             <text
               v-if="recordData.regionName"
               class="ml-2 text-xs px-1 rounded bg-slate-200 text-gray-600"
@@ -357,7 +357,7 @@ function getDanImg(item) {
 
 // 段位队列（地址6 吾玩提供 rankedQueues，含未定级/0 场队列）在前，
 // 旧链路的对局模式统计（battleInfo.mapOneInfoList）在后，合并成一个网格。
-// JADE_RANKED_SOLO_5X5 是旧单双排队列（地址7 等数据源仍会返回），排位区块统一不展示
+// JADE_RANKED_SOLO_5X5 是旧单双排队列（部分数据源仍会返回），排位区块统一不展示
 const HIDDEN_RANK_QUEUE_RE = /jade_ranked_solo/i;
 const queueRows = computed(() => {
   const rankRows = (recordData.value?.rankedQueues || [])

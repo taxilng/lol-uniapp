@@ -167,7 +167,6 @@ import {
 import { getCzjTftMatch, czjFetchYundingRecord } from "@/api/czj";
 import { getLesoTftMatch, lesoFetchYundingRecord } from "@/api/leso";
 import { getJccTftMatch, jccFetchYundingRecord } from "@/api/jcc";
-import { getHaitunTftMatch, haitunFetchYundingRecord } from "@/api/haitunAdapter";
 import { areaMap, levelConfig, platformMap } from "@/utils/area.js";
 import screenshot from "@/utils/screenshot";
 import { userHistoryStore } from "@/stores/userHistory";
@@ -188,7 +187,7 @@ const pageSizeLabels = computed(() => pageSizeOptions.map(n => `${n} 条`));
 const pageSize = ref(10);
 const currentPage = ref(1);
 const pageSizeIndex = computed(() => pageSizeOptions.indexOf(pageSize.value));
-// 地址4（搜联盟）/ 地址5（峡谷查个分）/ 地址6（吾玩）/ 地址9（绩查查）云顶：接口支持 page+size，
+// 地址4（搜联盟）/ 地址5（峡谷查个分）/ 地址6（吾玩）/ 地址7（绩查查）云顶：接口支持 page+size，
 // 按页真实请求并替换列表；其余来源继续用「已加载列表本地切片 + 按条数补拉」。
 const isLesoRealPaging = computed(
   () => !!recordData.value.__lesoTft || !!recordData.value.__jccTft || !!recordData.value.__wuwanTft || !!recordData.value.__czjTft
@@ -196,7 +195,6 @@ const isLesoRealPaging = computed(
 // 地址1/2/3（lzyumi 系）云顶：通过加大 allCount 补拉更多战绩
 const isLzyumiTft = computed(
   () => !isLesoRealPaging.value &&
-    !recordData.value.__haitunTft &&
     !!recordData.value.data?.length &&
     !!recordData.value.name
 );
@@ -236,7 +234,7 @@ watch(totalPages, value => {
 /* ---------------- 分页联动查询接口（地址4 搜联盟 / 地址6 吾玩） ---------------- */
 
 // 支持按条数重新拉取的来源：传入 count 即可拿到最近 count 场
-// （地址7/8 云顶接口只回最近 10 场，nextBaton/startIdx 上游都不认，所以不参与翻页）
+// （地址7/8 云顶接口已删除）
 const PAGE_FETCHERS = {
   __lesoTft: lesoFetchYundingRecord,
   __jccTft: jccFetchYundingRecord,
@@ -320,7 +318,7 @@ async function ensureLoaded(count) {
       gameName: name,
       tagLine,
       areaId,
-      // 地址9：大区用服务端自动匹配的结果，冷启动翻页也能对上
+      // 地址7（绩查查）：大区用服务端自动匹配的结果，冷启动翻页也能对上
       area: recordData.value.areaName,
       count,
       // 已解析过 puuid，补拉时不再重复解析召唤师
@@ -345,7 +343,7 @@ async function ensureLoaded(count) {
 }
 
 /**
- * 地址4 / 地址5 / 地址6 / 地址9 云顶真实分页：按 page/pageSize 请求单页数据并整体替换列表。
+ * 地址4 / 地址5 / 地址6 / 地址7 云顶真实分页：按 page/pageSize 请求单页数据并整体替换列表。
  * 适配器会重建 recordData 的所有派生字段与详情缓存。
  */
 async function fetchLesoTftRealPage(target) {
@@ -540,8 +538,7 @@ function handleOpenHistoryDetail(item) {
     recordData.value.__wuwanTft ||
     recordData.value.__czjTft ||
     recordData.value.__lesoTft ||
-    recordData.value.__jccTft ||
-    recordData.value.__haitunTft
+    recordData.value.__jccTft
   ) {
     const tftSource = recordData.value.__lesoTft
       ? { flag: "__lesoTft", get: getLesoTftMatch }
@@ -549,8 +546,6 @@ function handleOpenHistoryDetail(item) {
       ? { flag: "__jccTft", get: getJccTftMatch }
       : recordData.value.__czjTft
       ? { flag: "__czjTft", get: getCzjTftMatch }
-      : recordData.value.__haitunTft
-      ? { flag: "__haitunTft", get: getHaitunTftMatch }
       : { flag: "__wuwanTft", get: getWuwanTftMatch };
     const match = tftSource.get(item.game_id);
     if (!match) {
@@ -635,8 +630,7 @@ onLoad(() => {
       userHistory.__lesoTft ||
       userHistory.__jccTft ||
       userHistory.__czjTft ||
-      userHistory.__wuwanTft ||
-      userHistory.__haitunTft
+      userHistory.__wuwanTft
     ) {
       restoreAllTftMatches(userHistory);
     }
@@ -660,31 +654,9 @@ async function refreshTft() {
   lesoHasMore.value = true;
   lesoRealFetched.value = false;
   clearPageCache();
-  // 地址4/5/6/9：接口支持分页，直接重新请求第一页
+  // 地址4/5/6/7：接口支持分页，直接重新请求第一页
   if (isLesoRealPaging.value) {
     await fetchLesoTftRealPage(1);
-    return;
-  }
-  // 地址7/8：云顶历史接口只回最近 10 场，重新拉这一页即可
-  if (recordData.value.__haitunTft) {
-    const { name, tagLine, areaId } = recordData.value;
-    if (!name) return;
-    pageLoading.value = true;
-    try {
-      const next = await haitunFetchYundingRecord({
-        gameName: name,
-        tagLine,
-        areaId,
-        count: pageSize.value,
-      });
-      applyFetchedRecord(next);
-      hasMore.value = false;
-      lesoHasMore.value = false;
-    } catch (error) {
-      uni.showToast({ title: error?.message || "刷新失败", icon: "none" });
-    } finally {
-      pageLoading.value = false;
-    }
     return;
   }
   // 地址1/2/3：用查询第一页的接口重新拉取
@@ -696,8 +668,7 @@ function updateRecord() {
     recordData.value.__wuwanTft ||
     recordData.value.__czjTft ||
     recordData.value.__lesoTft ||
-    recordData.value.__jccTft ||
-    recordData.value.__haitunTft
+    recordData.value.__jccTft
   ) {
     // 云顶战绩不支持在原页面重新拉取，名称处已提供点击复制昵称
     return;

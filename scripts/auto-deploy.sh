@@ -1,4 +1,5 @@
 #!/bin/sh
+#!/bin/sh
 # LOL 战绩查询站点 —— GitHub push 自动部署轮询器
 # 由 launchd 每 10 分钟调用；有新提交才执行完整部署流水线。
 # 密钥不写入本文件：从 $STATE_DIR/env 读取（MINI_APP_SECRET=...）。

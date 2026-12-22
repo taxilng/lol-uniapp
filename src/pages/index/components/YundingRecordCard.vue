@@ -19,7 +19,7 @@
             <h2 class="text-2xl font-semibold text-gray-800">
               {{ recordData.nameInfoNew }}
             </h2>
-            <!-- 大区名（地址9 由服务端自动匹配回传，如「联盟一区」） -->
+            <!-- 大区名（地址7 由服务端自动匹配回传，如「联盟一区」） -->
             <text
               v-if="recordData.regionName"
               class="ml-2 text-xs px-1 rounded bg-slate-200 text-gray-600"
@@ -468,7 +468,7 @@ function trendHeight(placement) {
   return `${(9 - index) * 8 + 8}px`;
 }
 
-// 性别统一转成中文（地址8 掌盟接口原始返回 ♂/♀，其他链路可能是 1/2、M/F）
+// 性别统一转成中文（部分接口原始返回 ♂/♀，其他链路可能是 1/2、M/F）
 function genderText(value) {
   const text = String(value ?? "").trim().toLowerCase();
   if (text === "♂" || ["1", "m", "male", "男"].includes(text)) return "男";

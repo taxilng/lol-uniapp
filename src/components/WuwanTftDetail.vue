@@ -163,7 +163,7 @@ function starText(star) {
   return "★".repeat(count);
 }
 
-/** 伤害为 0 或缺失时（地址7/地址8 上游不返回玩家伤害）直接隐藏 */
+/** 伤害为 0 或缺失时（部分上游不返回玩家伤害）直接隐藏 */
 function hasDamage(value) {
   return Number(value) > 0;
 }

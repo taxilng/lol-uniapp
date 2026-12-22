@@ -400,18 +400,7 @@ import {
   wuwanMatchPageWithMeta,
   wuwanPreviewLastOnline,
 } from "@/api/wuwanAdapter";
-import {
-  haitunFetchPlayerFull,
-  haitunHistoryFetchPlayerFull,
-  haitunHistoryMatchPageWithMeta,
-  haitunMatchPageWithMeta,
-  haitunResolveCloudSummoner,
-} from "@/api/haitunAdapter";
 import { jccFetchPlayerFull, jccMatchPage } from "@/api/jcc";
-import {
-  wegameFetchPlayerFull,
-  wegameHistoryPage,
-} from "@/api/wegameAdapter";
 import { getAugment } from "@/pages/history/utils/augment";
 import { areaMap, levelConfig } from "@/utils/area.js";
 import { dataProcessing, handlerso1Data } from "@/utils/auth.js";
@@ -564,58 +553,6 @@ function goHome() {
 
 // 滚动到底部
 const beginIdx = ref(0);
-const haitunNextStartIdx = ref(0);
-const haitunHasMore = ref(true);
-
-function setHaitunPagination(nextStartIdx, hasMore) {
-  const startIdx = Math.max(0, Number(nextStartIdx) || 0);
-  haitunNextStartIdx.value = startIdx;
-  haitunHasMore.value = hasMore !== false;
-  if (recordData.value) {
-    recordData.value.haitunNextStartIdx = startIdx;
-    recordData.value.haitunHasMore = haitunHasMore.value;
-  }
-}
-
-function restoreHaitunPagination(record) {
-  const savedStartIdx = Number(record?.haitunNextStartIdx);
-  if (Number.isFinite(savedStartIdx) && savedStartIdx >= 0) {
-    setHaitunPagination(savedStartIdx, record?.haitunHasMore);
-    return;
-  }
-  // 兼容旧缓存：旧数据没有 startIdx 时，用已加载条数作为下一次游标。
-  const loadedCount = Array.isArray(record?.list) ? record.list.length : 0;
-  setHaitunPagination(loadedCount, record?.haitunHasMore);
-}
-
-function getHaitunAreaId(record) {
-  return (
-    record?.haitunAreaId ||
-    record?.list?.find(item => item?.haitunAreaId)?.haitunAreaId
-  );
-}
-
-async function ensureHaitunIdentity(gameName, tagLine) {
-  // 地址8 只需 haitunAreaId（云函数按 scene 取数，不需要 lolId）
-  const haitunAreaId = getHaitunAreaId(recordData.value);
-  if (haitunAreaId && recordData.value.puuid) {
-    return {
-      haitunAreaId,
-      lolId: recordData.value.lolId || "",
-    };
-  }
-  const summoner = await haitunResolveCloudSummoner({
-    gameName,
-    tagLine,
-    areaId: recordData.value.areaId,
-  });
-  recordData.value.haitunAreaId = summoner.haitunAreaId;
-  recordData.value.lolId = recordData.value.lolId || summoner.lolId;
-  return {
-    haitunAreaId: summoner.haitunAreaId,
-    lolId: recordData.value.lolId,
-  };
-}
 
 function isLesoOrCzjBase() {
   return isNewChainBase(getBatchBaseUrlName());
@@ -715,17 +652,13 @@ function hideAugmentTip() {
   augmentTip.value.visible = false;
 }
 
-// 战绩列表的模式文案：地址8直接用接口返回的 gameMode（如「重开局模式」），
-// 其他地址仍按 queueId 映射 game_mod
+// 战绩列表的模式文案：按 queueId 映射 game_mod
 function gameModeName(item) {
-  if (getBatchBaseUrlName() === "地址8" && item?.gameMode) {
-    return item.gameMode;
-  }
   return levelConfig.game_mod[item.queueId];
 }
 
 // 重开局 / 极短对局：时长不足 180 秒视为重开局，列表背景标黄。
-// 地址4~9 直接读 gameDuration；地址1~3 没有 gameDuration，
+// 地址4~7 直接读 gameDuration；地址1~3 没有 gameDuration，
 // 从 title 的「用时X分Y秒」解析，或 title 包含「重开局」直接判定。
 function isShortGame(item) {
   const duration = Number(item?.gameDuration);
@@ -755,34 +688,16 @@ async function update3(init, syncOnline = true) {
   }
   try {
     loading.value = true;
-    // 地址4/5/6/7/8：nameInfoNew（名字#tag）→ resolve → 拉取战绩
+    // 地址4/5/6/7：nameInfoNew（名字#tag）→ resolve → 拉取战绩
     const isCzj = baseName === "地址5";
     const isWuwan = baseName === "地址6";
-    const isHaitunPublic = baseName === "地址7";
-    const isHaitunHistory = baseName === "地址8";
-    const isJcc = baseName === "地址9";
-    const isWegame = baseName === "地址10";
-    const isHaitun = isHaitunPublic || isHaitunHistory;
+    const isJcc = baseName === "地址7";
     const [gameName, tagLine] = (recordData.value.nameInfoNew ?? "").split("#");
     if (init) {
       const full = isCzj
         ? await czjFetchPlayerFull({ gameName, tagLine, count: 20 })
         : isWuwan
         ? await wuwanFetchPlayerFull({
-            gameName,
-            tagLine,
-            areaId: recordData.value.areaId,
-            count: 20,
-          })
-        : isHaitunPublic
-        ? await haitunFetchPlayerFull({
-            gameName,
-            tagLine,
-            areaId: recordData.value.areaId,
-            count: 20,
-          })
-        : isHaitunHistory
-        ? await haitunHistoryFetchPlayerFull({
             gameName,
             tagLine,
             areaId: recordData.value.areaId,
@@ -795,25 +710,7 @@ async function update3(init, syncOnline = true) {
             areaId: recordData.value.areaId,
             count: 20,
           })
-        : isWegame
-        ? await wegameFetchPlayerFull({
-            gameName,
-            tagLine,
-            areaId: recordData.value.areaId,
-            count: 20,
-          })
         : await lesoFetchPlayerFull({ gameName, tagLine, count: 20 });
-      const detailCtx = isHaitun || isWegame
-        ? {
-            puuid: full.puuid,
-            lolId: full.lolId,
-            serverId: full.serverId,
-            areaId: recordData.value.areaId,
-            haitunAreaId: full.haitunAreaId,
-            gameName,
-            tagLine,
-          }
-        : null;
       recordData.value = {
         ...handlerso1Data({
           baseInfo: full.base,
@@ -823,14 +720,7 @@ async function update3(init, syncOnline = true) {
         }),
         puuid: full.puuid,
         serverId: full.serverId,
-        ...(detailCtx || {}),
       };
-      if (isHaitunPublic || isHaitunHistory || isWegame) {
-        setHaitunPagination(
-          full.nextStartIdx ?? full.matchHistory.length,
-          full.hasMore
-        );
-      }
       // 接口3/4 的在线查询与接口1/2/5 共用 lolOnline 缓存，按 nameInfoNew 替换/追加
       // 仅在线时间入口的刷新需要同步在线时间，其他 tab 进入保持原在线时间数据
       if (syncOnline) saveLolOnlineCache(recordData.value);
@@ -854,48 +744,6 @@ async function update3(init, syncOnline = true) {
           page: page - 1,
           size: 20,
         });
-      } else if (isHaitunHistory) {
-        // 游标必须接在已加载数据之后：进入页面时若没恢复分页状态，
-        // 用已加载条数兜底，避免又从 startIdx=0 拉一遍重复数据
-        const loadedCount = Array.isArray(recordData.value?.list)
-          ? recordData.value.list.length
-          : 0;
-        const startIdx = Math.max(haitunNextStartIdx.value, loadedCount);
-        const identity = await ensureHaitunIdentity(gameName, tagLine);
-        const pageResult = await haitunHistoryMatchPageWithMeta({
-          puuid: recordData.value.puuid,
-          serverId: recordData.value.serverId,
-          lolId: identity.lolId,
-          haitunAreaId: identity.haitunAreaId,
-          displayAreaId: recordData.value.areaId,
-          gameName,
-          tagLine,
-          startIdx,
-        });
-        matchList = pageResult.matches;
-        setHaitunPagination(pageResult.nextStartIdx, pageResult.hasMore);
-      } else if (isHaitunPublic) {
-        // 地址7 走 mylol 云函数分页（能查隐藏战绩）
-        // mylol 的 puuid 和 serverId(re) 在初始查询时已由 haitunFetchPlayerFull 存入 recordData
-        const loadedCount = Array.isArray(recordData.value?.list)
-          ? recordData.value.list.length
-          : 0;
-        const startIdx = Math.max(haitunNextStartIdx.value, loadedCount);
-        const page = Math.floor(startIdx / 20) + 1;
-        const pageResult = await haitunMatchPageWithMeta({
-          puuid: recordData.value.puuid,
-          serverId: recordData.value.serverId,
-          lolId: recordData.value.lolId || "",
-          areaId: recordData.value.areaId,
-          haitunAreaId: recordData.value.haitunAreaId || recordData.value.serverId,
-          displayAreaId: recordData.value.areaId,
-          gameName,
-          tagLine,
-          page,
-          size: 20,
-        });
-        matchList = pageResult.matches;
-        setHaitunPagination(pageResult.nextStartIdx, pageResult.hasMore);
       } else if (isJcc) {
         matchList = await jccMatchPage({
           puuid: recordData.value.puuid,
@@ -903,25 +751,6 @@ async function update3(init, syncOnline = true) {
           page,
           size: 20,
         });
-      } else if (isWegame) {
-        // 地址10：WeGame API 分页
-        const loadedCount = Array.isArray(recordData.value?.list)
-          ? recordData.value.list.length
-          : 0;
-        const startIdx = Math.max(haitunNextStartIdx.value, loadedCount);
-        const pageResult = await wegameHistoryPage({
-          id: recordData.value.puuid,
-          area: Number(recordData.value.serverId) || 1,
-          start: startIdx,
-          ctx: {
-            puuid: recordData.value.puuid,
-            serverId: recordData.value.serverId,
-            areaId: recordData.value.areaId,
-            requestAreaId: recordData.value.haitunAreaId || recordData.value.serverId,
-          },
-        });
-        matchList = pageResult.matches;
-        setHaitunPagination(pageResult.nextStartIdx, pageResult.hasMore);
       } else {
         matchList =
           (
@@ -941,14 +770,6 @@ async function update3(init, syncOnline = true) {
       });
       recordData.value.list = [...recordData.value.list, ...newData?.list];
       persistLolRecord();
-      if (isHaitun) {
-        saveLolOnlineCache(recordData.value);
-        if (
-          historyStore.historyList?.nameInfoNew === recordData.value.nameInfoNew
-        ) {
-          historyStore.setHistoryList(recordData.value);
-        }
-      }
     }
   } catch (error) {
     console.log("错误2", error);
@@ -982,10 +803,6 @@ onLoad(query => {
 onMounted(() => {
   const userHistory = historyStore.historyList ?? {};
   recordData.value = { ...userHistory };
-  const baseName = getBatchBaseUrlName();
-  if (baseName === "地址8" || baseName === "地址10") {
-    restoreHaitunPagination(userHistory);
-  }
   console.log("列表能触发吗？", userHistory);
   if (userHistory.openId) {
     getRankElo(userHistory);
@@ -1019,12 +836,12 @@ const currentPage = ref(1);
 const pageLoading = ref(false);
 const noMoreData = ref(false);
 const pageSizeIndex = computed(() => pageSizeOptions.indexOf(pageSize.value));
-// 地址4（搜联盟）/ 地址6（吾玩）/ 地址9（绩查查）真实分页：接口本身支持 page+size，
+// 地址4（搜联盟）/ 地址6（吾玩）/ 地址7（绩查查）真实分页：接口本身支持 page+size，
 // 直接请求指定页并替换列表，不再「多页拉取后本地拼接」。
 // 其余链路沿用「已加载列表内本地切片 + 触底补拉」。
 const isRealPaging = computed(() => {
   const baseName = getBatchBaseUrlName();
-  return baseName === "地址4" || baseName === "地址6" || baseName === "地址9";
+  return baseName === "地址4" || baseName === "地址6" || baseName === "地址7";
 });
 const lesoHasMore = ref(true);
 // 首次进入时列表是查询流程按 size=20 预拉的，先本地裁剪到 pageSize 作为第 1 页；
@@ -1112,7 +929,7 @@ watch(totalPages, value => {
 async function fetchLesoRealPage(target, size, isRefresh = false, syncOnline = true) {
   if (pageLoading.value) return;
   const baseName = getBatchBaseUrlName();
-  const isJcc = baseName === "地址9";
+  const isJcc = baseName === "地址7";
   const isWuwan = baseName === "地址6";
   const [gameName, tagLine] = (recordData.value.nameInfoNew ?? "").split("#");
   const needServerId = !isJcc && !recordData.value.serverId;
@@ -1272,13 +1089,9 @@ async function fetchLesoRealPage(target, size, isRefresh = false, syncOnline = t
   }
 }
 
-// 再拉一页（地址5-8 增量追加 20 场；地址1/2/3 扩大 allCount 后整页替换），返回新增条数
+// 再拉一页（地址5-7 增量追加 20 场；地址1/2/3 扩大 allCount 后整页替换），返回新增条数
 async function loadMore() {
   if (pageLoading.value) return 0;
-  const baseName = getBatchBaseUrlName();
-  if ((baseName === "地址7" || baseName === "地址8") && !haitunHasMore.value) {
-    return;
-  }
   const before = activeList.value.length;
   pageLoading.value = true;
   let success = true;

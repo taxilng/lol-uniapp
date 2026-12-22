@@ -7,10 +7,7 @@ import {
   lesoBase,
   czjBase,
   wuwanBase,
-  haitunBase,
-  haitunHistoryBase,
   jccBase,
-  wegameBase,
   platform2areaId,
 } from "@/utils/area.js";
 
@@ -370,7 +367,7 @@ export function handlerso1Data(source) {
     haitunNextStartIdx: source?.haitunNextStartIdx,
     haitunHasMore: source?.haitunHasMore,
   };
-  // 仅部分链路带 MVP/SVP 标记（地址8概要）；无此数据的链路不下发 mvp/svp，避免展示成 0
+  // 仅部分链路带 MVP/SVP 标记；无此数据的链路不下发 mvp/svp，避免展示成 0
   const hasMvpData = (source.list ?? []).some(v =>
     (v.participants ?? []).some(p => p?.wasMvp !== undefined)
   );
@@ -513,7 +510,7 @@ export function handlerso1Data(source) {
       const yourIndex = v.participants.findIndex(
         x => x.puuid === source.baseInfo?.puuid
       );
-      // 概要链路（地址8）只有自己一名参与者，几黑/徽标/占比无法计算，需隐藏
+      // 概要链路只有自己一名参与者，几黑/徽标/占比无法计算，需隐藏
       const hasFullLineup = v.participants.length > 1;
       // 本场开黑队友 puuid（口径与列表「N黑」一致：同模式同队共同出现≥2场）
       const premadeTeammatePuuids = hasFullLineup
@@ -682,7 +679,7 @@ export function handlerso1Data(source) {
             "assists",
             "pentaKills",
             "timeCCingOthers",
-            // 概要链路（地址8）自带的表现标记，直接透传
+            // 概要链路自带的表现标记，直接透传
             "damageMax",
             "defenseMax",
             "killsMax",
@@ -771,15 +768,15 @@ export function handlerso1Data(source) {
           "platformId",
           // 战绩小助手对局评分（历史列表 KDA 后展示）
           "score",
-          // 概要链路（地址8）详情页按需补查 /api/detail 需要
+          // 概要链路详情页按需补查 /api/detail 需要
           "gameId",
           "gameCreation",
           "gameModeId",
-          // 地址8接口直接返回游戏模式文案（如「重开局模式」），列表直接展示
+          // 部分接口直接返回游戏模式文案（如「重开局模式」），列表直接展示
           "gameMode",
           "championBattleUrl",
           "summaryOnly",
-          // 概要来源：public=地址7(gameInfo)、official=地址8(/api/detail)
+          // 概要来源：public=概要(gameInfo)、official=完整(/api/detail)
           "summarySource",
           // WeGame 提前投降（3分钟重开），列表页用黄色背景区分
           "wasEarlySurrender",
@@ -1358,19 +1355,12 @@ export function getBaseUrl() {
   const baseUrl = baseUrlList?.[idx]?.value ?? lzyumiA;
   // 地址4/地址5 分别是搜联盟、峡谷查个分地址，不提供 lzyumi 接口，回退用地址1
   // 地址6（吾玩战绩 cha.lolcha.cn）走 /api/summoner/*，同样不提供 lzyumi 接口，回退用地址1
-  // 地址7（我的战绩小助手 lol.haitun.run）走 /rest/* + 签名，同样不提供 lzyumi 接口，回退用地址1
-  // 地址8（我的战绩小助手完整历史）统一走 Trae 代理的
-  // /haitun-history、/haitun-detail，也不提供 lzyumi 接口
-  // 地址9（绩查查）走 /api/league/*，同样不提供 lzyumi 接口
-  // 地址10（WeGame）走 /api/v1/wegame.pallas.game.LolBattle/*，不提供 lzyumi 接口
+  // 地址7（绩查查）走 /api/league/*，同样不提供 lzyumi 接口
   return (
     baseUrl === lesoBase ||
     baseUrl === czjBase ||
     baseUrl === wuwanBase ||
-    baseUrl === haitunBase ||
-    baseUrl === haitunHistoryBase ||
-    baseUrl === jccBase ||
-    baseUrl === wegameBase
+    baseUrl === jccBase
   )
     ? lzyumiA
     : baseUrl;
@@ -1380,15 +1370,14 @@ export function getBaseUrl() {
  * 当前环境实际生效的接口地址下标。
  *
  * 设置页「接口地址」下拉里，部分地址按平台/环境隐藏了（见 utils/area.js 的 hidden 标记）：
- * - 地址7/地址8：云函数新增来源校验，暂时隐藏
  * - 地址6：微信小程序端不可见
  * - 地址5：正式打包的 H5 不可见
  *
- * 但存储里可能还留着旧下标（例如之前选过地址7/8），
+ * 但存储里可能还留着旧下标（例如之前选过被删除的地址），
  * 这里统一回退到默认地址1并顺手修正 storage，
  * 避免线上继续悄悄走被隐藏的线路。
  */
-// 默认接口地址下标：地址7/8 已隐藏，回退到 0（地址1）
+// 默认接口地址下标：回退到 0（地址1）
 const DEFAULT_BASE_INDEX = 0;
 
 export function getVisibleBaseUrlIndex() {
@@ -1410,16 +1399,13 @@ export function getVisibleBaseUrlIndex() {
   return DEFAULT_BASE_INDEX;
 }
 
-/** 新链路地址（4~9）统一走各自的 Full 适配器，不走老 lzyumi 接口 */
+/** 新链路地址（4~7）统一走各自的 Full 适配器，不走老 lzyumi 接口 */
 export function isNewChainBase(name) {
   return (
     name === "地址4" ||
     name === "地址5" ||
     name === "地址6" ||
-    name === "地址7" ||
-    name === "地址8" ||
-    name === "地址9" ||
-    name === "地址10"
+    name === "地址7"
   );
 }
 

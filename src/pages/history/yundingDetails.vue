@@ -35,10 +35,6 @@ import { getSign, navigateToWithLimit } from "@/utils/auth";
 import { areaMap } from "@/utils/area.js";
 import { userHistoryStore } from "@/stores/userHistory";
 import {
-  haitunEnsureTftMatchDetail,
-  restoreHaitunTftMatchCache,
-} from "@/api/haitunAdapter";
-import {
   normalizeLzyumiTftDetail,
   enrichLzyumiTftMatch,
 } from "@/pages/history/lzyumiTftDetail";
@@ -218,33 +214,17 @@ onLoad(async options => {
       console.log("恢复列表缓存失败", e);
     }
   }
-  // 地址4/地址5/地址6/地址9/地址7/地址8：列表数据已包含完整对局详情，直接渲染
+  // 地址4/地址5/地址6/地址7：列表数据已包含完整对局详情，直接渲染
   if (
     (detail.__wuwanTft ||
       detail.__czjTft ||
       detail.__lesoTft ||
-      detail.__jccTft ||
-      detail.__haitunTft) &&
+      detail.__jccTft) &&
     detail.match
   ) {
     isTftDetail.value = true;
     wuwanMatch.value = detail.match;
     loading.value = false;
-    if (detail.__haitunTft && !detail.match.detailLoaded) {
-      loading.value = true;
-      // 刷新场景：适配器内存缓存已被清空（列表页没挂载不会 restore），
-      // 先把本地缓存的概要 match 回填，否则 haitunEnsureTftMatchDetail 取不到概要会直接返回，
-      // 导致 /haitun-tft-detail 不再请求
-      restoreHaitunTftMatchCache([detail.match]);
-      try {
-        const full = await haitunEnsureTftMatchDetail(detail.match.id);
-        if (full) wuwanMatch.value = full;
-      } catch (error) {
-        console.log("云顶详情补全失败", error);
-      } finally {
-        loading.value = false;
-      }
-    }
     return;
   }
   // 地址1/2/3：两个接口组合渐进加载，展示地址4 同款云顶详情

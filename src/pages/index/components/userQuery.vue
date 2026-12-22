@@ -151,12 +151,7 @@ import {
   isCzjQuotaError,
 } from "@/api/czj";
 import { wuwanFetchPlayerFull } from "@/api/wuwanAdapter";
-import {
-  haitunFetchPlayerFull,
-  haitunHistoryFetchPlayerFull,
-} from "@/api/haitunAdapter";
 import { jccFetchPlayerFull } from "@/api/jcc";
-import { wegameFetchPlayerFull } from "@/api/wegameAdapter";
 import { EventBus } from "@/utils/event-bus.js";
 import { areaMap, defaultUser } from "@/utils/area.js";
 import {
@@ -527,17 +522,14 @@ async function getHistoryOne() {
 
   queryStartTime = Date.now();
   // 取「当前环境实际生效」的地址下标：部分地址按平台/环境被隐藏，
-  // 存储里可能还留着旧下标，getVisibleBaseUrlIndex() 会回退到地址8 并修正 storage
+  // 存储里可能还留着旧下标，getVisibleBaseUrlIndex() 会回退并修正 storage
   const baseUrl = String(getVisibleBaseUrlIndex());
-  // 下标 3/4/5/6/7/8/9 = 地址4/5/6/7/8/9/10
+  // 下标 3/4/5/6 = 地址4/5/6/7
   if (
     baseUrl === "3" ||
     baseUrl === "4" ||
     baseUrl === "5" ||
-    baseUrl === "6" ||
-    baseUrl === "7" ||
-    baseUrl === "8" ||
-    baseUrl === "9"
+    baseUrl === "6"
   ) {
     const nicknameArr = userInfo.value.nickname?.split("#");
     if (nicknameArr.length < 2) {
@@ -549,7 +541,7 @@ async function getHistoryOne() {
     }
     loading.value = true;
     try {
-      // 地址4~9：解析召唤师后拉取战绩
+      // 地址4~7：解析召唤师后拉取战绩
       const full =
         baseUrl === "4"
           ? await czjFetchPlayerFull({
@@ -565,28 +557,7 @@ async function getHistoryOne() {
               count: userInfo.value.num,
             })
           : baseUrl === "6"
-          ? await haitunFetchPlayerFull({
-              gameName: nicknameArr[0],
-              tagLine: nicknameArr[1],
-              areaId: userInfo.value.areaId,
-              count: userInfo.value.num,
-            })
-          : baseUrl === "7"
-          ? await haitunHistoryFetchPlayerFull({
-              gameName: nicknameArr[0],
-              tagLine: nicknameArr[1],
-              areaId: userInfo.value.areaId,
-              count: userInfo.value.num,
-            })
-          : baseUrl === "8"
           ? await jccFetchPlayerFull({
-              gameName: nicknameArr[0],
-              tagLine: nicknameArr[1],
-              areaId: userInfo.value.areaId,
-              count: userInfo.value.num,
-            })
-          : baseUrl === "9"
-          ? await wegameFetchPlayerFull({
               gameName: nicknameArr[0],
               tagLine: nicknameArr[1],
               areaId: userInfo.value.areaId,
@@ -617,9 +588,6 @@ async function getHistoryOne() {
         puuid: full.puuid,
         lolId: full.lolId,
         serverId: full.serverId,
-        haitunAreaId: full.haitunAreaId,
-        haitunNextStartIdx: full.nextStartIdx,
-        haitunHasMore: full.hasMore,
       };
 
       handleAfterSuccess();

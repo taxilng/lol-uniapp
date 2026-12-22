@@ -244,12 +244,7 @@ import {
 import { lesoFetchPlayerFull } from "@/api/leso";
 import { czjFetchPlayerFull, czjFetchOnlinePlayers } from "@/api/czj";
 import { wuwanFetchPlayerFull } from "@/api/wuwanAdapter";
-import {
-  haitunFetchPlayerFull,
-  haitunHistoryFetchPlayerFull,
-} from "@/api/haitunAdapter";
 import { jccFetchPlayerFull } from "@/api/jcc";
-import { wegameFetchPlayerFull } from "@/api/wegameAdapter";
 import multipleSelect from "@/components/multiple-select";
 import screenshot from "@/utils/screenshot";
 
@@ -350,19 +345,15 @@ const userInfo = ref({
   batchBaseUrl: "地址1",
 });
 
-// 地址5（峡谷查个分）/ 地址6（吾玩战绩）在底层请求做了 2 秒防封间隔，
-// 地址7（mylol）/ 地址8（掌盟）同样串行但间隔缩短为 0.5 秒防限流；
+// 地址5（峡谷查个分）/ 地址6（吾玩战绩）在底层请求做了 2 秒防封间隔；
 // 批量查询会明显变慢，界面上提示一下（批量页数越多越慢，属于正常现象）
 const isThrottledBatch = computed(() =>
-  ["地址5", "地址6", "地址7", "地址8"].includes(userInfo.value.batchBaseUrl),
+  ["地址5", "地址6"].includes(userInfo.value.batchBaseUrl),
 );
 const throttleIntervalHint = computed(() => {
   const baseUrl = userInfo.value.batchBaseUrl;
   if (baseUrl === "地址6") {
     return `${baseUrl}：每个玩家间隔2秒防封（仅查解析+战绩）`;
-  }
-  if (["地址7", "地址8"].includes(baseUrl)) {
-    return `${baseUrl}：每账号/每页间隔0.5秒防限流`;
   }
   return `${baseUrl}：每账号/每页间隔2秒防封`;
 });
@@ -443,7 +434,7 @@ function updateQueryProgress(done, total) {
 const ACCOUNT_FAIL_RE =
   /封禁|被封|封号|封停|禁用|冻结|停用|账号异常|账号或密码|密码错误|账号密码错误/i;
 
-// 查询次数用尽（地址5 今日免费次数、地址9 已到期等）：与玩家无关，优先级比账号异常还高，
+// 查询次数用尽（地址5 今日免费次数、地址7 已到期等）：与玩家无关，优先级比账号异常还高，
 // 峡谷单查会直接把「次数已用完」抛给用户，批量这里要给同样的优先提示
 // 注意：不能包含「赞助」等过于宽泛的关键词——绩查查封禁消息里带"可通过赞助的方式自助解封"，
 // 会被误匹配成次数用尽，导致用户看到"免费查询次数已用完"而不是"账号已被封禁"。
@@ -669,31 +660,7 @@ function fetchBatchPlayerFull(v, options = {}) {
     });
   }
   if (baseName === "地址7") {
-    return haitunFetchPlayerFull({
-      gameName: v.label,
-      tagLine: v.tagLine,
-      areaId: v.areaId,
-      ...options,
-    });
-  }
-  if (baseName === "地址8") {
-    return haitunHistoryFetchPlayerFull({
-      gameName: v.label,
-      tagLine: v.tagLine,
-      areaId: v.areaId,
-      ...options,
-    });
-  }
-  if (baseName === "地址9") {
     return jccFetchPlayerFull({
-      gameName: v.label,
-      tagLine: v.tagLine,
-      areaId: v.areaId,
-      ...options,
-    });
-  }
-  if (baseName === "地址10") {
-    return wegameFetchPlayerFull({
       gameName: v.label,
       tagLine: v.tagLine,
       areaId: v.areaId,
@@ -707,7 +674,7 @@ function fetchBatchPlayerFull(v, options = {}) {
   });
 }
 
-// 统一整理地址4~9 返回的玩家数据
+// 统一整理地址4~7 返回的玩家数据
 function buildBatchRawResult(full) {
   const baseInfo = full.base;
   baseInfo.puuid = full.puuid;
@@ -715,9 +682,6 @@ function buildBatchRawResult(full) {
   return {
     baseInfo,
     lolId: full.lolId,
-    haitunAreaId: full.haitunAreaId,
-    haitunNextStartIdx: full.nextStartIdx,
-    haitunHasMore: full.hasMore,
     list: full.matchHistory,
     currentGame: {},
     statistics: full.statistics,

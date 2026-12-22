@@ -20,7 +20,7 @@ import { restoreJccTftMatchCache } from "@/api/jcc.js";
 export function slimYundingList(raw) {
   if (!raw || typeof raw !== "object") return {};
   const isTft =
-    raw.__lesoTft || raw.__czjTft || raw.__wuwanTft || raw.__haitunTft || raw.__jccTft;
+    raw.__lesoTft || raw.__czjTft || raw.__wuwanTft || raw.__jccTft;
 
   const result = {
     // 来源标识

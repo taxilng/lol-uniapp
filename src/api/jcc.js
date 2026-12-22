@@ -1,5 +1,5 @@
 /**
- * 地址9：绩查查（cha.888mb.cn / m.888mb.cn）接口适配
+ * 地址7：绩查查（cha.888mb.cn / m.888mb.cn）接口适配
  *
  * 官网前端调用（/api 前缀，POST 的查询参数放在 URL query 上）：
  *   POST /api/public/login               body { userName, password } → data.accessToken
@@ -29,7 +29,7 @@ import {
   normalizeLesoTftMatch,
 } from "@/utils/lesoTftMatch";
 
-/** 地址9的两个来源站点，按序尝试；第一个失败自动切到第二个 */
+/** 地址7的两个来源站点，按序尝试；第一个失败自动切到第二个 */
 export const JCC_BASES = ["https://cha.888mb.cn", "https://m.888mb.cn"];
 
 /**
@@ -70,7 +70,7 @@ function readPool() {
     });
     return [...map.values()];
   } catch (error) {
-    console.log("读取地址9账号池失败", error);
+    console.log("读取地址7账号池失败", error);
     return [];
   }
 }
@@ -165,7 +165,7 @@ export function hasJccToken() {
 /* ------------------------------------------------------------------ */
 
 function buildQuery(query) {
-  // 注意：空字符串要保留（`area=`）——地址9 用空 area 表示「自动搜索大区」，
+// 注意：空字符串要保留（`area=`）——地址7 用空 area 表示「自动搜索大区」，
   // 若被过滤掉，后端可能拿不到该参数而报错。
   const entries = Object.entries(query || {}).filter(
     ([, value]) => value !== undefined && value !== null,
@@ -284,7 +284,7 @@ async function ensureLogin(force = false) {
   if (loginPromise) return loginPromise;
 
   const account = getJccCurrentAccount();
-  if (!account) throw new Error("请先在设置页添加地址9账号和密码");
+  if (!account) throw new Error("请先在设置页添加地址7账号和密码");
 
   loginPromise = (async () => {
     const result = await jccLogin({ account });
@@ -410,7 +410,7 @@ export async function jccMatchPage({
 const JCC_AREA_CACHE = new Map();
 
 /**
- * 地址9 的搜索一律传 `area=`（空字符串），由服务端在全大区内自动匹配。
+ * 地址7 的搜索一律传 `area=`（空字符串），由服务端在全大区内自动匹配。
  * 站点前端下拉里的「自动搜索」就是这个值：命中后回传 data.area（如「联盟一区」），
  * 后续战绩/段位请求都用这个大区名。这样不受本地 areaMap 影响，
  * 界面选什么大区都能查到（含联盟一区~五区这类本地没有映射的合并大区）。
@@ -533,7 +533,7 @@ export async function jccFetchPlayerFull({
   return {
     puuid,
     serverId,
-    // 接口不返回 userId，用「昵称#尾标」作为身份标识（与地址8 的 lolId 语义一致）
+    // 接口不返回 userId，用「昵称#尾标」作为身份标识
     lolId: `${info?.name || gameName}#${info?.tagLine || tagLine}`.replace(
       /#$/,
       "",
