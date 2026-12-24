@@ -929,6 +929,7 @@ const changelogs = [
     items: [
       "修复战绩列表右上角刷新按钮点了没反应的问题",
       "清理了旧版残留的无效缓存字段，本地缓存更干净",
+      "修复设置页云同步时提示 setHaitunMiniAppSecret is not defined 的问题",
     ],
   },
   {
@@ -2088,25 +2089,10 @@ function getStorageStr() {
   storageStr.value = JSON.stringify(buildStorageSnapshot());
 }
 
-function buildCloudStorageSnapshot() {
-  const storageObj = buildStorageSnapshot();
-  // #ifdef MP-WEIXIN || APP-PLUS
-  storageObj.haitunMiniAppSecret = getHaitunMiniAppSecret();
-  // #endif
-  return storageObj;
-}
-
 function applyStorageSnapshot(storageObj) {
   Object.keys(storageObj).forEach(key => {
-    if (key === "haitunMiniAppSecret") return;
     uni.setStorageSync(key, storageObj[key]);
   });
-  // #ifdef MP-WEIXIN || APP-PLUS
-  if (Object.prototype.hasOwnProperty.call(storageObj, "haitunMiniAppSecret")) {
-    setHaitunMiniAppSecret(storageObj.haitunMiniAppSecret);
-  }
-  initHaitunMiniAppSecret();
-  // #endif
 }
 
 function importStorage() {
@@ -2533,7 +2519,7 @@ function synchronous() {
 function backups() {
   getStorageStr();
   loading.value = true;
-  const configData = JSON.stringify(buildCloudStorageSnapshot());
+  const configData = JSON.stringify(buildStorageSnapshot());
   getBspapp({
     action: "updateUser",
     params: {

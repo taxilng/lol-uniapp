@@ -8,7 +8,7 @@
               @click="goHistoryList"
               :size="40"
               :iconId="recordData.iconId"
-              :loading="loading"
+              :loading="loading || pageLoading"
             />
           </view>
           
