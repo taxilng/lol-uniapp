@@ -367,8 +367,6 @@ export function handlerso1Data(source) {
   const passthrough = {
     lolId: source?.lolId ?? source?.baseInfo?.lolId,
     haitunAreaId: source?.haitunAreaId ?? source?.baseInfo?.haitunAreaId,
-    haitunNextStartIdx: source?.haitunNextStartIdx,
-    haitunHasMore: source?.haitunHasMore,
   };
   // 仅部分链路带 MVP/SVP 标记；无此数据的链路不下发 mvp/svp，避免展示成 0
   const hasMvpData = (source.list ?? []).some(v =>
@@ -1019,8 +1017,6 @@ const RECORD_CACHE_FIELDS = [
   "areaId",
   "praise",
   "haitunAreaId",
-  "haitunNextStartIdx",
-  "haitunHasMore",
   "lolId",
   "puuid",
   "serverId",

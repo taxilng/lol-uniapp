@@ -561,8 +561,6 @@ function isLesoOrCzjBase() {
 
 function refreshRecords() {
   beginIdx.value = 0;
-  haitunNextStartIdx.value = 0;
-  haitunHasMore.value = true;
   lesoHasMore.value = true;
   lesoRealFetched.value = false;
   allCount.value = 10;

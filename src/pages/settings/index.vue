@@ -924,6 +924,14 @@ const appVersion =
 const logVisible = ref(false);
 const changelogs = [
   {
+    version: "2.1.35",
+    date: "2026年12月24日",
+    items: [
+      "修复战绩列表右上角刷新按钮点了没反应的问题",
+      "清理了旧版残留的无效缓存字段，本地缓存更干净",
+    ],
+  },
+  {
     version: "2.1.34",
     date: "2026年12月22日",
     items: [
