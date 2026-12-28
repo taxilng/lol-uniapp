@@ -209,6 +209,29 @@
         class="mt-3"
         :career="item.career"
       />
+      <!-- 时间段统计分析（地址1-7 全链路） -->
+      <view
+        v-if="mode === 'detailed' && timeSlotStats.length"
+        class="mt-3 p-2 bg-gray-50 rounded-lg"
+      >
+        <view class="text-xs font-medium text-gray-600 mb-1">时间段分析</view>
+        <view class="grid grid-cols-4 gap-1">
+          <view
+            v-for="(slot, idx) in timeSlotStats"
+            :key="idx"
+            class="flex flex-col items-center p-1 bg-white rounded"
+          >
+            <text class="text-xs text-gray-500">{{ slot.label }}</text>
+            <text
+              class="text-sm font-bold mt-0.5"
+              :class="slot.count > 0 ? 'text-blue-500' : 'text-gray-300'"
+            >
+              {{ slot.count }}场
+            </text>
+            <text class="text-xs text-gray-400">{{ slot.percent }}%</text>
+          </view>
+        </view>
+      </view>
       <template v-if="isNewChain && mode === 'detailed'">
         <view class="flex flex-wrap mt-1 text-sm">
           <view v-if="item.damageMax">
@@ -751,6 +774,51 @@ const userInfos = computed(() =>
 );
 
 const historyStore = userHistoryStore();
+
+/**
+ * 时间段统计分析（地址1-7 全链路覆盖）
+ * - 新链路（地址4-7）：item.list，每条含 gameStartTimestamp（毫秒）
+ * - 旧链路（地址1-3）：item.effectiveCompetition，每条含 titleTime（"12-20 15:30" 或 "2026-12-20 15:30"）
+ * 时段划分：早晨 8-12点 / 下午 12-18点 / 晚上 18-24点 / 凌晨 0-8点
+ */
+const timeSlotStats = computed(() => {
+  const slots = [
+    { label: "早晨", start: 8, end: 12, count: 0 },
+    { label: "下午", start: 12, end: 18, count: 0 },
+    { label: "晚上", start: 18, end: 24, count: 0 },
+    { label: "凌晨", start: 0, end: 8, count: 0 },
+  ];
+  const newList = item.value?.list;
+  const oldList = item.value?.effectiveCompetition;
+  let total = 0;
+  if (Array.isArray(newList) && newList.length) {
+    newList.forEach(v => {
+      const ts = Number(v?.gameStartTimestamp);
+      if (!Number.isFinite(ts) || ts <= 0) return;
+      const hour = new Date(ts).getHours();
+      total++;
+      const slot = slots.find(s => hour >= s.start && hour < s.end);
+      if (slot) slot.count++;
+    });
+  } else if (Array.isArray(oldList) && oldList.length) {
+    oldList.forEach(v => {
+      const titleTime = String(v?.titleTime ?? "");
+      const hourMatch = titleTime.match(/(\d{1,2}):(\d{2})/);
+      if (!hourMatch) return;
+      const hour = Number(hourMatch[1]);
+      if (!Number.isFinite(hour)) return;
+      total++;
+      const slot = slots.find(s => hour >= s.start && hour < s.end);
+      if (slot) slot.count++;
+    });
+  }
+  if (total === 0) return [];
+  return slots.map(s => ({
+    ...s,
+    total,
+    percent: ((s.count / total) * 100).toFixed(1),
+  }));
+});
 function handleOpenHistory() {
   if (!editStatus.value) {
     historyStore.setHistoryList(item.value);

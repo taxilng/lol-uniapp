@@ -924,6 +924,13 @@ const appVersion =
 const logVisible = ref(false);
 const changelogs = [
   {
+    version: "2.1.36",
+    date: "2026年12月28日",
+    items: [
+      "批量查询（单查询卡片及批量详细模式）加入对局时间段分析：早晨8-12点、下午12-18点、晚上18-24点、凌晨0-8点，展示各时段场次与百分比（地址1-7全链路覆盖）",
+    ],
+  },
+  {
     version: "2.1.35",
     date: "2026年12月24日",
     items: [

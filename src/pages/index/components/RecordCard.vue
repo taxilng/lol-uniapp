@@ -72,6 +72,23 @@
             </view>
           </view>
         </view>
+        <!-- 时间段统计分析 -->
+        <view class="mt-3 p-3 bg-gray-50 rounded-lg">
+          <view class="text-sm font-medium text-gray-600 mb-2">时间段分析</view>
+          <view class="grid grid-cols-2 md:grid-cols-4 gap-2">
+            <view
+              v-for="(slot, idx) in timeSlotStats"
+              :key="idx"
+              class="flex flex-col items-center p-2 bg-white rounded-md"
+            >
+              <text class="text-xs text-gray-500">{{ slot.label }} {{ slot.range }}</text>
+              <text class="text-lg font-bold mt-1" :class="slot.count > 0 ? 'text-blue-500' : 'text-gray-300'">
+                {{ slot.count }}场
+              </text>
+              <text class="text-xs text-gray-400 mt-0.5">{{ slot.percent }}%</text>
+            </view>
+          </view>
+        </view>
         <CareerSummary
           v-if="recordData.career"
           class="mt-2"
@@ -557,6 +574,54 @@ const descriptionItems = computed(() => [
   // }
   // 没有数据的项直接剔除，避免空元素还占 flex gap 导致前后出现大片缝隙
 ].filter(item => item.value));
+
+/**
+ * 时间段统计分析（地址1-7 全链路覆盖）
+ * - 新链路（地址4-7）：recordData.list，每条含 gameStartTimestamp（毫秒）
+ * - 旧链路（地址1-3）：recordData.effectiveCompetition，每条含 titleTime（"12-20 15:30" 或 "2026-12-20 15:30"）
+ * 时段划分：早晨 8-12点 / 下午 12-18点 / 晚上 18-24点 / 凌晨 0-8点
+ */
+const timeSlotStats = computed(() => {
+  const slots = [
+    { label: "早晨", range: "8-12点", start: 8, end: 12, count: 0 },
+    { label: "下午", range: "12-18点", start: 12, end: 18, count: 0 },
+    { label: "晚上", range: "18-24点", start: 18, end: 24, count: 0 },
+    { label: "凌晨", range: "0-8点", start: 0, end: 8, count: 0 },
+  ];
+  // 新链路：list + gameStartTimestamp
+  const newList = recordData.value?.list;
+  // 旧链路：effectiveCompetition + titleTime
+  const oldList = recordData.value?.effectiveCompetition;
+  let total = 0;
+  if (Array.isArray(newList) && newList.length) {
+    newList.forEach(v => {
+      const ts = Number(v?.gameStartTimestamp);
+      if (!Number.isFinite(ts) || ts <= 0) return;
+      const hour = new Date(ts).getHours();
+      total++;
+      const slot = slots.find(s => hour >= s.start && hour < s.end);
+      if (slot) slot.count++;
+    });
+  } else if (Array.isArray(oldList) && oldList.length) {
+    oldList.forEach(v => {
+      const titleTime = String(v?.titleTime ?? "");
+      // titleTime 格式："12-20 15:30" 或 "2026-12-20 15:30"
+      const hourMatch = titleTime.match(/(\d{1,2}):(\d{2})/);
+      if (!hourMatch) return;
+      const hour = Number(hourMatch[1]);
+      if (!Number.isFinite(hour)) return;
+      total++;
+      const slot = slots.find(s => hour >= s.start && hour < s.end);
+      if (slot) slot.count++;
+    });
+  }
+  if (total === 0) return [];
+  return slots.map(s => ({
+    ...s,
+    total,
+    percent: ((s.count / total) * 100).toFixed(1),
+  }));
+});
 
 const battleTypes = computed(() => [
   {
