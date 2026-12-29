@@ -230,7 +230,8 @@
           >
             <text class="text-xs text-gray-500">{{ slot.label }}</text>
             <text
-              class="text-sm font-bold mt-0.5"
+              class="text-sm font-bold"
+              style="margin-top: 2px;"
               :class="slot.count > 0 ? 'text-blue-500' : 'text-gray-300'"
             >
               {{ slot.count }}场
