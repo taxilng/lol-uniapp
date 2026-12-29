@@ -35,6 +35,13 @@ const PROXIES = [
     target: "https://r1.lolso1.com",
     stripPrefix: true,
     headers: {},
+    // 与 vite.config.js 开发代理一致：上游会话 cookie 带 __Secure- 前缀 + Domain/Secure
+    // 属性，浏览器收到的域不是 lolso1.com 会直接丢 cookie，导致登录成功但后续接口
+    // unauthorized。响应侧改名剥属性让浏览器能存，请求侧再把名字改回，不影响上游校验。
+    cookieRename: {
+      original: "__Secure-so1.session_token",
+      local: "so1.session_token",
+    },
   },
   {
     prefix: "/czj",
@@ -79,6 +86,20 @@ const PROXIES = [
     timeout: 6000,
     switchOnStatus: true,
     failureBodyPattern: /"errCode"\s*:\s*"50008"/,
+  },
+  {
+    prefix: "/wegame-api",
+    // WeGame LOL 助手 API（地址10）。H5 浏览器不允许手动设置 Cookie 请求头，
+    // 前端把 Cookie 放进 x-wegame-cookie 自定义头，代理层替换为真正的 Cookie
+    // 头转发，并注入官方 Origin/Referer/trpc-caller。
+    target: "https://www.wegame.com.cn",
+    stripPrefix: true,
+    headers: {
+      origin: "https://www.wegame.com.cn",
+      referer: "https://www.wegame.com.cn/helper/lol/",
+      "trpc-caller": "wegame.pallas.web.LolBattle",
+    },
+    cookieFromHeader: "x-wegame-cookie",
   },
   // 海克斯大乱斗接口（lol.haitun.run）CORS 全开，前端直连，无需反代。
 ];
@@ -135,6 +156,21 @@ function requestOnce(req, rule, candidate, body) {
     const sub = req.url.slice(rule.prefix.length) || "/";
     const targetUrl = new URL(candidate.target + sub);
     const headers = buildProxyHeaders(req, targetUrl, candidate.headers || rule.headers);
+    // x-wegame-cookie → Cookie：浏览器侧的 Cookie 载体，转发前替换成标准头并移除自定义头
+    if (rule.cookieFromHeader) {
+      const raw = req.headers[rule.cookieFromHeader];
+      if (raw !== undefined) {
+        headers.cookie = Array.isArray(raw) ? raw.join("; ") : raw;
+        delete headers[rule.cookieFromHeader];
+      }
+    }
+    // leso 会话 cookie：浏览器存的是本地名（不带 __Secure-），转发上游前改回原名
+    if (rule.cookieRename && headers.cookie !== undefined) {
+      headers.cookie = String(headers.cookie).replaceAll(
+        `${rule.cookieRename.local}=`,
+        `${rule.cookieRename.original}=`
+      );
+    }
     const upstreamReq = https.request(
       targetUrl,
       // family: 4 强制 IPv4：部署机房到 Netlify 等上游的 IPv6 出口不稳定，
@@ -162,6 +198,17 @@ function relayResponse(upstreamRes, res, rule, req, buffered) {
       c.replace(/;\s*domain=[^;]+/gi, "").replace(/;\s*path=[^;]+/gi, "; Path=/")
     );
     outHeaders["set-cookie"] = cookies;
+  }
+  // leso 会话 cookie：改名去掉 __Secure- 前缀，剥 Domain/Secure，
+  // SameSite=None 改为 Lax，浏览器（含 HTTPS 线上域）才能写入
+  if (rule.cookieRename && outHeaders["set-cookie"]) {
+    outHeaders["set-cookie"] = [].concat(outHeaders["set-cookie"]).map(c =>
+      c
+        .replaceAll(rule.cookieRename.original, rule.cookieRename.local)
+        .replace(/;\s*domain=[^;]*/gi, "")
+        .replace(/;\s*secure/gi, "")
+        .replace(/;\s*samesite=none/gi, "; SameSite=Lax")
+    );
   }
   if (rule.cors) {
     outHeaders["access-control-allow-origin"] = req.headers.origin || "*";

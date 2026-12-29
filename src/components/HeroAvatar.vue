@@ -40,8 +40,10 @@ defineProps({
 .mvp-icon {
   position: absolute;
   left: 50%;
-  bottom: 0;
+  bottom: auto;
+  top: 30px;
   transform: translateX(-50%);
+  z-index: 2;
 }
 .common-icon {
   // position: absolute;

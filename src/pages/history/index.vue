@@ -250,6 +250,23 @@
                           {{ item.bearingInjuriesPer }}
                         </text>
                       </text>
+                      <!-- 地址4 参团率 -->
+                      <text v-if="item.killParticipation != null" class="text-purple-500">
+                        参团{{ item.killParticipation }}%
+                      </text>
+                      <!-- 地址4 补刀 -->
+                      <text v-if="item.cs?.total != null" class="text-slate-500">
+                        补刀{{ item.cs.total }}
+                      </text>
+                      <!-- 地址4 标签（三杀/首塔/大乱斗战神/躺赢/妙手回春等） -->
+                      <text
+                        v-for="tag in (item.tags || [])"
+                        :key="tag.id"
+                        class="px-1 rounded text-xs"
+                        :class="tagToneClass(tag.tone)"
+                      >
+                        {{ tag.label }}
+                      </text>
                     </view>
                     <text
                       class="ml-auto shrink-0 whitespace-nowrap"
@@ -391,7 +408,7 @@ import {
 } from "@/axios/api";
 import {
   lesoFetchPlayerFull,
-  lesoMatchAnalysis,
+  lesoMatchPage,
   lesoOverview,
 } from "@/api/leso";
 import { czjFetchPlayerFull, czjMatchPage } from "@/api/czj";
@@ -656,6 +673,22 @@ function gameModeName(item) {
   return levelConfig.game_mod[item.queueId];
 }
 
+// 地址4标签配色
+function tagToneClass(tone) {
+  const map = {
+    red: 'bg-red-100 text-red-600',
+    orange: 'bg-orange-100 text-orange-600',
+    amber: 'bg-amber-100 text-amber-700',
+    green: 'bg-green-100 text-green-600',
+    blue: 'bg-blue-100 text-blue-600',
+    pink: 'bg-pink-100 text-pink-600',
+    violet: 'bg-violet-100 text-violet-600',
+    gray: 'bg-gray-100 text-gray-500',
+    neutral: 'bg-gray-100 text-gray-500',
+  };
+  return map[tone] || 'bg-gray-100 text-gray-500';
+}
+
 // 重开局 / 极短对局：时长不足 180 秒视为重开局，列表背景标黄。
 // 地址4~7 直接读 gameDuration；地址1~3 没有 gameDuration，
 // 从 title 的「用时X分Y秒」解析，或 title 包含「重开局」直接判定。
@@ -753,12 +786,11 @@ async function update3(init, syncOnline = true) {
       } else {
         matchList =
           (
-            await lesoMatchAnalysis({
+            await lesoMatchPage({
               serverId: recordData.value.serverId,
               puuid: recordData.value.puuid,
               page,
-              size: 20,
-              tag: -1,
+              pageSize: 20,
             })
           )?.matchHistory ?? [];
       }
@@ -1019,15 +1051,14 @@ async function fetchLesoRealPage(target, size, isRefresh = false, syncOnline = t
         recordData.value = { ...recordData.value, lastGameDate: lastOnlineMs };
       }
     } else {
-      // 刷新时同时请求 overview 获取最新在线时间；翻页时只请求 match_analysis
+      // 刷新时同时请求 overview 获取最新在线时间；翻页时只请求 match_page
       if (isRefresh) {
         const [matchRes, overviewRes] = await Promise.all([
-          lesoMatchAnalysis({
+          lesoMatchPage({
             serverId: recordData.value.serverId,
             puuid: recordData.value.puuid,
             page: target,
-            size,
-            tag: -1,
+            pageSize: size,
           }).catch(() => ({ matchHistory: [] })),
           lesoOverview({
             serverId: recordData.value.serverId,
@@ -1039,12 +1070,11 @@ async function fetchLesoRealPage(target, size, isRefresh = false, syncOnline = t
       } else {
         matchList =
           (
-            await lesoMatchAnalysis({
+            await lesoMatchPage({
               serverId: recordData.value.serverId,
               puuid: recordData.value.puuid,
               page: target,
-              size,
-              tag: -1,
+              pageSize: size,
             })
           )?.matchHistory ?? [];
       }

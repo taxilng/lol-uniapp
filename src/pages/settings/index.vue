@@ -924,6 +924,14 @@ const appVersion =
 const logVisible = ref(false);
 const changelogs = [
   {
+    version: "2.1.37",
+    date: "2026年12月29日",
+    items: [
+      "时间段分析新增点击查看详情弹窗：按小时分布的柱状图，展示各时段场次与百分比",
+      "地址4 战绩列表新增MVP,参团率、补刀数、高光标签（三杀/首塔/大乱斗战神等）展示",
+    ],
+  },
+  {
     version: "2.1.36",
     date: "2026年12月28日",
     items: [

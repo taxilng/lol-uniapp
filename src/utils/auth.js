@@ -386,11 +386,17 @@ export function handlerso1Data(source) {
     career: source?.baseInfo?.career,
     puuid: source?.baseInfo?.puuid,
     privacy: source?.baseInfo?.privacy,
+    // 地址4~7 的 serverId 存在 baseInfo.serverId，详情页调接口需用
+    serverId: source?.baseInfo?.serverId,
     // 大区名（如「联盟三区」）：地址6 的 preview/profile 会返回，用于页面展示
     regionName: source?.baseInfo?.regionName,
     // 全部段位队列（含未定级/0 场）：地址6 卡片「排位」区块展示
     rankedQueues: source?.baseInfo?.rankedQueues,
     lastGameDate: source?.baseInfo?.lastGameDate,
+    // 地址4 report 透传的额外数据
+    backgroundSkin: source?.baseInfo?.backgroundSkin,
+    rating: source?.baseInfo?.rating,
+    analytics: source?.baseInfo?.analytics,
     wins: 0,
     losses: 0,
     mvp: hasMvpData ? 0 : undefined,
@@ -420,6 +426,27 @@ export function handlerso1Data(source) {
       summary.averageDamageDealtToChampionShareOfTeam;
     baseInfo.avgDamageTakenShareOfTeam =
       summary.averageDamageTakenShareOfTeam;
+    // analytics 聚合的 MVP/SVP 次数（比遍历 list 更准确）
+    if (summary.mvpCount != null) {
+      baseInfo.mvp = summary.mvpCount;
+      baseInfo.svp = summary.svpCount;
+    }
+    // 场均参团率
+    if (summary.avgKillParticipation != null) {
+      baseInfo.avgKillParticipation = summary.avgKillParticipation;
+    }
+    // 连胜/连败
+    if (summary.currentStreak) {
+      baseInfo.currentStreak = summary.currentStreak;
+    }
+    // 状态趋势
+    if (summary.formMomentum) {
+      baseInfo.formMomentum = summary.formMomentum;
+    }
+    // 雷达图
+    if (summary.radar) {
+      baseInfo.radar = summary.radar;
+    }
   }
 
   // 战绩是否隐藏
@@ -512,7 +539,17 @@ export function handlerso1Data(source) {
         x => x.puuid === source.baseInfo?.puuid
       );
       // 概要链路只有自己一名参与者，几黑/徽标/占比无法计算，需隐藏
-      const hasFullLineup = v.participants.length > 1;
+      // 地址4 report 的 players[] 有 10 人但只有自己有 KDA/伤害数据，
+      // 其余 9 人全为 0，此时荣誉标记（伤害/人头/助攻最高）无意义，也需跳过。
+      const hasFullLineup =
+        v.participants.length > 1 &&
+        v.participants.filter(p => {
+          const dmg =
+            (Number(p.physicalDamageDealtToChampions) || 0) +
+            (Number(p.magicDamageDealtToChampions) || 0) +
+            (Number(p.trueDamageDealtToChampions) || 0);
+          return dmg > 0;
+        }).length >= 2;
       // 本场开黑队友 puuid（口径与列表「N黑」一致：同模式同队共同出现≥2场）
       const premadeTeammatePuuids = hasFullLineup
         ? v.participants
@@ -663,6 +700,7 @@ export function handlerso1Data(source) {
             // 地址7详情页按 puuid 逐玩家查概要补全海克斯（areaId 用于跨区玩家查询）
             "puuid",
             "areaId",
+            "teamId",
             "championId",
             "spell1Id",
             "spell2Id",
@@ -680,6 +718,15 @@ export function handlerso1Data(source) {
             "assists",
             "pentaKills",
             "timeCCingOthers",
+            // 详情页 MVP/SVP 徽章、评分展示
+            "wasMvp",
+            "wasSvp",
+            "score",
+            // 详情页补充展示：等级/金币/治疗/参团率
+            "champLevel",
+            "goldEarned",
+            "heal",
+            "joinGroupPercent",
             // 概要链路自带的表现标记，直接透传
             "damageMax",
             "defenseMax",
@@ -765,6 +812,7 @@ export function handlerso1Data(source) {
         ...pick(v, [
           "gameStartTimestamp",
           "queueId",
+          "queueName",
           "gameDuration",
           "platformId",
           // 战绩小助手对局评分（历史列表 KDA 后展示）
@@ -794,9 +842,11 @@ export function handlerso1Data(source) {
           "assists",
           "profileIcon",
           "riotIdGameName",
+          "riotIdTagline",
           "pentaKills",
           "wasMvp",
           "wasSvp",
+          "score",
         ]),
         riotIdGameName: yours.riotIdGameName || yours.summonerName,
         damageMax: mys?.damageMax,
@@ -811,6 +861,19 @@ export function handlerso1Data(source) {
         bearingInjuries: mys?.bearingInjuries,
         damageAllPer,
         bearingInjuriesPer,
+        // 地址4 report 透传的标签（三杀/首塔/大乱斗战神/躺赢/妙手回春等）
+        tags: v.self?.tags || [],
+        // 地址4 report 透传的补刀/视野/金币/参团率
+        cs: v.self?.cs || null,
+        vision: v.self?.vision || null,
+        gold: v.self?.gold || null,
+        killParticipation: v.self?.killParticipation != null
+          ? Number(v.self.killParticipation)
+          : null,
+        // 地址4 report 透传的评分详情
+        ratingScore: v.self?.rating?.score != null
+          ? Number(v.self.rating.score)
+          : null,
         augmentIds: [
           yours.playerAugment1,
           yours.playerAugment2,
@@ -895,6 +958,7 @@ const PARTICIPANT_CACHE_FIELDS = [
   "win",
   "puuid",
   "areaId",
+  "teamId",
   "championId",
   "spell1Id",
   "spell2Id",
@@ -914,6 +978,15 @@ const PARTICIPANT_CACHE_FIELDS = [
   "timeCCingOthers",
   "perks1",
   "perks2",
+  // MVP/SVP 徽章、评分
+  "wasMvp",
+  "wasSvp",
+  "score",
+  // 详情页补充展示：等级/金币/治疗/参团率
+  "champLevel",
+  "goldEarned",
+  "heal",
+  "joinGroupPercent",
   // 海克斯强化（details.vue 详情页按 playerAugment1-6 渲染图标）
   "playerAugment1",
   "playerAugment2",
@@ -928,6 +1001,13 @@ const PARTICIPANT_CACHE_FIELDS = [
   "assistsMax",
   "damageAll",
   "bearingInjuries",
+  // 地址4 report 透传的对局标签/补刀/视野/金币/参团率/评分
+  "tags",
+  "cs",
+  "vision",
+  "gold",
+  "killParticipation",
+  "ratingScore",
 ];
 
 // 旧链路（地址1/2/3，lzyumi 系）单局条目：历史页渲染 + 详情页按 gameId/openId/areaId 重新拉详情
@@ -1008,6 +1088,13 @@ const RECORD_CACHE_FIELDS = [
   "pentaKills",
   "avgDamageShareOfTeam",
   "avgDamageTakenShareOfTeam",
+  "avgKillParticipation",
+  "currentStreak",
+  "formMomentum",
+  "radar",
+  "backgroundSkin",
+  "rating",
+  "analytics",
   "assets",
   "yourMatchPlayersList",
   // 排序、合并、重新查询需要

@@ -433,7 +433,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch, nextTick } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import LolEquip from "@/components/LolEquip.vue";
 import LolAvartar from "@/components/LolAvartar.vue";
@@ -444,7 +444,7 @@ import {
   searchPlayerHistory,
   searchPlayerAll,
 } from "@/axios/api";
-import { lesoFetchPlayerFull } from "@/api/leso";
+import { lesoFetchPlayerFull, lesoMatchDetail, lesoMatchDetailToParticipants, lesoMatchDetailTeams } from "@/api/leso";
 import { czjFetchPlayerFull } from "@/api/czj";
 import { wuwanFetchPlayerFull } from "@/api/wuwanAdapter";
 import { jccFetchPlayerFull } from "@/api/jcc";
@@ -967,7 +967,7 @@ onMounted(() => {
   const gameDetails = historyStore.historyDetailObj ?? {};
   const userHistoryDetails = historyStore.historyDetail ?? {};
   userHistory.value = historyStore.historyList ?? {};
-  console.log("出发了吗", userHistoryDetails, userHistory.value);
+  console.log("[详情页] onMounted, isNewChainBaseForDetail:", isNewChainBaseForDetail.value, "gameId:", userHistoryDetails.gameId, "userHistoryDetails keys:", Object.keys(userHistoryDetails), "userHistory puuid:", userHistory.value?.puuid, "serverId:", userHistory.value?.serverId);
   loading.value = false;
   // 比赛时间
   if (userHistoryDetails.gameId && !isNewChainBaseForDetail.value) {
@@ -990,8 +990,61 @@ onMounted(() => {
       gameData.value = gameDetails[userHistoryDetails.gameId]?.data;
       loading.value = false;
     }
+  } else if (userHistoryDetails.gameId && isNewChainBaseForDetail.value) {
+    // 地址4/5/6/7：列表数据只含精简 participants，需调用详情接口补全
+    userHistoryDetails1.value = { ...userHistoryDetails };
+    console.log("[地址4详情] 初始 participants count:", userHistoryDetails1.value.participants?.length);
+    nextTick(() => {
+      console.log("[地址4详情] nextTick: participants count:", userHistoryDetails1.value.participants?.length);
+    });
+    // 地址4（搜联盟）：调用 lesoMatchDetail 获取完整 self 数据
+    const baseName = getBatchBaseUrlName();
+    if (baseName === "地址4" && userHistoryDetails.gameId) {
+      const serverId = userHistory.value?.serverId || userHistoryDetails.platformId;
+      const puuid = userHistory.value?.puuid;
+      console.log("[地址4详情] serverId:", serverId, "puuid:", puuid, "gameId:", userHistoryDetails.gameId);
+      if (serverId && puuid) {
+        loading.value = true;
+        lesoMatchDetail({
+          serverId,
+          gameId: userHistoryDetails.gameId,
+          puuid,
+          includeTimeline: false,
+        })
+          .then(res => {
+            console.log("[地址4详情] 接口返回顶层 keys:", Object.keys(res || {}), "participants count:", res?.participants?.length);
+            const card = res?.card;
+            if (!card && !res?.participants) {
+              console.log("[地址4详情] 无数据，使用列表 participants 兜底");
+              return;
+            }
+            // 用详情接口返回的完整 participants（10 人完整数据）替换列表中的精简数据
+            const detailParticipants = lesoMatchDetailToParticipants(res);
+            const detailTeams = lesoMatchDetailTeams(res);
+            console.log("[地址4详情] 转换后 participants:", detailParticipants.length, "teams:", detailTeams.length);
+            if (detailParticipants.length) {
+              const oldData = userHistoryDetails1.value;
+              userHistoryDetails1.value = {
+                ...oldData,
+                participants: detailParticipants,
+                teams: detailTeams,
+                queueName: card?.queueName || oldData?.queueName,
+                gameDuration: card?.gameDuration || oldData?.gameDuration,
+              };
+              console.log("[地址4详情] 已更新 participants + teams");
+            }
+          })
+          .catch(err => {
+            console.log("[地址4详情] 加载失败:", err);
+          })
+          .finally(() => {
+            loading.value = false;
+          });
+      } else {
+        console.log("[地址4详情] serverId 或 puuid 为空，跳过详情接口调用");
+      }
+    }
   } else {
-    // 地址4/5/6/7 的历史条目已经是完整 Match-V5，不需要再请求 lzyumi 详情。
     userHistoryDetails1.value = { ...userHistoryDetails };
   }
 });

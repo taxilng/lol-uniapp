@@ -73,15 +73,22 @@
           </view>
         </view>
         <!-- 时间段统计分析 -->
-        <view class="mt-3 p-3 bg-gray-50 rounded-lg">
-          <view class="text-sm font-medium text-gray-600 mb-2">时间段分析</view>
-          <view class="grid grid-cols-2 md:grid-cols-4 gap-2">
+        <view
+          v-if="timeSlotStats.length"
+          class="w-full mt-3 p-3 bg-gray-50 rounded-lg"
+          @click="timeSlotPopupRef?.open()"
+        >
+          <view class="text-sm font-medium text-gray-600 mb-2">
+            时间段分析
+            <text class="text-xs text-gray-400 ml-1">点击查看详情</text>
+          </view>
+          <view class="flex gap-2">
             <view
               v-for="(slot, idx) in timeSlotStats"
               :key="idx"
-              class="flex flex-col items-center p-2 bg-white rounded-md"
+              class="flex-1 flex flex-col items-center p-2 bg-white rounded-md"
             >
-              <text class="text-xs text-gray-500">{{ slot.label }} {{ slot.range }}</text>
+              <text class="text-xs text-gray-500">{{ slot.label }}</text>
               <text class="text-lg font-bold mt-1" :class="slot.count > 0 ? 'text-blue-500' : 'text-gray-300'">
                 {{ slot.count }}场
               </text>
@@ -89,11 +96,199 @@
             </view>
           </view>
         </view>
+        <!-- 时间段详情弹窗 -->
+        <uv-popup ref="timeSlotPopupRef" mode="center" :customStyle="{ width: '100vw', maxWidth: '500px' }">
+          <view class="w-full px-2 py-4">
+            <view class="text-base font-bold text-gray-800 mb-3 text-center">对局时间段分布（0-23点）</view>
+            <!-- 柱状图区域 -->
+            <view class="relative w-full" style="height: 220px;">
+              <!-- 左Y轴场次 -->
+              <view class="absolute left-0 top-5 bottom-6 flex flex-col justify-between text-xs text-blue-500" style="width: 24px;">
+                <text>{{ hourlyMaxCount }}</text>
+                <text>{{ Math.round(hourlyMaxCount / 2) }}</text>
+                <text>0</text>
+              </view>
+              <!-- 右Y轴百分比 -->
+              <view class="absolute top-5 bottom-6 flex flex-col justify-between text-xs text-green-500 text-right" style="right: 8px; width: 44px; padding-right: 4px;">
+                <text>{{ hourlyMaxPercent }}%</text>
+                <text>{{ (hourlyMaxPercent / 2).toFixed(1) }}%</text>
+                <text>0%</text>
+              </view>
+              <!-- 柱状图主体：12个柱子，每柱代表2小时 -->
+              <view class="absolute left-7 right-14 top-5 bottom-6 flex items-end justify-between" style="gap: 4px;">
+                <view
+                  v-for="b in 12"
+                  :key="b"
+                  class="flex-1 flex flex-col items-center justify-end"
+                  style="min-width: 0; height: 100%;"
+                >
+                  <text
+                    v-if="hourlyPairStats[b-1].count > 0"
+                    class="text-xs text-blue-600 whitespace-nowrap"
+                    style="margin-bottom: 1px;"
+                  >{{ hourlyPairStats[b-1].count }}</text>
+                  <view
+                    class="bg-blue-400 rounded-t transition-all"
+                    style="width: 70%;"
+                    :style="{ height: hourlyPairStats[b-1].count > 0 ? (hourlyPairStats[b-1].count / hourlyMaxCount * 100) + '%' : '0px', minHeight: hourlyPairStats[b-1].count > 0 ? '4px' : '0px' }"
+                  ></view>
+                </view>
+              </view>
+              <!-- X轴：每2小时 -->
+              <view class="absolute left-7 right-14 bottom-0 flex justify-between text-xs text-gray-400">
+                <text v-for="b in 12" :key="b" class="flex-1 text-center">{{ (b-1)*2 }}</text>
+              </view>
+            </view>
+            <!-- 图例 -->
+            <view class="flex justify-center gap-4 mt-3 text-xs text-gray-500">
+              <view class="flex items-center gap-1">
+                <view class="w-3 h-3 bg-blue-400 rounded"></view>
+                <text>场次（左轴）</text>
+              </view>
+              <view class="flex items-center gap-1">
+                <view class="w-3 h-3 bg-green-400 rounded"></view>
+                <text>百分比（右轴）</text>
+              </view>
+            </view>
+            <view class="flex justify-center mt-3">
+              <uv-button text="关闭" type="primary" size="small" @click="timeSlotPopupRef?.close()" />
+            </view>
+          </view>
+        </uv-popup>
         <CareerSummary
           v-if="recordData.career"
           class="mt-2"
           :career="recordData.career"
         />
+        <!-- 地址4: 雷达图 -->
+        <view
+          v-if="recordData.radar"
+          class="w-full mt-3 p-3 bg-gray-50 rounded-lg"
+        >
+          <view class="text-sm font-medium text-gray-600 mb-2">能力雷达</view>
+          <view class="flex flex-wrap gap-3">
+            <view
+              v-for="(val, key) in recordData.radar"
+              :key="key"
+              class="flex flex-col items-center flex-1 min-w-16"
+            >
+              <view class="relative w-12 h-12 flex items-center justify-center">
+                <view class="absolute inset-0 rounded-full bg-gray-200"></view>
+                <view
+                  class="absolute bottom-0 left-0 right-0 rounded-b-full overflow-hidden"
+                  :style="{ height: (val || 0) + '%', background: radarColor(key) }"
+                ></view>
+                <text class="relative z-10 text-xs font-bold">{{ val || 0 }}</text>
+              </view>
+              <text class="text-xs text-gray-500 mt-1">{{ radarLabel(key) }}</text>
+            </view>
+          </view>
+        </view>
+        <!-- 地址4: 玩法标签 -->
+        <view
+          v-if="recordData.analytics?.performance?.playstyleTags?.length"
+          class="w-full mt-2 flex flex-wrap gap-2"
+        >
+          <text
+            v-for="tag in recordData.analytics.performance.playstyleTags"
+            :key="tag.code"
+            class="px-2 py-0.5 rounded text-xs bg-blue-100 text-blue-600"
+          >
+            {{ tag.label }}{{ tag.reason ? ' · ' + tag.reason : '' }}
+          </text>
+        </view>
+        <!-- 地址4: 伤害构成 -->
+        <view
+          v-if="recordData.analytics?.performance?.damageComposition"
+          class="w-full mt-3 p-3 bg-gray-50 rounded-lg"
+        >
+          <view class="text-sm font-medium text-gray-600 mb-2">伤害构成</view>
+          <view class="flex h-6 rounded overflow-hidden">
+            <view
+              class="flex items-center justify-center text-xs text-white"
+              :style="{ width: (recordData.analytics.performance.damageComposition.physicalPct || 0) + '%', background: '#ef4444' }"
+              v-if="recordData.analytics.performance.damageComposition.physicalPct"
+            >
+              物理{{ recordData.analytics.performance.damageComposition.physicalPct }}%
+            </view>
+            <view
+              class="flex items-center justify-center text-xs text-white"
+              :style="{ width: (recordData.analytics.performance.damageComposition.magicPct || 0) + '%', background: '#8b5cf6' }"
+              v-if="recordData.analytics.performance.damageComposition.magicPct"
+            >
+              魔法{{ recordData.analytics.performance.damageComposition.magicPct }}%
+            </view>
+            <view
+              class="flex items-center justify-center text-xs text-white"
+              :style="{ width: (recordData.analytics.performance.damageComposition.truePct || 0) + '%', background: '#f59e0b' }"
+              v-if="recordData.analytics.performance.damageComposition.truePct"
+            >
+              真实{{ recordData.analytics.performance.damageComposition.truePct }}%
+            </view>
+          </view>
+        </view>
+        <!-- 地址4: 时长分布 + 蓝/红方统计 -->
+        <view
+          v-if="recordData.analytics?.performance?.durationBuckets?.some(b => b.games > 0) || recordData.analytics?.performance?.sideStats"
+          class="w-full mt-3 p-3 bg-gray-50 rounded-lg"
+        >
+          <view class="text-sm font-medium text-gray-600 mb-2">对局统计</view>
+          <view class="flex flex-wrap gap-3">
+            <view
+              v-for="bucket in (recordData.analytics?.performance?.durationBuckets || []).filter(b => b.games > 0)"
+              :key="bucket.key"
+              class="flex flex-col items-center px-2 py-1 bg-white rounded"
+            >
+              <text class="text-xs text-gray-500">{{ bucket.label }}</text>
+              <text class="text-sm font-bold text-blue-500">{{ bucket.games }}场</text>
+              <text class="text-xs text-gray-400">胜率{{ bucket.winRate }}%</text>
+            </view>
+            <view
+              v-if="recordData.analytics?.performance?.sideStats?.blue"
+              class="flex flex-col items-center px-2 py-1 bg-white rounded"
+            >
+              <text class="text-xs text-gray-500">蓝色方</text>
+              <text class="text-sm font-bold text-blue-500">{{ recordData.analytics.performance.sideStats.blue.games }}场</text>
+              <text class="text-xs text-gray-400">胜率{{ recordData.analytics.performance.sideStats.blue.winRate }}%</text>
+            </view>
+            <view
+              v-if="recordData.analytics?.performance?.sideStats?.red"
+              class="flex flex-col items-center px-2 py-1 bg-white rounded"
+            >
+              <text class="text-xs text-gray-500">红色方</text>
+              <text class="text-sm font-bold text-red-400">{{ recordData.analytics.performance.sideStats.red.games }}场</text>
+              <text class="text-xs text-gray-400">胜率{{ recordData.analytics.performance.sideStats.red.winRate }}%</text>
+            </view>
+          </view>
+        </view>
+        <!-- 地址4: 近期表现趋势 -->
+        <view
+          v-if="recordData.analytics?.performance?.recentTrend?.length"
+          class="w-full mt-3 p-3 bg-gray-50 rounded-lg"
+        >
+          <view class="text-sm font-medium text-gray-600 mb-2">近期表现趋势</view>
+          <view class="flex items-end gap-1" style="height: 80px;">
+            <view
+              v-for="(trend, idx) in recordData.analytics.performance.recentTrend"
+              :key="idx"
+              class="flex-1 flex flex-col items-center justify-end"
+              style="min-width: 0;"
+            >
+              <text class="text-xs text-gray-400 mb-0.5">{{ trend.performanceScore }}</text>
+              <view
+                class="w-full rounded-t"
+                :style="{
+                  height: Math.max(4, (trend.performanceScore || 0) * 0.7) + 'px',
+                  background: trend.win ? '#3b82f6' : '#ef4444'
+                }"
+              ></view>
+            </view>
+          </view>
+          <view class="flex justify-between mt-1 text-xs text-gray-400">
+            <text>最早</text>
+            <text>最近</text>
+          </view>
+        </view>
         <view
           v-if="recordData?.currentGame?.gameName"
           class="flex justify-center bg-violet-200 w-full p-2 items-center"
@@ -324,6 +519,7 @@ import useRewardedVideoAd from "@/useHooks/use_rewarded_video_ad";
 const { initVideoAd, showVideoAd } = useRewardedVideoAd();
 
 const showTips = ref(uni.getStorageSync("showTips"));
+const timeSlotPopupRef = ref();
 const props = defineProps({
   recordData: Object,
 });
@@ -489,6 +685,19 @@ const descriptionItems = computed(() => [
   },
   { label: "MVP", value: recordData.value.mvp },
   { label: "SVP", value: recordData.value.svp },
+  {
+    label: "CARRY率",
+    value:
+      recordData.value.totalGames && recordData.value.mvp !== undefined
+        ? `${(recordData.value.mvp || 0) + (recordData.value.svp || 0)}/${
+            recordData.value.totalGames
+          } (${(
+            (((recordData.value.mvp || 0) + (recordData.value.svp || 0)) /
+              recordData.value.totalGames) *
+            100
+          ).toFixed(2)}%)`
+        : "",
+  },
   { label: "最大伤害", value: recordData.value.damageMax },
   { label: "最大承伤", value: recordData.value.defenseMax },
   { label: "最多人头", value: recordData.value.killsMax },
@@ -498,6 +707,27 @@ const descriptionItems = computed(() => [
   { label: "四杀", value: recordData.value.quadraKills },
   { label: "五杀", value: recordData.value.pentaKills },
   { label: "超神", value: recordData.value.godLike },
+  // 地址4 analytics 新增
+  {
+    label: "场均参团率",
+    value: recordData.value.avgKillParticipation != null
+      ? `${recordData.value.avgKillParticipation}%`
+      : "",
+  },
+  {
+    label: "连胜/连败",
+    value: recordData.value.currentStreak
+      ? `${recordData.value.currentStreak.type === "win" ? "连胜" : "连败"}${recordData.value.currentStreak.count}`
+      : "",
+  },
+  {
+    label: "状态趋势",
+    value: recordData.value.formMomentum === "hot"
+      ? "火热"
+      : recordData.value.formMomentum === "cold"
+        ? "低迷"
+        : "",
+  },
   { label: "开黑次数", value: recordData.value.blackoutTimes },
   { label: "有效场次", value: recordData.value.totalGames },
   { label: "首场时间", value: recordData.value.startTime },
@@ -566,6 +796,42 @@ const descriptionItems = computed(() => [
   { label: "IP", value: recordData.value.mlollatestLocation },
   { label: "大区", value: recordData.value.career?.areaName },
   { label: "在线状态", value: recordData.value.career?.onlineText },
+  // 地址4 report.ranked 透传
+  {
+    label: "当前段位",
+    value: recordData.value.rankedQueues?.find(q => !q.isUnranked)?.tier
+      ? `${recordData.value.rankedQueues.find(q => !q.isUnranked).tier} ${recordData.value.rankedQueues.find(q => !q.isUnranked).leaguePoints}LP`
+      : "",
+  },
+  {
+    label: "历史最高段位",
+    value: recordData.value.rankedQueues?.find(q => q.highestTier)?.highestTier || "",
+  },
+  // 地址4 report.analytics.performance 透传
+  {
+    label: "场味KDA",
+    value: recordData.value.analytics?.performance?.kda
+      ? Number(recordData.value.analytics.performance.kda).toFixed(2)
+      : "",
+  },
+  {
+    label: "场味金币占比",
+    value: recordData.value.analytics?.performance?.avgGoldShare != null
+      ? `${recordData.value.analytics.performance.avgGoldShare}%`
+      : "",
+  },
+  {
+    label: "场味补刀/分",
+    value: recordData.value.analytics?.performance?.avgCsPerMin != null
+      ? Number(recordData.value.analytics.performance.avgCsPerMin).toFixed(1)
+      : "",
+  },
+  {
+    label: "评分",
+    value: recordData.value.analytics?.performance?.avgPerformanceScore != null
+      ? Number(recordData.value.analytics.performance.avgPerformanceScore).toFixed(1)
+      : "",
+  },
   // {
   //   label: '全部大乱斗',
   //   value: recordData.value.allChaotic
@@ -574,6 +840,25 @@ const descriptionItems = computed(() => [
   // }
   // 没有数据的项直接剔除，避免空元素还占 flex gap 导致前后出现大片缝隙
 ].filter(item => item.value));
+
+// 雷达图辅助
+const RADAR_LABELS = {
+  damage: '伤害',
+  survival: '生存',
+  participation: '参团',
+  economy: '经济',
+  vision: '视野',
+  objectives: '目标',
+};
+const RADAR_COLORS = ['#ef4444', '#f59e0b', '#8b5cf6', '#3b82f6', '#10b981', '#ec4899'];
+function radarLabel(key) {
+  return RADAR_LABELS[key] || key;
+}
+function radarColor(key) {
+  const keys = Object.keys(RADAR_LABELS);
+  const idx = keys.indexOf(key);
+  return RADAR_COLORS[idx] || '#6b7280';
+}
 
 /**
  * 时间段统计分析（地址1-7 全链路覆盖）
@@ -621,6 +906,65 @@ const timeSlotStats = computed(() => {
     total,
     percent: ((s.count / total) * 100).toFixed(1),
   }));
+});
+
+/**
+ * 逐小时场次统计（1-24小时），用于弹窗柱状图
+ */
+const hourlyStats = computed(() => {
+  const hours = Array.from({ length: 24 }, (_, i) => ({ hour: i, count: 0 }));
+  const newList = recordData.value?.list;
+  const oldList = recordData.value?.effectiveCompetition;
+  let total = 0;
+  if (Array.isArray(newList) && newList.length) {
+    newList.forEach(v => {
+      const ts = Number(v?.gameStartTimestamp);
+      if (!Number.isFinite(ts) || ts <= 0) return;
+      const h = new Date(ts).getHours();
+      hours[h].count++;
+      total++;
+    });
+  } else if (Array.isArray(oldList) && oldList.length) {
+    oldList.forEach(v => {
+      const titleTime = String(v?.titleTime ?? "");
+      const m = titleTime.match(/(\d{1,2}):(\d{2})/);
+      if (!m) return;
+      const h = Number(m[1]);
+      if (!Number.isFinite(h)) return;
+      hours[h].count++;
+      total++;
+    });
+  }
+  return hours.map(h => ({
+    ...h,
+    total,
+    percent: total > 0 ? ((h.count / total) * 100).toFixed(1) : "0.0",
+  }));
+});
+
+const hourlyMaxCount = computed(() => Math.max(...hourlyStats.value.map(h => h.count), 1));
+const hourlyMaxPercent = computed(() => {
+  const max = Math.max(...hourlyStats.value.map(h => Number(h.percent)), 0);
+  return Math.ceil(max / 5) * 5 || 5;
+});
+
+/**
+ * 2小时一段的合并统计（12段），用于弹窗柱状图
+ */
+const hourlyPairStats = computed(() => {
+  const pairs = [];
+  for (let i = 0; i < 12; i++) {
+    const h1 = hourlyStats.value[i * 2];
+    const h2 = hourlyStats.value[i * 2 + 1];
+    const count = (h1?.count || 0) + (h2?.count || 0);
+    const total = h1?.total || 0;
+    pairs.push({
+      startHour: i * 2,
+      count,
+      percent: total > 0 ? ((count / total) * 100).toFixed(1) : "0.0",
+    });
+  }
+  return pairs;
 });
 
 const battleTypes = computed(() => [

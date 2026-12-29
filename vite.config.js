@@ -116,8 +116,8 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: p => p.replace(/^\/leso/, ""),
         configure: proxy => {
-          const ORIGINAL = "__Secure-leso.session_token";
-          const LOCAL = "leso.session_token";
+          const ORIGINAL = "__Secure-so1.session_token";
+          const LOCAL = "so1.session_token";
           proxy.on("proxyRes", proxyRes => {
             const setCookie = proxyRes.headers["set-cookie"];
             if (!setCookie) return;
@@ -125,6 +125,9 @@ export default defineConfig({
             proxyRes.headers["set-cookie"] = list.map(c =>
               c
                 .replaceAll(ORIGINAL, LOCAL)
+                // 去掉 Domain=lolso1.com：浏览器收到响应的 host 是 localhost，
+                // Domain 不匹配时浏览器会直接丢弃 cookie，导致登录成功但后续接口 unauthorized
+                .replace(/;\s*domain=[^;]*/gi, "")
                 .replace(/;\s*secure/gi, "")
                 .replace(/;\s*samesite=none/gi, "; SameSite=Lax")
             );
