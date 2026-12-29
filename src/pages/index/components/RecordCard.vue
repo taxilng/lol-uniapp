@@ -105,7 +105,7 @@
               <!-- 左Y轴场次 -->
               <view class="absolute left-0 top-5 bottom-6 flex flex-col justify-between text-xs text-blue-500" style="width: 24px;">
                 <text>{{ hourlyMaxCount }}</text>
-                <text>{{ Math.round(hourlyMaxCount / 2) }}</text>
+                <text>{{ hourlyMaxCount / 2 }}</text>
                 <text>0</text>
               </view>
               <!-- 右Y轴百分比 -->
@@ -119,13 +119,13 @@
                 <view
                   v-for="b in 12"
                   :key="b"
-                  class="flex-1 flex flex-col items-center justify-end"
+                  class="relative flex-1 flex items-end justify-center"
                   style="min-width: 0; height: 100%;"
                 >
                   <text
                     v-if="hourlyPairStats[b-1].count > 0"
-                    class="text-xs text-blue-600 whitespace-nowrap"
-                    style="margin-bottom: 1px;"
+                    class="absolute text-xs text-blue-600 whitespace-nowrap"
+                    :style="{ bottom: 'calc(' + (hourlyPairStats[b-1].count / hourlyMaxCount * 100).toFixed(2) + '% + 2px)' }"
                   >{{ hourlyPairStats[b-1].count }}</text>
                   <view
                     class="bg-blue-400 rounded-t transition-all"
@@ -942,12 +942,6 @@ const hourlyStats = computed(() => {
   }));
 });
 
-const hourlyMaxCount = computed(() => Math.max(...hourlyStats.value.map(h => h.count), 1));
-const hourlyMaxPercent = computed(() => {
-  const max = Math.max(...hourlyStats.value.map(h => Number(h.percent)), 0);
-  return Math.ceil(max / 5) * 5 || 5;
-});
-
 /**
  * 2小时一段的合并统计（12段），用于弹窗柱状图
  */
@@ -965,6 +959,17 @@ const hourlyPairStats = computed(() => {
     });
   }
   return pairs;
+});
+
+// 柱高按「2小时合并场次」计算，Y轴上限也必须用同一口径，否则高柱会溢出容器被压平
+const hourlyMaxCount = computed(() => {
+  const max = Math.max(...hourlyPairStats.value.map(p => p.count), 0);
+  return max > 0 ? Math.ceil(max / 5) * 5 : 5;
+});
+// 右轴百分比与左轴场次严格对应（同一分母：总场次）
+const hourlyMaxPercent = computed(() => {
+  const total = hourlyStats.value[0]?.total || 0;
+  return total > 0 ? +((hourlyMaxCount.value / total) * 100).toFixed(1) : 5;
 });
 
 const battleTypes = computed(() => [

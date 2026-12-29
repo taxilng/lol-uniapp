@@ -323,6 +323,14 @@ function switchToNextAccount(failedAccount) {
   return switchingPromise;
 }
 
+// 额度用尽 / 会员权限过期的错误码（新版接口按会员状态返回多种命名）
+const LESO_QUOTA_EXHAUSTED_CODES = new Set([
+  "subscription_membership_expired",
+  "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED",
+  "membership_expired",
+  "ERR_MEMBERSHIP_EXPIRED",
+]);
+
 async function lesoRequest(pathWithQuery, { method = "GET", body } = {}) {
   const path = pathWithQuery.split("?")[0];
   if (path === LESO_LOGIN_PATH) {
@@ -365,8 +373,8 @@ async function lesoRequest(pathWithQuery, { method = "GET", body } = {}) {
       }
     }
 
-    // 额度用尽：新版 error.code 为 subscription_membership_expired
-    if (errCode === "subscription_membership_expired" || errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED") {
+    // 额度用尽 / 会员过期（HTTP 403 + membership_expired 等）：标记当前账号并切换下一个
+    if (LESO_QUOTA_EXHAUSTED_CODES.has(errCode)) {
       setAccountStatus(requestAccount, { exhausted: true });
       if (attempt < pool.length - 1) {
         await switchToNextAccount(requestAccount);
@@ -377,7 +385,7 @@ async function lesoRequest(pathWithQuery, { method = "GET", body } = {}) {
   }
 
   const triedAllAccounts =
-    resData.error?.code === "subscription_membership_expired" &&
+    LESO_QUOTA_EXHAUSTED_CODES.has(resData.error?.code) &&
     accountAttempts >= pool.length;
   const message = triedAllAccounts
     ? `已尝试 ${pool.length} 个账号，均无可用查询额度。${resData.error?.message ?? ""}`
