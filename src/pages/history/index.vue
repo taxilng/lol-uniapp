@@ -254,25 +254,27 @@
                       <text v-if="item.killParticipation != null" class="text-purple-500">
                         参团{{ item.killParticipation }}%
                       </text>
-                      <!-- 地址4 补刀 -->
-                      <text v-if="item.cs?.total != null" class="text-slate-500">
-                        补刀{{ item.cs.total }}
-                      </text>
-                      <!-- 地址4 标签（三杀/首塔/大乱斗战神/躺赢/妙手回春等） -->
-                      <text
-                        v-for="tag in (item.tags || [])"
-                        :key="tag.id"
-                        class="px-1 rounded text-xs"
-                        :class="tagToneClass(tag.tone)"
-                      >
-                        {{ tag.label }}
-                      </text>
+                      <!-- 地址4 补刀数按需求隐藏 -->
                     </view>
                     <text
                       class="ml-auto shrink-0 whitespace-nowrap"
                       v-if="item.gameDuration"
                     >
                       用时{{ secondsToHms(item.gameDuration) }}
+                    </text>
+                  </view>
+                  <!-- 地址4 高光标签（常规发挥/大乱斗战神/躺赢/妙手回春等）单独一行 -->
+                  <view
+                    v-if="visibleTags(item.tags).length"
+                    class="flex flex-wrap items-center gap-1 mt-1"
+                  >
+                    <text
+                      v-for="tag in visibleTags(item.tags)"
+                      :key="tag.id"
+                      class="px-1.5 py-0.5 rounded text-xs"
+                      :class="tagToneClass(tag.tone)"
+                    >
+                      {{ tag.label }}
                     </text>
                   </view>
                   <view
@@ -409,6 +411,7 @@ import {
 import {
   lesoFetchPlayerFull,
   lesoMatchPage,
+  lesoMatchShares,
   lesoOverview,
 } from "@/api/leso";
 import { czjFetchPlayerFull, czjMatchPage } from "@/api/czj";
@@ -671,6 +674,21 @@ function hideAugmentTip() {
 // 战绩列表的模式文案：按 queueId 映射 game_mod
 function gameModeName(item) {
   return levelConfig.game_mod[item.queueId];
+}
+
+// 地址4 需隐藏的事件类标签：一血 / 首塔(守塔) / 双杀 / 三杀
+const HIDDEN_TAG_IDS = new Set([
+  'first_blood',
+  'first_tower',
+  'double_kill',
+  'triple_kill',
+]);
+const HIDDEN_TAG_LABELS = new Set(['一血', '首塔', '守塔', '双杀', '三杀']);
+function visibleTags(tags) {
+  if (!Array.isArray(tags)) return [];
+  return tags.filter(
+    tag => !HIDDEN_TAG_IDS.has(tag?.id) && !HIDDEN_TAG_LABELS.has(tag?.label)
+  );
 }
 
 // 地址4标签配色
@@ -944,6 +962,64 @@ const pagedList = computed(() => {
   return activeList.value.slice(pageStart.value, pageStart.value + pageSize.value);
 });
 const pageText = computed(() => `第${currentPage.value}页`);
+
+// 地址4 report 列表只有输出占比、不含承伤占比；
+// 对当前页缺占比的对局按 gameId 懒查对局详情并缓存，限制并发避免集中消耗查询额度。
+const lesoSharesPending = new Set();
+const lesoSharesQueue = [];
+let lesoSharesWorkers = 0;
+const LESO_SHARES_CONCURRENCY = 3;
+
+function drainLesoSharesQueue() {
+  while (lesoSharesWorkers < LESO_SHARES_CONCURRENCY && lesoSharesQueue.length) {
+    const task = lesoSharesQueue.shift();
+    lesoSharesWorkers += 1;
+    task()
+      .catch(err => console.log("地址4补查输出/承伤占比失败", err))
+      .finally(() => {
+        lesoSharesWorkers -= 1;
+        drainLesoSharesQueue();
+      });
+  }
+}
+
+function fillLesoMatchShares() {
+  if (getBatchBaseUrlName() !== "地址4") return;
+  const serverId = recordData.value?.serverId;
+  const puuid = recordData.value?.puuid;
+  if (!serverId || !puuid) return;
+  pagedList.value.forEach(item => {
+    if (!item?.gameId || (item.damageAllPer && item.bearingInjuriesPer)) return;
+    if (isShortGame(item) || lesoSharesPending.has(item.gameId)) return;
+    lesoSharesPending.add(item.gameId);
+    lesoSharesQueue.push(async () => {
+      const shares = await lesoMatchShares({
+        serverId: item.platformId || serverId,
+        gameId: item.gameId,
+        puuid,
+      });
+      if (!shares) return;
+      const list = recordData.value?.list;
+      if (!Array.isArray(list)) return;
+      const idx = list.findIndex(v => v?.gameId === item.gameId);
+      if (idx < 0) return;
+      const patch = {};
+      if (!list[idx].damageAllPer && shares.damageAllPer) {
+        patch.damageAllPer = shares.damageAllPer;
+      }
+      if (!list[idx].bearingInjuriesPer && shares.bearingInjuriesPer) {
+        patch.bearingInjuriesPer = shares.bearingInjuriesPer;
+      }
+      if (Object.keys(patch).length) {
+        recordData.value.list = list.map((v, i) =>
+          i === idx ? { ...v, ...patch } : v
+        );
+      }
+    });
+  });
+  drainLesoSharesQueue();
+}
+watch(pagedList, fillLesoMatchShares, { immediate: true });
 
 watch(pageSize, () => {
   currentPage.value = 1;

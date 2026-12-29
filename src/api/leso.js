@@ -627,6 +627,81 @@ export function lesoMatchDetailToParticipants(detailRes) {
   return participants;
 }
 
+// 单局输出/承伤占比缓存：report 列表不含承伤占比，按 gameId 补查详情后持久化，
+// 避免翻页或重进页面重复消耗搜联盟查询额度
+const LESO_MATCH_SHARE_CACHE_KEY = "lesoMatchShareCache";
+const LESO_MATCH_SHARE_CACHE_MAX = 500;
+
+function getLesoMatchShareCache() {
+  try {
+    const obj = JSON.parse(uni.getStorageSync(LESO_MATCH_SHARE_CACHE_KEY));
+    return obj && typeof obj === "object" ? obj : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLesoMatchShare(gameId, shares) {
+  try {
+    const cache = getLesoMatchShareCache();
+    cache[String(gameId)] = shares;
+    const keys = Object.keys(cache);
+    if (keys.length > LESO_MATCH_SHARE_CACHE_MAX) {
+      keys.slice(0, keys.length - LESO_MATCH_SHARE_CACHE_MAX).forEach(k => {
+        delete cache[k];
+      });
+    }
+    uni.setStorageSync(LESO_MATCH_SHARE_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // 缓存写入失败不影响当次展示
+  }
+}
+
+/**
+ * 地址4 单局输出/承伤占比：优先取本地缓存，缺失时按 gameId 补查对局详情。
+ * 详情 participants[] 含全部 10 人伤害/承伤，按同队 5 人合计算百分比。
+ * 返回 { damageAllPer, bearingInjuriesPer }（形如 "17%"），无数据返回空串。
+ */
+export async function lesoMatchShares({ serverId, gameId, puuid }) {
+  if (!serverId || !gameId || !puuid) return null;
+  const cache = getLesoMatchShareCache()[String(gameId)];
+  if (cache) return cache;
+  const res = await lesoMatchDetail({
+    serverId,
+    gameId,
+    puuid,
+    includeTimeline: false,
+  });
+  const participants = lesoMatchDetailToParticipants(res);
+  const self =
+    participants.find(p => p.puuid === puuid) ||
+    participants.find(p => p.isSelf);
+  if (!self) return null;
+  const teammates = self.teamId
+    ? participants.filter(p => p.teamId === self.teamId)
+    : participants;
+  const totalDamage = teammates.reduce(
+    (acc, p) => acc + (Number(p.damageAll) || 0),
+    0
+  );
+  const totalBearing = teammates.reduce(
+    (acc, p) => acc + (Number(p.bearingInjuries) || 0),
+    0
+  );
+  const shares = {
+    damageAllPer: totalDamage
+      ? `${(((Number(self.damageAll) || 0) / totalDamage) * 100).toFixed(0)}%`
+      : "",
+    bearingInjuriesPer: totalBearing
+      ? `${(((Number(self.bearingInjuries) || 0) / totalBearing) * 100).toFixed(0)}%`
+      : "",
+  };
+  if (shares.damageAllPer || shares.bearingInjuriesPer) {
+    saveLesoMatchShare(gameId, shares);
+  }
+  return shares;
+}
+
 /**
  * 从对局详情接口返回中提取 teams[]（队伍统计：金币/推塔/大小龙等）
  */
