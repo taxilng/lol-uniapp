@@ -14,6 +14,9 @@
 
 set -e
 
+# 确保从任务计划程序等精简 PATH 环境调用时也能找到 nohup/netstat/taskkill
+export PATH="/usr/bin:/bin:$PATH"
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT" || exit 1
 

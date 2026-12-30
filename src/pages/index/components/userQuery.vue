@@ -599,7 +599,11 @@ async function getHistoryOne() {
         await showCzjBaseOnly(nicknameArr[0], nicknameArr[1]);
         return;
       }
-      if (error?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED") {
+      if (
+        error?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED" ||
+        error?.errCode === "membership_expired" ||
+        error?.errCode === "ERR_MEMBERSHIP_EXPIRED"
+      ) {
         uni.showModal({
           title: "查询失败",
           content: error.message,

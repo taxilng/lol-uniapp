@@ -518,8 +518,10 @@ function showBatchStatsModal({
   (failRows || []).forEach(row => {
     const reason = row?.reason;
     if (
-      reason?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED" &&
-      !expiredMessage
+    (reason?.errCode === "ERR_SUBSCRIPTION_MEMBERSHIP_EXPIRED" ||
+      reason?.errCode === "membership_expired" ||
+      reason?.errCode === "ERR_MEMBERSHIP_EXPIRED") &&
+    !expiredMessage
     ) {
       expiredMessage = String(reason.message || "");
     }

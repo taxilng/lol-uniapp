@@ -538,11 +538,14 @@ export function handlerso1Data(source) {
       const yourIndex = v.participants.findIndex(
         x => x.puuid === source.baseInfo?.puuid
       );
-      // 概要链路只有自己一名参与者，几黑/徽标/占比无法计算，需隐藏
-      // 地址4 report 的 players[] 有 10 人但只有自己有 KDA/伤害数据，
-      // 其余 9 人全为 0，此时荣誉标记（伤害/人头/助攻最高）无意义，也需跳过。
-      const hasFullLineup =
+      // 只要对局带完整 10 人名单（含 puuid）就能动态推算开黑人数；
+      // 地址4 新版 report 的 players[] 有 10 人但只有自己有 KDA/伤害数据
+      // 其余 9 人全为 0，荣誉标记（伤害/人头/助攻最高）无意义，才需要另判 hasFullLineup。
+      const hasLineup =
         v.participants.length > 1 &&
+        v.participants.filter(p => p?.puuid).length >= 2;
+      const hasFullLineup =
+        hasLineup &&
         v.participants.filter(p => {
           const dmg =
             (Number(p.physicalDamageDealtToChampions) || 0) +
@@ -551,7 +554,7 @@ export function handlerso1Data(source) {
           return dmg > 0;
         }).length >= 2;
       // 本场开黑队友 puuid（口径与列表「N黑」一致：同模式同队共同出现≥2场）
-      const premadeTeammatePuuids = hasFullLineup
+      const premadeTeammatePuuids = hasLineup
         ? v.participants
             .filter((x, i) => {
               const isYourTeam =
@@ -566,7 +569,7 @@ export function handlerso1Data(source) {
             .map(x => x.puuid)
         : [];
       // 本场组队人数（几黑）：自己 + 开黑队友
-      const premadeSize = hasFullLineup ? 1 + premadeTeammatePuuids.length : 0;
+      const premadeSize = hasLineup ? 1 + premadeTeammatePuuids.length : 0;
       // console.log("你的index", yourIndex);
       const yourMatchPlayers = v.participants
         .map((v, i) => {
@@ -779,12 +782,17 @@ export function handlerso1Data(source) {
         (acc, x) => acc + (Number(x.bearingInjuries) || 0),
         0
       );
+      // 地址4 report 只返回自己的输出占比（self.damage.share），
+      // 无队友伤害明细；直接透传该百分比，列表「攻」即可显示
+      const selfDamageShare = Number(v.self?.damage?.share);
       // 缺队伍伤害数据时（概要链路）置空，列表隐藏「攻/承」
       const damageAllPer =
         hasFullLineup && totalDamageAll
           ? `${(((Number(mys?.damageAll) || 0) / totalDamageAll) * 100).toFixed(
               0
             )}%`
+          : Number.isFinite(selfDamageShare) && selfDamageShare > 0
+          ? `${selfDamageShare.toFixed(0)}%`
           : "";
       const bearingInjuriesPer =
         hasFullLineup && totalBearingInjuries
@@ -915,12 +923,14 @@ export function handlerso1Data(source) {
         return Number.isFinite(num) ? num : null;
       })
       .filter(v => v !== null);
-    if (_dmgPerValues.length) {
+    // 地址4 summary 里已有服务端按全量对局算出的精确场均占比，
+    // 不用列表里取自 self.damage.share 的取整值覆盖它
+    if (_dmgPerValues.length && !summary?.averageDamageDealtToChampionShareOfTeam) {
       baseInfo.avgDamageShareOfTeam = +(
         _dmgPerValues.reduce((a, b) => a + b, 0) / _dmgPerValues.length / 100
       ).toFixed(4);
     }
-    if (_bearPerValues.length) {
+    if (_bearPerValues.length && !summary?.averageDamageTakenShareOfTeam) {
       baseInfo.avgDamageTakenShareOfTeam = +(
         _bearPerValues.reduce((a, b) => a + b, 0) / _bearPerValues.length / 100
       ).toFixed(4);
