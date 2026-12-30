@@ -420,32 +420,42 @@ export function handlerso1Data(source) {
   };
 
   // 搜联盟 statistics.summary 派生指标（仅地址4链路提供）
+  // 注意：summary 中的统计值是服务端按全量对局算出的，
+  // 当存在日期过滤时不能直接使用，需在过滤后的对局上重新计算
   const summary = source?.statistics?.summary;
+  const hasDateFilter = Boolean(source.dataRange?.before);
   if (summary) {
-    baseInfo.avgDamageShareOfTeam =
-      summary.averageDamageDealtToChampionShareOfTeam;
-    baseInfo.avgDamageTakenShareOfTeam =
-      summary.averageDamageTakenShareOfTeam;
-    // analytics 聚合的 MVP/SVP 次数（比遍历 list 更准确）
-    if (summary.mvpCount != null) {
-      baseInfo.mvp = summary.mvpCount;
-      baseInfo.svp = summary.svpCount;
-    }
-    // 场均参团率
-    if (summary.avgKillParticipation != null) {
-      baseInfo.avgKillParticipation = summary.avgKillParticipation;
-    }
-    // 连胜/连败
-    if (summary.currentStreak) {
-      baseInfo.currentStreak = summary.currentStreak;
-    }
-    // 状态趋势
-    if (summary.formMomentum) {
-      baseInfo.formMomentum = summary.formMomentum;
-    }
-    // 雷达图
-    if (summary.radar) {
-      baseInfo.radar = summary.radar;
+    // 有日期过滤时不使用 summary 的全量统计，留给后续遍历过滤后 list 累加/重算
+    if (!hasDateFilter) {
+      baseInfo.avgDamageShareOfTeam =
+        summary.averageDamageDealtToChampionShareOfTeam;
+      baseInfo.avgDamageTakenShareOfTeam =
+        summary.averageDamageTakenShareOfTeam;
+      // analytics 聚合的 MVP/SVP 次数（比遍历 list 更准确）
+      if (summary.mvpCount != null) {
+        baseInfo.mvp = summary.mvpCount;
+        baseInfo.svp = summary.svpCount;
+      }
+      // 场均参团率
+      if (summary.avgKillParticipation != null) {
+        baseInfo.avgKillParticipation = summary.avgKillParticipation;
+      }
+      // 连胜/连败
+      if (summary.currentStreak) {
+        baseInfo.currentStreak = summary.currentStreak;
+      }
+      // 状态趋势
+      if (summary.formMomentum) {
+        baseInfo.formMomentum = summary.formMomentum;
+      }
+      // 雷达图
+      if (summary.radar) {
+        baseInfo.radar = summary.radar;
+      }
+    } else {
+      // 有日期过滤：仅保留 summary 中不受对局范围影响的字段（如有需要可在此补充）
+      // mvp/svp/avgKillParticipation/currentStreak/formMomentum/radar/
+      // avgDamageShareOfTeam/avgDamageTakenShareOfTeam 全部留给后续重算
     }
   }
 
@@ -923,17 +933,28 @@ export function handlerso1Data(source) {
         return Number.isFinite(num) ? num : null;
       })
       .filter(v => v !== null);
-    // 地址4 summary 里已有服务端按全量对局算出的精确场均占比，
-    // 不用列表里取自 self.damage.share 的取整值覆盖它
-    if (_dmgPerValues.length && !summary?.averageDamageDealtToChampionShareOfTeam) {
+    // 有日期过滤时 summary 的全量占比不可信，从过滤后 list 重新计算；
+    // 无日期过滤时优先用 summary 的精确值，列表取整值仅在 summary 缺失时兜底
+    if (_dmgPerValues.length && (hasDateFilter || !summary?.averageDamageDealtToChampionShareOfTeam)) {
       baseInfo.avgDamageShareOfTeam = +(
         _dmgPerValues.reduce((a, b) => a + b, 0) / _dmgPerValues.length / 100
       ).toFixed(4);
     }
-    if (_bearPerValues.length && !summary?.averageDamageTakenShareOfTeam) {
+    if (_bearPerValues.length && (hasDateFilter || !summary?.averageDamageTakenShareOfTeam)) {
       baseInfo.avgDamageTakenShareOfTeam = +(
         _bearPerValues.reduce((a, b) => a + b, 0) / _bearPerValues.length / 100
       ).toFixed(4);
+    }
+    // 有日期过滤时从过滤后 list 重新计算场均参团率
+    if (hasDateFilter) {
+      const _kpValues = _countedForStats
+        .map(v => Number(v?.killParticipation))
+        .filter(v => Number.isFinite(v) && v > 0);
+      if (_kpValues.length) {
+        baseInfo.avgKillParticipation = +(
+          _kpValues.reduce((a, b) => a + b, 0) / _kpValues.length
+        ).toFixed(2);
+      }
     }
     // console.log("新列表", list, baseInfo);
     const match2PlayersList = yourMatchPlayersList

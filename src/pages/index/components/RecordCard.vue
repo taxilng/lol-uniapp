@@ -99,7 +99,7 @@
         <!-- 时间段详情弹窗 -->
         <uv-popup ref="timeSlotPopupRef" mode="center" :customStyle="{ width: '100vw', maxWidth: '500px' }">
           <view class="w-full px-2 py-4">
-            <view class="text-base font-bold text-gray-800 mb-3 text-center">对局时间段分布（0-23点）</view>
+            <view class="text-base font-bold text-gray-800 mb-3 text-center">对局时间段分布</view>
             <!-- 柱状图区域 -->
             <view class="relative w-full" style="height: 220px;">
               <!-- 左Y轴场次 -->
