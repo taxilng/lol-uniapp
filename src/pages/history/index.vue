@@ -271,7 +271,8 @@
                     <text
                       v-for="tag in visibleTags(item.tags)"
                       :key="tag.id"
-                      class="px-1.5 py-0.5 rounded text-xs"
+                      class="rounded text-xs"
+                      style="padding-left:6px;padding-right:6px;padding-top:2px;padding-bottom:2px;"
                       :class="tagToneClass(tag.tone)"
                     >
                       {{ tag.label }}
