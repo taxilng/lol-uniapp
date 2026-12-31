@@ -162,6 +162,14 @@ function goHistoryList(player) {
     filter: 1,
     openId: "",
     ...getSign(),
+  }, undefined, {
+    // 皮肤接口异步返回后，更新 store 中的 singleData，首页渲染后能响应式更新
+    onAssets: (assets) => {
+      const current = historyStore.singleData;
+      if (current && current.name) {
+        historyStore.setSingleData({ ...current, assets });
+      }
+    },
   })
     .then(resp => {
       let res = resp.data;

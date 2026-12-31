@@ -687,8 +687,27 @@ function buildBatchRawResult(full) {
     list: full.matchHistory,
     currentGame: {},
     statistics: full.statistics,
-    assets: full.assets,
+    // 资产异步获取，先不传（undefined），卡片自动隐藏资产区块
+    assets: undefined,
+    // 透传异步资产 Promise，供调用方异步更新
+    assetsPromise: full.assetsPromise,
   };
+}
+
+// 异步资产到达后，更新 tableData 中对应玩家的 assets
+function applyAsyncAssets(nameInfoNew, assetsPromise) {
+  if (!assetsPromise || !nameInfoNew) return;
+  assetsPromise.then(assets => {
+    if (!assets) return;
+    const updateRow = table => {
+      const row = table.find(item => item.nameInfoNew === nameInfoNew);
+      if (row) {
+        row.assets = assets;
+      }
+    };
+    updateRow(tableData1.value);
+    updateRow(tableDataOnline.value);
+  });
 }
 
 // 增量写入/替换列表行：同一玩家只保留一条
@@ -859,6 +878,11 @@ async function getNewOnline(requestScope = "all") {
         // 不再混入总胜场 tab（tableData1/lol），两个 tab 数据分开存储
         // 在线查询不合并账号（合并配置只用于总胜场统计），每个玩家各占一行
         successRows.forEach(y => upsertBatchRow(tableDataOnline.value, y));
+        // 皮肤资产异步到达后，更新 tableData 中对应玩家的 assets
+        applyAsyncAssets(
+          params.value || `${params.label}#${params.tagLine}`,
+          raw.assetsPromise,
+        );
       } else {
         console.log("错误2", result.reason);
         failRows.push({
@@ -963,6 +987,11 @@ async function getNewHistorys(requestScope = "all") {
         });
         handlerMerge(successRows).forEach(y =>
           upsertBatchRow(tableData1.value, y)
+        );
+        // 皮肤资产异步到达后，更新 tableData 中对应玩家的 assets
+        applyAsyncAssets(
+          params.value || `${params.label}#${params.tagLine}`,
+          raw.assetsPromise,
         );
       } else {
         console.log("错误2", result.reason);
@@ -1374,6 +1403,20 @@ async function getHistorys(searchType = "history", searchRange = "all") {
       filter,
       openId: "",
       ...sign,
+    }, undefined, {
+      // 皮肤接口异步返回后，更新列表中对应玩家的 assets
+      onAssets: (assets, openId) => {
+        const updateRow = table => {
+          const row = table.find(
+            item => item.openId === openId || item.battleInfo?.openId === openId,
+          );
+          if (row) {
+            row.assets = assets;
+          }
+        };
+        updateRow(tableData1.value);
+        updateRow(tableDataOnline.value);
+      },
     })
       .then(res => ({ ...res.data }))
       .catch(requestError => ({ requestError }))

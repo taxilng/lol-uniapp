@@ -412,7 +412,6 @@ import {
 import {
   lesoFetchPlayerFull,
   lesoMatchPage,
-  lesoMatchShares,
   lesoOverview,
 } from "@/api/leso";
 import { czjFetchPlayerFull, czjMatchPage } from "@/api/czj";
@@ -527,6 +526,14 @@ function goHistoryList() {
     filter: 1,
     openId: "",
     ...getSign(),
+  }, undefined, {
+    // 皮肤接口异步返回后，更新 store 中的 singleData，首页渲染后能响应式更新
+    onAssets: (assets) => {
+      const current = historyStore.singleData;
+      if (current && current.name) {
+        historyStore.setSingleData({ ...current, assets });
+      }
+    },
   })
     .then(resp => {
       let res = resp.data;
@@ -767,11 +774,20 @@ async function update3(init, syncOnline = true) {
           baseInfo: full.base,
           allrequestParams: [{ label: gameName, tagLine }],
           list: full.matchHistory,
-          assets: full.assets,
+          // 资产异步获取，先不传（undefined），卡片自动隐藏资产区块
+          assets: undefined,
         }),
         puuid: full.puuid,
         serverId: full.serverId,
       };
+      // 皮肤资产异步到达后，更新已渲染的 recordData
+      if (full.assetsPromise) {
+        full.assetsPromise.then(assets => {
+          if (assets && recordData.value) {
+            recordData.value = { ...recordData.value, assets };
+          }
+        });
+      }
       // 接口3/4 的在线查询与接口1/2/5 共用 lolOnline 缓存，按 nameInfoNew 替换/追加
       // 仅在线时间入口的刷新需要同步在线时间，其他 tab 进入保持原在线时间数据
       if (syncOnline) saveLolOnlineCache(recordData.value);
@@ -965,63 +981,6 @@ const pagedList = computed(() => {
 const pageText = computed(() => `第${currentPage.value}页`);
 
 // 地址4 report 列表只有输出占比、不含承伤占比；
-// 对当前页缺占比的对局按 gameId 懒查对局详情并缓存，限制并发避免集中消耗查询额度。
-const lesoSharesPending = new Set();
-const lesoSharesQueue = [];
-let lesoSharesWorkers = 0;
-const LESO_SHARES_CONCURRENCY = 3;
-
-function drainLesoSharesQueue() {
-  while (lesoSharesWorkers < LESO_SHARES_CONCURRENCY && lesoSharesQueue.length) {
-    const task = lesoSharesQueue.shift();
-    lesoSharesWorkers += 1;
-    task()
-      .catch(err => console.log("地址4补查输出/承伤占比失败", err))
-      .finally(() => {
-        lesoSharesWorkers -= 1;
-        drainLesoSharesQueue();
-      });
-  }
-}
-
-function fillLesoMatchShares() {
-  if (getBatchBaseUrlName() !== "地址4") return;
-  const serverId = recordData.value?.serverId;
-  const puuid = recordData.value?.puuid;
-  if (!serverId || !puuid) return;
-  pagedList.value.forEach(item => {
-    if (!item?.gameId || (item.damageAllPer && item.bearingInjuriesPer)) return;
-    if (isShortGame(item) || lesoSharesPending.has(item.gameId)) return;
-    lesoSharesPending.add(item.gameId);
-    lesoSharesQueue.push(async () => {
-      const shares = await lesoMatchShares({
-        serverId: item.platformId || serverId,
-        gameId: item.gameId,
-        puuid,
-      });
-      if (!shares) return;
-      const list = recordData.value?.list;
-      if (!Array.isArray(list)) return;
-      const idx = list.findIndex(v => v?.gameId === item.gameId);
-      if (idx < 0) return;
-      const patch = {};
-      if (!list[idx].damageAllPer && shares.damageAllPer) {
-        patch.damageAllPer = shares.damageAllPer;
-      }
-      if (!list[idx].bearingInjuriesPer && shares.bearingInjuriesPer) {
-        patch.bearingInjuriesPer = shares.bearingInjuriesPer;
-      }
-      if (Object.keys(patch).length) {
-        recordData.value.list = list.map((v, i) =>
-          i === idx ? { ...v, ...patch } : v
-        );
-      }
-    });
-  });
-  drainLesoSharesQueue();
-}
-watch(pagedList, fillLesoMatchShares, { immediate: true });
-
 watch(pageSize, () => {
   currentPage.value = 1;
 });
@@ -1169,6 +1128,9 @@ async function fetchLesoRealPage(target, size, isRefresh = false, syncOnline = t
           ...recordData.value,
           ...(freshOverview?.base ?? {}),
           rankedQueues: recordData.value.rankedQueues,
+          rankedSummary: recordData.value.rankedSummary,
+          recentChampions: recordData.value.recentChampions,
+          recentTeammates: recordData.value.recentTeammates,
         }
       : recordData.value;
     const transformed = handlerso1Data({
@@ -1352,7 +1314,15 @@ function updateRecord(skipAssets = false, syncOnline = true) {
     filter: 1,
     openId: "",
     ...getSign(),
-  }, undefined, { skipAssets })
+  }, undefined, {
+    skipAssets,
+    // 皮肤接口异步返回后，更新已渲染的 recordData 的 assets
+    onAssets: (assets) => {
+      if (recordData.value) {
+        recordData.value = { ...recordData.value, assets };
+      }
+    },
+  })
     .then(resp => {
       const res = resp.data;
       // 有时候会包裹了2层JSON，需要再次解析下

@@ -1348,10 +1348,11 @@ export async function wuwanWebFetchPlayerFull({
     };
   }
 
-  const [profile, ranks, assets, matchPages] = await Promise.all([
+  // assets 是附加展示项，从 Promise.all 拆出改为非阻塞：
+  // profile/ranks/matches 并行拿主数据，assets 异步获取不阻塞渲染
+  const [profile, ranks, matchPages] = await Promise.all([
     wuwanWebRequest("POST", `${url}/profile`, basePayload, 0, "玩家资料 profile"),
     wuwanWebRequest("POST", `${url}/ranks`, basePayload, 0, "段位 ranks"),
-    wuwanWebRequest("POST", `${url}/assets`, basePayload, 0, "资产 assets"),
     fetchWuwanMatchPages({
       urlPath: `${url}/matches`,
       basePayload,
@@ -1364,9 +1365,41 @@ export async function wuwanWebFetchPlayerFull({
   const s = pData?.summoner || pData || summoner;
   const matchHistory = collectWuwanMatches(matchPages, serverId, count);
   const rankList = ranks?.data?.ranks || ranks?.ranks || [];
-  const assetData = assets?.data || assets;
-  // 吾玩详情返回结构是 { assets: { heroes, skins, chromas, ... }, masteries }
-  const assetCounts = assetData?.assets || assetData || {};
+
+  // 异步获取资产，不阻塞主流程；调用方可通过 assetsPromise 可选 await
+  const assetsPromise = wuwanWebRequest("POST", `${url}/assets`, basePayload, 0, "资产 assets")
+    .then(assets => {
+      const assetData = assets?.data || assets;
+      const assetCounts = assetData?.assets || assetData || {};
+      logWuwanSummary(
+        `玩家资产完成 ${tagLine ? `${gameName}#${tagLine}` : gameName}`,
+        {
+          puuid,
+          serverId,
+          "资产 assets": {
+            heroes: assetCounts.heroes ?? assetCounts.champions ?? 0,
+            skins: assetCounts.skins ?? 0,
+            chromas: assetCounts.chromas ?? 0,
+          },
+        }
+      );
+      return assetData
+        ? {
+            heroes: Number(assetCounts.heroes ?? assetCounts.champions ?? assetCounts.heroCount ?? 0) || 0,
+            skins: Number(assetCounts.skins ?? assetCounts.skinCount ?? 0) || 0,
+            chromas: Number(assetCounts.chromas ?? assetCounts.chromaCount ?? 0) || 0,
+            championList: assetCounts.champions || [],
+            skinList: assetCounts.skins || [],
+            // masteries 也随 assets 一起返回
+            masteries: assetData?.masteries || [],
+          }
+        : undefined;
+    })
+    .catch(error => {
+      console.log("吾玩玩家资产查询失败", error);
+      return undefined;
+    });
+
   logWuwanSummary(
     `玩家查询完成 ${tagLine ? `${gameName}#${tagLine}` : gameName}`,
     {
@@ -1378,11 +1411,6 @@ export async function wuwanWebFetchPlayerFull({
         regionName: s.regionName ?? null,
       },
       "段位 ranks": rankList.length,
-      "资产 assets": {
-        heroes: assetCounts.heroes ?? assetCounts.champions ?? 0,
-        skins: assetCounts.skins ?? 0,
-        chromas: assetCounts.chromas ?? 0,
-      },
       "战绩 matches": matchHistory.length,
     }
   );
@@ -1406,16 +1434,8 @@ export async function wuwanWebFetchPlayerFull({
     matchHistory,
     statistics: buildWuwanMatchStatistics(matchHistory, puuid),
     ranks: rankList,
-    masteries: assetData?.masteries || [],
-    assets: assetData
-      ? {
-          heroes: Number(assetCounts.heroes ?? assetCounts.champions ?? assetCounts.heroCount ?? 0) || 0,
-          skins: Number(assetCounts.skins ?? assetCounts.skinCount ?? 0) || 0,
-          chromas: Number(assetCounts.chromas ?? assetCounts.chromaCount ?? 0) || 0,
-          championList: assetCounts.champions || [],
-          skinList: assetCounts.skins || [],
-        }
-      : undefined,
+    // 异步资产：调用方可选 await assetsPromise 来获取，不 await 则为 undefined
+    assetsPromise,
   };
 }
 

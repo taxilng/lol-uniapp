@@ -621,13 +621,14 @@ export async function czjFetchPlayerFull({
       }
     : undefined;
 
-  let assets;
-  try {
-    assets = await czjPlayerAssets({ region: serverId, puuid });
-  } catch (error) {
-    // 资产是附加展示项，接口异常不能影响正常战绩查询
-    console.log("峡谷查个分玩家资产查询失败", error);
-  }
+  // 资产是附加展示项，改为非阻塞：先返回战绩数据，assets 异步获取
+  // 调用方可通过返回值的 assetsPromise 异步拿到 assets，不阻塞主流程渲染
+  const assetsPromise = czjPlayerAssets({ region: serverId, puuid })
+    .then(result => result)
+    .catch(error => {
+      console.log("峡谷查个分玩家资产查询失败", error);
+      return undefined;
+    });
 
   return {
     puuid,
@@ -644,7 +645,8 @@ export async function czjFetchPlayerFull({
     },
     matchHistory,
     statistics,
-    assets,
+    // 异步资产：调用方可选 await assetsPromise 来获取，不 await 则为 undefined
+    assetsPromise,
   };
 }
 

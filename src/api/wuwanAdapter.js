@@ -203,7 +203,7 @@ function wuwanRankedQueueList(rankList) {
 export async function wuwanFetchPlayerFull(options = {}) {
   // 批量查询（lite）防封：按玩家串行 —— 一个玩家的 preview + matches 连续请求，
   // 该玩家完成后至少间隔 2 秒再放行下一个玩家，10 个玩家整体约 20 秒。
-  // 单查（完整链路 profile/ranks/assets 并行）仍走原来的逐请求 2 秒队列。
+  // 单查走完整链路（profile/ranks/matches 并行），assets 异步获取不阻塞渲染。
   const full = options?.lite
     ? await runWuwanPlayerTask(() => wuwanWebFetchPlayerFull(options))
     : await wuwanWebFetchPlayerFull(options);

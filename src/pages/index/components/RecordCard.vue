@@ -89,54 +89,198 @@
               class="flex-1 flex flex-col items-center p-2 bg-white rounded-md"
             >
               <text class="text-xs text-gray-500">{{ slot.label }}</text>
-              <text class="text-lg font-bold mt-1" :class="slot.count > 0 ? 'text-blue-500' : 'text-gray-300'">
+              <text
+                class="text-lg font-bold mt-1"
+                :class="slot.count > 0 ? 'text-blue-500' : 'text-gray-300'"
+              >
                 {{ slot.count }}场
               </text>
-              <text class="text-xs text-gray-400 mt-0.5">{{ slot.percent }}%</text>
+              <text class="text-xs text-gray-400 mt-0.5"
+                >{{ slot.percent }}%</text
+              >
             </view>
           </view>
         </view>
+        <!-- 地址4: 近期英雄 -->
+        <view
+          v-if="recentChampions.length"
+          class="w-full mt-3 p-3 bg-gray-50 rounded-lg"
+        >
+          <view class="text-sm font-medium text-gray-800 mb-2">近期英雄</view>
+          <view
+            v-for="item in recentChampions"
+            :key="item.championId || item.championName"
+            class="flex items-center py-1.5 border-b border-gray-100 last:border-b-0"
+          >
+            <img
+              v-if="item.iconUrl"
+              class="w-7 h-7 rounded-full flex-shrink-0"
+              :src="item.iconUrl"
+              alt=""
+            />
+            <view
+              v-else
+              class="w-7 h-7 rounded-full overflow-hidden flex-shrink-0"
+            >
+              <HeroAvatar :championId="item.championId" :size="28" />
+            </view>
+            <text class="ml-2 text-sm text-gray-700 flex-1 truncate">{{
+              item.championName
+            }}</text>
+            <view class="flex items-center w-40 flex-shrink-0 overflow-hidden rounded">
+              <view
+                v-if="item.wins > 0"
+                class="h-5 bg-blue-500 flex items-center justify-center text-white text-xs"
+                :style="{ width: item.winPct + '%' }"
+              >
+                {{ item.wins }}胜
+              </view>
+              <view
+                v-if="item.losses > 0"
+                class="h-5 bg-red-500 flex items-center justify-center text-white text-xs"
+                :style="{ width: item.lossPct + '%' }"
+              >
+                {{ item.losses }}败
+              </view>
+            </view>
+            <text
+              class="ml-2 text-sm font-semibold w-12 text-right flex-shrink-0"
+              :class="item.winRate < 50 ? 'text-red-500' : 'text-amber-700'"
+            >
+              {{ formatRate(item.winRate) }}%
+            </text>
+          </view>
+        </view>
+        <!-- 地址4: 近期队友 -->
+        <view
+          v-if="recentTeammates.length"
+          class="w-full mt-3 p-3 bg-gray-50 rounded-lg"
+        >
+          <view class="text-sm font-medium text-gray-800 mb-2">近期队友</view>
+          <view
+            v-for="mate in recentTeammates"
+            :key="mate.puuid || mate.riotId"
+            class="flex items-center py-2 border-b border-gray-100 last:border-b-0 cursor-pointer hover:bg-gray-100"
+            @click="handleTeammateClick(mate)"
+          >
+            <img
+              v-if="mate.profileIconUrl"
+              class="w-9 h-9 rounded-full flex-shrink-0"
+              :src="mate.profileIconUrl"
+              alt=""
+            />
+            <LolAvartar v-else :size="36" :iconId="mate.profileIconId" />
+            <view class="ml-2 flex-1 min-w-0">
+              <view class="text-sm text-gray-800 truncate">{{
+                mate.riotId
+              }}</view>
+              <view v-if="mate.level" class="text-xs text-gray-400"
+                >LV. {{ mate.level }}</view
+              >
+            </view>
+            <view class="text-right flex-shrink-0 ml-2">
+              <view class="text-sm text-gray-700"
+                >{{ mate.wins }}胜 / {{ mate.losses }}负</view
+              >
+              <view class="text-xs text-gray-400"
+                >{{ mate.games }}场共同</view
+              >
+            </view>
+            <text
+              class="ml-2 text-sm font-semibold w-12 text-right flex-shrink-0"
+              :class="mate.winRate < 50 ? 'text-red-500' : 'text-amber-700'"
+            >
+              {{ formatRate(mate.winRate) }}%
+            </text>
+          </view>
+        </view>
         <!-- 时间段详情弹窗 -->
-        <uv-popup ref="timeSlotPopupRef" mode="center" :customStyle="{ width: '100vw', maxWidth: '500px' }">
+        <uv-popup
+          ref="timeSlotPopupRef"
+          mode="center"
+          :customStyle="{ width: '100vw', maxWidth: '500px' }"
+        >
           <view class="w-full px-2 py-4">
-            <view class="text-base font-bold text-gray-800 mb-3 text-center">对局时间段分布</view>
+            <view class="text-base font-bold text-gray-800 mb-3 text-center"
+              >对局时间段分布</view
+            >
             <!-- 柱状图区域 -->
-            <view class="relative w-full" style="height: 220px;">
+            <view class="relative w-full" style="height: 220px">
               <!-- 左Y轴场次 -->
-              <view class="absolute left-0 top-5 bottom-6 flex flex-col justify-between text-xs text-blue-500" style="width: 24px;">
+              <view
+                class="absolute left-0 top-5 bottom-6 flex flex-col justify-between text-xs text-blue-500"
+                style="width: 24px"
+              >
                 <text>{{ hourlyMaxCount }}</text>
                 <text>{{ hourlyMaxCount / 2 }}</text>
                 <text>0</text>
               </view>
               <!-- 右Y轴百分比 -->
-              <view class="absolute top-5 bottom-6 flex flex-col justify-between text-xs text-green-500 text-right" style="right: 8px; width: 44px; padding-right: 4px;">
+              <view
+                class="absolute top-5 bottom-6 flex flex-col justify-between text-xs text-green-500 text-right"
+                style="right: 8px; width: 44px; padding-right: 4px"
+              >
                 <text>{{ hourlyMaxPercent }}%</text>
                 <text>{{ (hourlyMaxPercent / 2).toFixed(1) }}%</text>
                 <text>0%</text>
               </view>
-              <!-- 柱状图主体：12个柱子，每柱代表2小时 -->
-              <view class="absolute left-7 right-14 top-5 bottom-6 flex items-end justify-between" style="gap: 4px;">
+                            <!-- 柱状图主体：24个柱子，每柱代表1小时 -->
+              
+<view
+                class="absolute left-7 right-14 top-5 bottom-6 flex items-end justify-between"
+                style="gap: 2px"
+              >
                 <view
-                  v-for="b in 12"
+                  v-for="b in 24"
                   :key="b"
                   class="relative flex-1 flex items-end justify-center"
-                  style="min-width: 0; height: 100%;"
+                  style="min-width: 0; height: 100%"
                 >
                   <text
-                    v-if="hourlyPairStats[b-1].count > 0"
+                    v-if="hourlyStats[b - 1].count > 0"
                     class="absolute text-xs text-blue-600 whitespace-nowrap"
-                    :style="{ bottom: 'calc(' + (hourlyPairStats[b-1].count / hourlyMaxCount * 100).toFixed(2) + '% + 2px)' }"
-                  >{{ hourlyPairStats[b-1].count }}</text>
+                    :style="{
+                      bottom:
+                        'calc(' +
+                        (
+                          (hourlyStats[b - 1].count / hourlyMaxCount) *
+                          100
+                        ).toFixed(2) +
+                        '% + 2px)',
+                    }"
+                    >{{ hourlyStats[b - 1].count }}</text
+                  >
                   <view
                     class="bg-blue-400 rounded-t transition-all"
-                    style="width: 70%;"
-                    :style="{ height: hourlyPairStats[b-1].count > 0 ? (hourlyPairStats[b-1].count / hourlyMaxCount * 100) + '%' : '0px', minHeight: hourlyPairStats[b-1].count > 0 ? '4px' : '0px' }"
+                    style="width: 70%"
+                    :style="{
+                      height:
+                        hourlyStats[b - 1].count > 0
+                          ? (hourlyStats[b - 1].count / hourlyMaxCount) *
+                              100 +
+                            '%'
+                          : '0px',
+                      minHeight:
+                        hourlyStats[b - 1].count > 0 ? '4px' : '0px',
+                    }"
                   ></view>
                 </view>
               </view>
-              <!-- X轴：每2小时 -->
-              <view class="absolute left-7 right-14 bottom-0 flex justify-between text-xs text-gray-400">
-                <text v-for="b in 12" :key="b" class="flex-1 text-center">{{ (b-1)*2 }}</text>
+              <!-- X轴：每隔1个柱子显示文字（0,2,4...22），奇数柱留空 -->
+              <view
+                class="absolute left-7 right-14 bottom-0 flex justify-between text-gray-400"
+              >
+                <text
+                  v-for="b in 24"
+                  :key="b"
+                  class="flex-1 text-center"
+                  :style="{
+                    fontSize: '10px',
+                    lineHeight: '14px',
+                    visibility: b % 2 === 1 ? 'visible' : 'hidden',
+                  }"
+                  >{{ b - 1 }}</text
+                >
               </view>
             </view>
             <!-- 图例 -->
@@ -151,7 +295,12 @@
               </view>
             </view>
             <view class="flex justify-center mt-3">
-              <uv-button text="关闭" type="primary" size="small" @click="timeSlotPopupRef?.close()" />
+              <uv-button
+                text="关闭"
+                type="primary"
+                size="small"
+                @click="timeSlotPopupRef?.close()"
+              />
             </view>
           </view>
         </uv-popup>
@@ -176,11 +325,18 @@
                 <view class="absolute inset-0 rounded-full bg-gray-200"></view>
                 <view
                   class="absolute bottom-0 left-0 right-0 rounded-b-full overflow-hidden"
-                  :style="{ height: (val || 0) + '%', background: radarColor(key) }"
+                  :style="{
+                    height: (val || 0) + '%',
+                    background: radarColor(key),
+                  }"
                 ></view>
-                <text class="relative z-10 text-xs font-bold">{{ val || 0 }}</text>
+                <text class="relative z-10 text-xs font-bold">{{
+                  val || 0
+                }}</text>
               </view>
-              <text class="text-xs text-gray-500 mt-1">{{ radarLabel(key) }}</text>
+              <text class="text-xs text-gray-500 mt-1">{{
+                radarLabel(key)
+              }}</text>
             </view>
           </view>
         </view>
@@ -194,7 +350,7 @@
             :key="tag.code"
             class="px-2 py-0.5 rounded text-xs bg-blue-100 text-blue-600"
           >
-            {{ tag.label }}{{ tag.reason ? ' · ' + tag.reason : '' }}
+            {{ tag.label }}{{ tag.reason ? " · " + tag.reason : "" }}
           </text>
         </view>
         <!-- 地址4: 伤害构成 -->
@@ -206,87 +362,108 @@
           <view class="flex h-6 rounded overflow-hidden">
             <view
               class="flex items-center justify-center text-xs text-white"
-              :style="{ width: (recordData.analytics.performance.damageComposition.physicalPct || 0) + '%', background: '#ef4444' }"
-              v-if="recordData.analytics.performance.damageComposition.physicalPct"
+              :style="{
+                width:
+                  (recordData.analytics.performance.damageComposition
+                    .physicalPct || 0) + '%',
+                background: '#ef4444',
+              }"
+              v-if="
+                recordData.analytics.performance.damageComposition.physicalPct
+              "
             >
-              物理{{ recordData.analytics.performance.damageComposition.physicalPct }}%
+              物理{{
+                recordData.analytics.performance.damageComposition.physicalPct
+              }}%
             </view>
             <view
               class="flex items-center justify-center text-xs text-white"
-              :style="{ width: (recordData.analytics.performance.damageComposition.magicPct || 0) + '%', background: '#8b5cf6' }"
+              :style="{
+                width:
+                  (recordData.analytics.performance.damageComposition
+                    .magicPct || 0) + '%',
+                background: '#8b5cf6',
+              }"
               v-if="recordData.analytics.performance.damageComposition.magicPct"
             >
-              魔法{{ recordData.analytics.performance.damageComposition.magicPct }}%
+              魔法{{
+                recordData.analytics.performance.damageComposition.magicPct
+              }}%
             </view>
             <view
               class="flex items-center justify-center text-xs text-white"
-              :style="{ width: (recordData.analytics.performance.damageComposition.truePct || 0) + '%', background: '#f59e0b' }"
+              :style="{
+                width:
+                  (recordData.analytics.performance.damageComposition.truePct ||
+                    0) + '%',
+                background: '#f59e0b',
+              }"
               v-if="recordData.analytics.performance.damageComposition.truePct"
             >
-              真实{{ recordData.analytics.performance.damageComposition.truePct }}%
+              真实{{
+                recordData.analytics.performance.damageComposition.truePct
+              }}%
             </view>
           </view>
         </view>
         <!-- 地址4: 时长分布 + 蓝/红方统计 -->
         <view
-          v-if="recordData.analytics?.performance?.durationBuckets?.some(b => b.games > 0) || recordData.analytics?.performance?.sideStats"
+          v-if="
+            recordData.analytics?.performance?.durationBuckets?.some(
+              b => b.games > 0,
+            ) || recordData.analytics?.performance?.sideStats
+          "
           class="w-full mt-3 p-3 bg-gray-50 rounded-lg"
         >
           <view class="text-sm font-medium text-gray-600 mb-2">对局统计</view>
           <view class="flex flex-wrap gap-3">
             <view
-              v-for="bucket in (recordData.analytics?.performance?.durationBuckets || []).filter(b => b.games > 0)"
+              v-for="bucket in (
+                recordData.analytics?.performance?.durationBuckets || []
+              ).filter(b => b.games > 0)"
               :key="bucket.key"
               class="flex flex-col items-center px-2 py-1 bg-white rounded"
             >
               <text class="text-xs text-gray-500">{{ bucket.label }}</text>
-              <text class="text-sm font-bold text-blue-500">{{ bucket.games }}场</text>
-              <text class="text-xs text-gray-400">胜率{{ bucket.winRate }}%</text>
+              <text class="text-sm font-bold text-blue-500"
+                >{{ bucket.games }}场</text
+              >
+              <text class="text-xs text-gray-400"
+                >胜率{{ bucket.winRate }}%</text
+              >
             </view>
             <view
               v-if="recordData.analytics?.performance?.sideStats?.blue"
               class="flex flex-col items-center px-2 py-1 bg-white rounded"
             >
               <text class="text-xs text-gray-500">蓝色方</text>
-              <text class="text-sm font-bold text-blue-500">{{ recordData.analytics.performance.sideStats.blue.games }}场</text>
-              <text class="text-xs text-gray-400">胜率{{ recordData.analytics.performance.sideStats.blue.winRate }}%</text>
+              <text class="text-sm font-bold text-blue-500"
+                >{{
+                  recordData.analytics.performance.sideStats.blue.games
+                }}场</text
+              >
+              <text class="text-xs text-gray-400"
+                >胜率{{
+                  recordData.analytics.performance.sideStats.blue.winRate
+                }}%</text
+              >
             </view>
             <view
               v-if="recordData.analytics?.performance?.sideStats?.red"
               class="flex flex-col items-center px-2 py-1 bg-white rounded"
             >
               <text class="text-xs text-gray-500">红色方</text>
-              <text class="text-sm font-bold text-red-400">{{ recordData.analytics.performance.sideStats.red.games }}场</text>
-              <text class="text-xs text-gray-400">胜率{{ recordData.analytics.performance.sideStats.red.winRate }}%</text>
+              <text class="text-sm font-bold text-red-400"
+                >{{
+                  recordData.analytics.performance.sideStats.red.games
+                }}场</text
+              >
+              <text class="text-xs text-gray-400"
+                >胜率{{
+                  recordData.analytics.performance.sideStats.red.winRate
+                }}%</text
+              >
             </view>
-          </view>
-        </view>
-        <!-- 地址4: 近期表现趋势 -->
-        <view
-          v-if="recordData.analytics?.performance?.recentTrend?.length"
-          class="w-full mt-3 p-3 bg-gray-50 rounded-lg"
-        >
-          <view class="text-sm font-medium text-gray-600 mb-2">近期表现趋势</view>
-          <view class="flex items-end gap-1" style="height: 80px;">
-            <view
-              v-for="(trend, idx) in recordData.analytics.performance.recentTrend"
-              :key="idx"
-              class="flex-1 flex flex-col items-center justify-end"
-              style="min-width: 0;"
-            >
-              <text class="text-xs text-gray-400 mb-0.5">{{ trend.performanceScore }}</text>
-              <view
-                class="w-full rounded-t"
-                :style="{
-                  height: Math.max(4, (trend.performanceScore || 0) * 0.7) + 'px',
-                  background: trend.win ? '#3b82f6' : '#ef4444'
-                }"
-              ></view>
-            </view>
-          </view>
-          <view class="flex justify-between mt-1 text-xs text-gray-400">
-            <text>最早</text>
-            <text>最近</text>
           </view>
         </view>
         <view
@@ -358,6 +535,7 @@
 
     <view class="max-w-7xl mx-auto mt-4 bg-white shadow-md rounded-lg">
       <view
+        v-if="hasBattleData"
         class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 p-3 sm:p-6"
       >
         <view class="flex" v-for="(item, index) in battleTypes" :key="index">
@@ -392,6 +570,22 @@
       >
         排位
       </view>
+      <!-- 地址4 report.ranked 整体汇总：历史最高/上赛季段位 -->
+      <view
+        v-if="rankedSummary.highestTier || rankedSummary.previousSeasonTier"
+        class="flex flex-wrap gap-3 px-3 py-2 text-xs text-gray-600 bg-gray-50"
+      >
+        <text v-if="rankedSummary.highestTier">
+          历史最高：<text class="text-blue-500">{{
+            rankedSummary.highestTier
+          }}</text>
+        </text>
+        <text v-if="rankedSummary.previousSeasonTier">
+          上赛季：<text class="text-blue-500">{{
+            rankedSummary.previousSeasonTier
+          }}</text>
+        </text>
+      </view>
       <!-- 颜色展示 -->
       <!-- <view class="flex p-2">
         <view class="flex items-center mr-2" v-for="(item, index) in ranks" :key="index">
@@ -424,15 +618,17 @@
           </view>
 
           <view class="mt-1">
-            <!-- 地址4~9 的排位队列 losses 恒为 0，此时不展示场次/胜率，胜负只显示胜场 -->
-            <text class="mr-3" v-if="item.kind !== 'rank' || item.losses > 0">
+            <!-- 地址4 完整排位行展示场次/胜点/胜负/胜率；其余数据源 losses 为 0 时仍只显示胜场 -->
+            <text
+              class="mr-3"
+              v-if="
+                item.kind !== 'rank' || item.showFullRank || item.losses > 0
+              "
+            >
               场次
               <text class="text-blue-500">{{ item.total }}</text>
             </text>
-            <text
-              class="mr-3"
-              v-if="item.kind === 'rank' && !item.isUnranked"
-            >
+            <text class="mr-3" v-if="item.kind === 'rank' && !item.isUnranked">
               胜点
               <text class="text-blue-500">{{ item.leaguePoints }}</text>
             </text>
@@ -443,26 +639,43 @@
               胜点
               <text class="text-blue-500">{{ item.winPoint }}</text>
             </text>
-            <text class="mr-3" v-if="item.kind === 'rank' && item.losses > 0">
+            <text
+              class="mr-3"
+              v-if="
+                item.kind === 'rank' && (item.showFullRank || item.losses > 0)
+              "
+            >
               胜/负
-              <text class="text-blue-500">{{ item.wins }}/{{ item.losses }}</text>
+              <text class="text-blue-500"
+                >{{ item.wins }}/{{ item.losses }}</text
+              >
             </text>
             <text class="mr-3" v-else-if="item.kind === 'rank'">
               胜场
               <text class="text-blue-500">{{ item.wins }}</text>
             </text>
-            <text v-if="item.rate && (item.kind !== 'rank' || item.losses > 0)">
+            <text
+              v-if="
+                item.rate &&
+                (item.kind !== 'rank' ||
+                  item.showFullRank ||
+                  item.losses > 0)
+              "
+            >
               胜率
               <text class="text-blue-500">{{ item.rate }}</text>
               %
             </text>
           </view>
 
-          <!-- 段位队列补充信息：定位赛进度 / 连胜 / 距下一段 / 历史最高 -->
+          <!-- 段位队列补充信息：定位赛进度 / 段位分 / 累计胜点 / 连胜 / 历史最高 / 上赛季 -->
           <view class="mt-1" v-if="item.kind === 'rank'">
             <text
               class="mr-3"
-              v-if="item.isUnranked && item.provisionalThreshold"
+              v-if="
+                (item.isUnranked || item.isProvisional) &&
+                item.provisionalThreshold
+              "
             >
               定位赛
               <text class="text-blue-500"
@@ -471,6 +684,9 @@
                 }}</text
               >
             </text>
+            <text class="mr-3" v-else-if="item.isProvisional">
+              定位赛中
+            </text>
             <text class="mr-3" v-else-if="item.nextPoints">
               距下一段
               <text class="text-blue-500">{{ item.nextPoints }}</text>
@@ -478,6 +694,10 @@
             <text class="mr-3" v-if="item.winStreak">
               连胜
               <text class="text-blue-500">{{ item.winStreak }}</text>
+            </text>
+            <text class="mr-3" v-if="item.tierScore">
+              段位分
+              <text class="text-blue-500">{{ item.tierScore }}</text>
             </text>
             <text class="mr-3" v-if="item.cumulativeLp">
               累计胜点
@@ -488,6 +708,10 @@
               <text class="text-blue-500"
                 >{{ item.highestTier }}{{ item.highestRank }}</text
               >
+            </text>
+            <text class="mr-3" v-if="item.previousTier">
+              上赛季
+              <text class="text-blue-500">{{ item.previousTier }}</text>
             </text>
           </view>
         </view>
@@ -523,6 +747,7 @@ const timeSlotPopupRef = ref();
 const props = defineProps({
   recordData: Object,
 });
+const emit = defineEmits(["queryTeammate"]);
 const { recordData } = toRefs(props);
 
 const dataRankEloNum = ref("");
@@ -578,8 +803,8 @@ const queueRows = computed(() => {
     .filter(
       item =>
         !HIDDEN_RANK_QUEUE_RE.test(
-          String(item?.queueType || item?.label || "")
-        )
+          String(item?.queueType || item?.label || ""),
+        ),
     )
     .map(item => ({
       ...item,
@@ -591,9 +816,7 @@ const queueRows = computed(() => {
   const modeRows = (Array.isArray(mapOneInfoList) ? mapOneInfoList : [])
     .filter(
       item =>
-        item.total > 0 &&
-        item.type !== "经典对局" &&
-        item.type !== "大乱斗"
+        item.total > 0 && item.type !== "经典对局" && item.type !== "大乱斗",
     )
     .map((item, index) => ({
       ...item,
@@ -622,6 +845,38 @@ const queueRows = computed(() => {
   }
   return [...rankRows, ...modeRows, ...seasonRows];
 });
+
+// 地址4 report.ranked 汇总 / report.analytics 派生的近期英雄与近期队友
+const rankedSummary = computed(() => recordData.value?.rankedSummary || {});
+const recentChampions = computed(() =>
+  Array.isArray(recordData.value?.recentChampions)
+    ? recordData.value.recentChampions
+    : [],
+);
+const recentTeammates = computed(() =>
+  Array.isArray(recordData.value?.recentTeammates)
+    ? recordData.value.recentTeammates
+    : [],
+);
+// 点击近期队友：把该玩家信息带入峡谷 tab 的查询流程（与详情页点击队友/对手名字一致）
+function handleTeammateClick(mate) {
+  if (!mate) return;
+  const gameName = mate.gameName || String(mate.riotId || "").split("#")[0];
+  const tagLine = mate.tagLine || String(mate.riotId || "").split("#")[1] || "";
+  if (!gameName) return;
+  emit("queryTeammate", {
+    nickname: `${gameName}#${tagLine}`,
+    gameName,
+    tagLine,
+    puuid: mate.puuid || "",
+  });
+}
+function formatRate(value) {
+  if (value == null || value === "") return "-";
+  const num = Number(value);
+  if (!Number.isFinite(num)) return "-";
+  return Number(num.toFixed(1)).toString();
+}
 
 const ranks = [
   { name: "黑铁", color: "#6A4F4B" },
@@ -654,210 +909,258 @@ const getRanks = tier => {
   // 段位名固定是前两个字（黄金/白银/青铜…），后缀可能是罗马数字（Ⅰ/Ⅱ/Ⅲ/Ⅳ）
   // 或"不屈白银"等全称，统一取前两个字匹配，再回退取最后两个字
   const shortTier = text.slice(0, 2);
-  return ranks.find(item => item.name === shortTier)?.color
-    || ranks.find(item => item.name === text.slice(-2))?.color
-    || "#9ca3af";
+  return (
+    ranks.find(item => item.name === shortTier)?.color ||
+    ranks.find(item => item.name === text.slice(-2))?.color ||
+    "#9ca3af"
+  );
 };
 
-const descriptionItems = computed(() => [
-  { label: "等级", value: recordData.value.level },
-  {
-    label: "最高段位",
-    value: recordData.value.battleInfo?.seasonInfoMap?.maxTier
-      ? `${recordData.value.battleInfo?.seasonInfoMap?.maxTier}${recordData.value.battleInfo?.seasonInfoMap?.maxQueue}`
-      : "",
-  },
-  {
-    label: "综合评价",
-    value: normalizeRecordHtml(recordData.value.message),
-  },
-  {
-    label: "详细评价",
-    value: normalizeRecordHtml(recordData.value.messageDetail),
-  },
-  { label: "总局数", value: recordData.value.totalGames },
-  { label: "赢", value: recordData.value.wins },
-  { label: "输", value: recordData.value.losses },
-  {
-    label: "胜率",
-    // 没有场次数据时 rate 为空，不能拼成孤零零的「%」
-    value: recordData.value.rate ? `${recordData.value.rate}%` : "",
-  },
-  { label: "MVP", value: recordData.value.mvp },
-  { label: "SVP", value: recordData.value.svp },
-  {
-    label: "CARRY率",
-    value:
-      recordData.value.totalGames && recordData.value.mvp !== undefined
-        ? `${(recordData.value.mvp || 0) + (recordData.value.svp || 0)}/${
-            recordData.value.totalGames
-          } (${(
-            (((recordData.value.mvp || 0) + (recordData.value.svp || 0)) /
-              recordData.value.totalGames) *
-            100
-          ).toFixed(2)}%)`
+const descriptionItems = computed(() =>
+  [
+    { label: "等级", value: recordData.value.level },
+    {
+      label: "最高段位",
+      value: recordData.value.battleInfo?.seasonInfoMap?.maxTier
+        ? `${recordData.value.battleInfo?.seasonInfoMap?.maxTier}${recordData.value.battleInfo?.seasonInfoMap?.maxQueue}`
         : "",
-  },
-  { label: "最大伤害", value: recordData.value.damageMax },
-  { label: "最大承伤", value: recordData.value.defenseMax },
-  { label: "最多人头", value: recordData.value.killsMax },
-  { label: "最多助攻", value: recordData.value.assistsMax },
-  { label: "治疗最多", value: recordData.value.healMax },
-  { label: "三杀", value: recordData.value.tripleKills },
-  { label: "四杀", value: recordData.value.quadraKills },
-  { label: "五杀", value: recordData.value.pentaKills },
-  { label: "超神", value: recordData.value.godLike },
-  // 地址4 analytics 新增
-  {
-    label: "场均参团率",
-    value: recordData.value.avgKillParticipation != null
-      ? `${recordData.value.avgKillParticipation}%`
-      : "",
-  },
-  {
-    label: "连胜/连败",
-    value: recordData.value.currentStreak
-      ? `${recordData.value.currentStreak.type === "win" ? "连胜" : "连败"}${recordData.value.currentStreak.count}`
-      : "",
-  },
-  {
-    label: "状态趋势",
-    value: recordData.value.formMomentum === "hot"
-      ? "火热"
-      : recordData.value.formMomentum === "cold"
-        ? "低迷"
-        : "",
-  },
-  { label: "开黑次数", value: recordData.value.blackoutTimes },
-  { label: "有效场次", value: recordData.value.totalGames },
-  { label: "首场时间", value: recordData.value.startTime },
-  {
-    label: "开黑胜率",
-    value: recordData.value.blackoutTimes
-      ? `${(
-          (recordData.value.blackoutWins / recordData.value.blackoutTimes) *
-          100
-        ).toFixed(2)}%`
-      : "",
-  },
-  {
-    label: "二黑",
-    value: recordData.value.twoBlack
-      ? `${recordData.value.twoBlackWins}/${recordData.value.twoBlack} (${(
-          (recordData.value.twoBlackWins / recordData.value.twoBlack) *
-          100
-        ).toFixed(0)}%)`
-      : "",
-  },
-  {
-    label: "三黑",
-    value: recordData.value.threeBlack
-      ? `${recordData.value.threeBlackWins}/${recordData.value.threeBlack} (${(
-          (recordData.value.threeBlackWins / recordData.value.threeBlack) *
-          100
-        ).toFixed(0)}%)`
-      : "",
-  },
-  {
-    label: "四黑",
-    value: recordData.value.fourBlack
-      ? `${recordData.value.fourBlackWins}/${recordData.value.fourBlack} (${(
-          (recordData.value.fourBlackWins / recordData.value.fourBlack) *
-          100
-        ).toFixed(0)}%)`
-      : "",
-  },
-  {
-    label: "五黑",
-    value: recordData.value.fiveBlack
-      ? `${recordData.value.fiveBlackWins}/${recordData.value.fiveBlack} (${(
-          (recordData.value.fiveBlackWins / recordData.value.fiveBlack) *
-          100
-        ).toFixed(0)}%)`
-      : "",
-  },
-  { label: "在线时间", value: recordData.value.onlineInfo },
-  {
-    label: "战绩隐藏",
-    value:
-      recordData.value.publicInfo === "未知"
-        ? "隐藏"
-        : recordData.value.publicInfo,
-  },
-  {
-    label: "性别",
-    value:
-      recordData.value.mlolgender === "♂"
-        ? "男"
-        : recordData.value.mlolgender === "♀"
-          ? "女"
+    },
+    {
+      label: "综合评价",
+      value: normalizeRecordHtml(recordData.value.message),
+    },
+    {
+      label: "详细评价",
+      value: normalizeRecordHtml(recordData.value.messageDetail),
+    },
+    { label: "总局数", value: recordData.value.totalGames },
+    { label: "赢", value: recordData.value.wins },
+    { label: "输", value: recordData.value.losses },
+    {
+      label: "胜率",
+      // 没有场次数据时 rate 为空，不能拼成孤零零的「%」
+      value: recordData.value.rate ? `${recordData.value.rate}%` : "",
+    },
+    { label: "MVP", value: recordData.value.mvp },
+    { label: "SVP", value: recordData.value.svp },
+    {
+      label: "CARRY率",
+      value:
+        recordData.value.totalGames && recordData.value.mvp !== undefined
+          ? `${(recordData.value.mvp || 0) + (recordData.value.svp || 0)}/${
+              recordData.value.totalGames
+            } (${(
+              (((recordData.value.mvp || 0) + (recordData.value.svp || 0)) /
+                recordData.value.totalGames) *
+              100
+            ).toFixed(2)}%)`
           : "",
-  },
-  { label: "IP", value: recordData.value.mlollatestLocation },
-  { label: "大区", value: recordData.value.career?.areaName },
-  { label: "在线状态", value: recordData.value.career?.onlineText },
-  // 地址4 report.ranked 透传
-  {
-    label: "当前段位",
-    value: recordData.value.rankedQueues?.find(q => !q.isUnranked)?.tier
-      ? `${recordData.value.rankedQueues.find(q => !q.isUnranked).tier} ${recordData.value.rankedQueues.find(q => !q.isUnranked).leaguePoints}LP`
-      : "",
-  },
-  {
-    label: "历史最高段位",
-    value: recordData.value.rankedQueues?.find(q => q.highestTier)?.highestTier || "",
-  },
-  // 地址4 report.analytics.performance 透传
-  {
-    label: "场味KDA",
-    value: recordData.value.analytics?.performance?.kda
-      ? Number(recordData.value.analytics.performance.kda).toFixed(2)
-      : "",
-  },
-  {
-    label: "场味金币占比",
-    value: recordData.value.analytics?.performance?.avgGoldShare != null
-      ? `${recordData.value.analytics.performance.avgGoldShare}%`
-      : "",
-  },
-  {
-    label: "场味补刀/分",
-    value: recordData.value.analytics?.performance?.avgCsPerMin != null
-      ? Number(recordData.value.analytics.performance.avgCsPerMin).toFixed(1)
-      : "",
-  },
-  {
-    label: "评分",
-    value: recordData.value.analytics?.performance?.avgPerformanceScore != null
-      ? Number(recordData.value.analytics.performance.avgPerformanceScore).toFixed(1)
-      : "",
-  },
-  // {
-  //   label: '全部大乱斗',
-  //   value: recordData.value.allChaotic
-  //     ? `${recordData.value.allChaotic.wins - recordData.value.allChaotic.losses}净胜场 / ${recordData.value.allChaotic.wins} 胜 / ${recordData.value.allChaotic.losses} 负 / ${recordData.value.allChaotic.rate} 胜率`
-  //     : 'N/A'
-  // }
-  // 没有数据的项直接剔除，避免空元素还占 flex gap 导致前后出现大片缝隙
-].filter(item => item.value));
+    },
+    { label: "最大伤害", value: recordData.value.damageMax },
+    { label: "最大承伤", value: recordData.value.defenseMax },
+    { label: "最多人头", value: recordData.value.killsMax },
+    { label: "最多助攻", value: recordData.value.assistsMax },
+    { label: "治疗最多", value: recordData.value.healMax },
+    { label: "三杀", value: recordData.value.tripleKills },
+    { label: "四杀", value: recordData.value.quadraKills },
+    { label: "五杀", value: recordData.value.pentaKills },
+    { label: "超神", value: recordData.value.godLike },
+    // 地址4 analytics 新增
+    {
+      label: "场均参团率",
+      value:
+        recordData.value.avgKillParticipation != null
+          ? `${recordData.value.avgKillParticipation}%`
+          : "",
+    },
+    {
+      label: "连胜/连败",
+      value: recordData.value.currentStreak
+        ? `${recordData.value.currentStreak.type === "win" ? "连胜" : "连败"}${recordData.value.currentStreak.count}`
+        : "",
+    },
+    {
+      label: "状态趋势",
+      value:
+        recordData.value.formMomentum === "hot"
+          ? "火热"
+          : recordData.value.formMomentum === "cold"
+            ? "低迷"
+            : "",
+    },
+    { label: "开黑次数", value: recordData.value.blackoutTimes },
+    { label: "有效场次", value: recordData.value.totalGames },
+    { label: "首场时间", value: recordData.value.startTime },
+    {
+      label: "开黑胜率",
+      value: recordData.value.blackoutTimes
+        ? `${(
+            (recordData.value.blackoutWins / recordData.value.blackoutTimes) *
+            100
+          ).toFixed(2)}%`
+        : "",
+    },
+    {
+      label: "二黑",
+      value: recordData.value.twoBlack
+        ? `${recordData.value.twoBlackWins}/${recordData.value.twoBlack} (${(
+            (recordData.value.twoBlackWins / recordData.value.twoBlack) *
+            100
+          ).toFixed(0)}%)`
+        : "",
+    },
+    {
+      label: "三黑",
+      value: recordData.value.threeBlack
+        ? `${recordData.value.threeBlackWins}/${recordData.value.threeBlack} (${(
+            (recordData.value.threeBlackWins / recordData.value.threeBlack) *
+            100
+          ).toFixed(0)}%)`
+        : "",
+    },
+    {
+      label: "四黑",
+      value: recordData.value.fourBlack
+        ? `${recordData.value.fourBlackWins}/${recordData.value.fourBlack} (${(
+            (recordData.value.fourBlackWins / recordData.value.fourBlack) *
+            100
+          ).toFixed(0)}%)`
+        : "",
+    },
+    {
+      label: "五黑",
+      value: recordData.value.fiveBlack
+        ? `${recordData.value.fiveBlackWins}/${recordData.value.fiveBlack} (${(
+            (recordData.value.fiveBlackWins / recordData.value.fiveBlack) *
+            100
+          ).toFixed(0)}%)`
+        : "",
+    },
+    { label: "在线时间", value: recordData.value.onlineInfo },
+    {
+      label: "战绩隐藏",
+      value:
+        recordData.value.publicInfo === "未知"
+          ? "隐藏"
+          : recordData.value.publicInfo,
+    },
+    {
+      label: "性别",
+      value:
+        recordData.value.mlolgender === "♂"
+          ? "男"
+          : recordData.value.mlolgender === "♀"
+            ? "女"
+            : "",
+    },
+    { label: "IP", value: recordData.value.mlollatestLocation },
+    { label: "大区", value: recordData.value.career?.areaName },
+    { label: "在线状态", value: recordData.value.career?.onlineText },
+    // 地址4 report.ranked 透传
+    {
+      label: "当前段位",
+      value: recordData.value.rankedQueues?.find(q => !q.isUnranked)?.tier
+        ? `${recordData.value.rankedQueues.find(q => !q.isUnranked).tier} ${recordData.value.rankedQueues.find(q => !q.isUnranked).leaguePoints}LP`
+        : "",
+    },
+    {
+      label: "历史最高段位",
+      value:
+        recordData.value.rankedQueues?.find(q => q.highestTier)?.highestTier ||
+        rankedSummary.value.highestTier ||
+        "",
+    },
+    {
+      label: "上赛季段位",
+      value: rankedSummary.value.previousSeasonTier || "",
+    },
+    // 地址4 report.analytics.performance 透传
+    {
+      label: "KDA",
+      value: recordData.value.analytics?.performance?.kda
+        ? Number(recordData.value.analytics.performance.kda).toFixed(2)
+        : "",
+    },
+    {
+      label: "输出占比",
+      value:
+        recordData.value.analytics?.performance?.avgDamageShare != null
+          ? `${Number(recordData.value.analytics.performance.avgDamageShare).toFixed(1)}%`
+          : "",
+    },
+    {
+      label: "承伤占比",
+      value:
+        recordData.value.analytics?.performance?.avgDamageTakenShare != null
+          ? `${Number(recordData.value.analytics.performance.avgDamageTakenShare).toFixed(1)}%`
+          : "",
+    },
+    {
+      label: "参团率",
+      value:
+        recordData.value.analytics?.performance?.avgKillParticipation != null
+          ? `${Number(recordData.value.analytics.performance.avgKillParticipation).toFixed(1)}%`
+          : "",
+    },
+    {
+      label: "金币占比",
+      value:
+        recordData.value.analytics?.performance?.avgGoldShare != null
+          ? `${recordData.value.analytics.performance.avgGoldShare}%`
+          : "",
+    },
+    {
+      label: "补刀/分",
+      value:
+        recordData.value.analytics?.performance?.avgCsPerMin != null
+          ? Number(recordData.value.analytics.performance.avgCsPerMin).toFixed(
+              1,
+            )
+          : "",
+    },
+    {
+      label: "评分",
+      value:
+        recordData.value.analytics?.performance?.avgPerformanceScore != null
+          ? Number(
+              recordData.value.analytics.performance.avgPerformanceScore,
+            ).toFixed(1)
+          : "",
+    },
+    // {
+    //   label: '全部大乱斗',
+    //   value: recordData.value.allChaotic
+    //     ? `${recordData.value.allChaotic.wins - recordData.value.allChaotic.losses}净胜场 / ${recordData.value.allChaotic.wins} 胜 / ${recordData.value.allChaotic.losses} 负 / ${recordData.value.allChaotic.rate} 胜率`
+    //     : 'N/A'
+    // }
+    // 没有数据的项直接剔除，避免空元素还占 flex gap 导致前后出现大片缝隙
+  ].filter(item => item.value),
+);
 
 // 雷达图辅助
 const RADAR_LABELS = {
-  damage: '伤害',
-  survival: '生存',
-  participation: '参团',
-  economy: '经济',
-  vision: '视野',
-  objectives: '目标',
+  damage: "伤害",
+  survival: "生存",
+  participation: "参团",
+  economy: "经济",
+  vision: "视野",
+  objectives: "目标",
 };
-const RADAR_COLORS = ['#ef4444', '#f59e0b', '#8b5cf6', '#3b82f6', '#10b981', '#ec4899'];
+const RADAR_COLORS = [
+  "#ef4444",
+  "#f59e0b",
+  "#8b5cf6",
+  "#3b82f6",
+  "#10b981",
+  "#ec4899",
+];
 function radarLabel(key) {
   return RADAR_LABELS[key] || key;
 }
 function radarColor(key) {
   const keys = Object.keys(RADAR_LABELS);
   const idx = keys.indexOf(key);
-  return RADAR_COLORS[idx] || '#6b7280';
+  return RADAR_COLORS[idx] || "#6b7280";
 }
 
 /**
@@ -961,9 +1264,9 @@ const hourlyPairStats = computed(() => {
   return pairs;
 });
 
-// 柱高按「2小时合并场次」计算，Y轴上限也必须用同一口径，否则高柱会溢出容器被压平
+// 柱高按「1小时场次」计算，Y轴上限也必须用同一口径，否则高柱会溢出容器被压平
 const hourlyMaxCount = computed(() => {
-  const max = Math.max(...hourlyPairStats.value.map(p => p.count), 0);
+  const max = Math.max(...hourlyStats.value.map(h => h.count), 0);
   return max > 0 ? Math.ceil(max / 5) * 5 : 5;
 });
 // 右轴百分比与左轴场次严格对应（同一分母：总场次）
@@ -1019,6 +1322,14 @@ const battleTypes = computed(() => [
     ],
   },
 ]);
+
+// 地址1-3 峡谷tab：mapOneInfoList 为空对象 {} 或无数据时，
+// allMatching / allChaotic / rankingData 均为 undefined，seasonInfoMap 也可能为空，
+// 此时 battleTypes 所有项 rate 都为 falsy、queueRows 也为空，
+// 整个排位/对局统计卡片直接隐藏 DOM，避免渲染空白卡片
+const hasBattleData = computed(() => {
+  return battleTypes.value.some(item => item.rate);
+});
 
 const router = useRouter();
 

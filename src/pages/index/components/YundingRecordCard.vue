@@ -119,38 +119,85 @@
     </view>
 
     <view class="max-w-7xl mx-auto mt-4 bg-white shadow-md rounded-lg">
+      <!-- 云顶历史总览：总局数 / 匹配模式 / 总第一名 / 总前三，用进度条直观展示 -->
       <view
-        class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 p-3 sm:p-6"
+        v-if="tftHistoryStats"
+        class="w-full px-3 sm:px-6 pt-3 mb-4"
       >
-        <view class="flex" v-for="(item, index) in battleTypes" :key="index">
-          <!-- 场次为 0 时也要展示（显示 0），只有拿不到数据时才隐藏 -->
-          <template
-            v-if="
-              item.rate !== undefined &&
-              item.rate !== null &&
-              !Number.isNaN(item.rate)
-            "
-          >
-            <view class="w-20 text-sm">
-              <view>{{ item.title }}</view>
-              <view class="text-blue-500 mt-1">{{ item.totalText }}</view>
+        <view class="text-sm font-semibold text-gray-600 mb-2">云顶历史总览</view>
+        <view class="space-y-3">
+          <!-- 总局数 -->
+          <view class="flex items-center">
+            <view class="w-20 text-xs text-gray-500 shrink-0">
+              <view>总局数</view>
+              <view class="text-blue-500 font-semibold">
+                {{ tftHistoryStats.totalNum }}场
+              </view>
             </view>
-            <view class="flex-1 ml-1">
-              <view class="mb-2">
-                <text
-                  v-for="(text, textIndex) in item.additionalText"
-                  :key="textIndex"
-                  class="ml-2 text-xs"
-                >
-                  {{ text }}
-                </text>
+            <view class="flex-1 ml-2">
+              <view class="text-xs text-gray-400 mb-1">
+                前三率 {{ tftHistoryStats.top3RateTotal }}%
               </view>
               <uv-line-progress
-                :percentage="item.rate"
-                :activeColor="colorRender(item.rate)"
+                :percentage="Number(tftHistoryStats.top3RateTotal)"
+                activeColor="#6b7280"
               ></uv-line-progress>
             </view>
-          </template>
+          </view>
+          <!-- 匹配模式 -->
+          <view v-if="tftHistoryStats.matchMode" class="flex items-center">
+            <view class="w-20 text-xs text-gray-500 shrink-0">
+              <view>匹配模式</view>
+              <view class="text-blue-500 font-semibold">
+                {{ tftHistoryStats.matchMode.total }}场
+              </view>
+            </view>
+            <view class="flex-1 ml-2">
+              <view class="text-xs text-gray-400 mb-1">
+                前三 {{ tftHistoryStats.matchMode.top3 }}次 / 前三率 {{ tftHistoryStats.matchMode.topThreeRate }}%
+              </view>
+              <uv-line-progress
+                :percentage="Number(tftHistoryStats.matchMode.topThreeRate)"
+                activeColor="#3b82f6"
+              ></uv-line-progress>
+            </view>
+          </view>
+          <!-- 总第一名 -->
+          <view class="flex items-center">
+            <view class="w-20 text-xs text-gray-500 shrink-0">
+              <view>总第一名</view>
+              <view class="text-blue-500 font-semibold">
+                {{ tftHistoryStats.totalTop1 }}次
+              </view>
+            </view>
+            <view class="flex-1 ml-2">
+              <view class="text-xs text-gray-400 mb-1">
+                第一名率 {{ tftHistoryStats.top1RateTotal }}%
+              </view>
+              <uv-line-progress
+                :percentage="Number(tftHistoryStats.top1RateTotal)"
+                activeColor="#d4a017"
+              ></uv-line-progress>
+            </view>
+          </view>
+          <!-- 总前三 -->
+          <view class="flex items-center">
+            <view class="w-20 text-xs text-gray-500 shrink-0">
+              <view>总前三</view>
+              <view class="text-blue-500 font-semibold">
+                {{ tftHistoryStats.totalTop3 }}次
+              </view>
+            </view>
+            <view class="flex-1 ml-2">
+              <view class="text-xs text-gray-400 mb-1">
+                前三率 {{ tftHistoryStats.top3RateTotal }}%
+              </view>
+              <uv-line-progress
+                :percentage="Number(tftHistoryStats.top3RateTotal)"
+                activeColor="#8b5cf6"
+              ></uv-line-progress>
+            </view>
+          </view>
         </view>
       </view>
 
@@ -278,6 +325,58 @@
         </view>
       </view>
 
+      <!-- 历史最高段位 & 当前赛季段位 -->
+      <view
+        v-if="tftSeasonHighlights"
+        class="flex flex-wrap items-center gap-3 px-3 sm:px-6 py-3 text-sm"
+      >
+        <!-- 历史最高段位 + 胜点 -->
+        <view
+          v-if="tftSeasonHighlights.maxTier"
+          class="flex items-center bg-amber-50 rounded px-3 py-1"
+        >
+          <img
+            class="w-5 h-5 rounded mr-1"
+            :src="getRankImage(tftSeasonHighlights.maxTier)"
+            alt=""
+          />
+          <text class="text-gray-500">历史最高</text>
+          <text
+            class="ml-2 text-white px-1 rounded"
+            :style="{ background: getRanks(tftSeasonHighlights.maxTier) }"
+          >
+            {{ tftSeasonHighlights.maxTier }}{{ tftSeasonHighlights.maxQueue }}
+          </text>
+          <text
+            v-if="tftSeasonHighlights.maxPoint"
+            class="ml-2 text-blue-500"
+          >
+            {{ tftSeasonHighlights.maxPoint }}
+          </text>
+        </view>
+        <!-- 当前赛季段位 -->
+        <view
+          v-if="tftSeasonHighlights.nowSeasonTier"
+          class="flex items-center bg-indigo-50 rounded px-3 py-1"
+        >
+          <img
+            class="w-5 h-5 rounded mr-1"
+            :src="getRankImage(tftSeasonHighlights.nowSeasonTier)"
+            alt=""
+          />
+          <text class="text-gray-500">{{ tftSeasonHighlights.nowSeasonType }}</text>
+          <text
+            class="ml-2 text-white px-1 rounded"
+            :style="{ background: getRanks(tftSeasonHighlights.nowSeasonTier) }"
+          >
+            {{ tftSeasonHighlights.nowSeasonTier }}{{ tftSeasonHighlights.nowSeasonQueue }}
+          </text>
+          <text class="ml-2 text-blue-500">
+            胜点{{ tftSeasonHighlights.nowSeasonWinPoint }}
+          </text>
+        </view>
+      </view>
+
       <!-- 颜色展示 -->
       <!-- <view class="flex p-2">
         <view class="flex items-center mr-2" v-for="(item, index) in ranks" :key="index">
@@ -353,7 +452,7 @@ import { ref, computed, toRefs, watch } from "vue";
 import { useRouter } from "vue-router";
 import LolAvartar from "@/components/LolAvartar.vue";
 import { getRankEloInfo } from "@/axios/api.js";
-import { levelConfig } from "@/utils/area.js";
+import { levelConfig, areaMap } from "@/utils/area.js";
 import { getRankImage } from "@/utils/rankImage.js";
 import {
   getSign,
@@ -403,19 +502,6 @@ const ranks = [
   { name: "王者", color: "#FF0000" },
 ];
 
-// 进度条颜色
-function colorRender(rate) {
-  if (rate < 48) {
-    return "red";
-  } else if (rate < 50) {
-    return "orange";
-  } else if (rate < 52) {
-    return "#1f71b7";
-  } else {
-    return "green";
-  }
-}
-
 const getRanks = tier => {
   // 未知段位（如新赛季 WOOD）回落灰色，避免白字透明底看不清
   return ranks.find(item => item.name === tier?.slice(0, 2))?.color || "#9ca3af";
@@ -450,6 +536,68 @@ const queueRows = computed(() => {
   return [...rankRows, ...modeRows];
 });
 
+// 云顶历史总览数据（地址1 seasonInfoMap）
+// yundingDataProcessing 会把 battleInfo 展开到顶层，所以 seasonInfoMap 可能
+// 在 recordData.seasonInfoMap 或 recordData.battleInfo.seasonInfoMap，两个路径都兼容
+const tftHistoryStats = computed(() => {
+  const s =
+    recordData.value?.seasonInfoMap ||
+    recordData.value?.battleInfo?.seasonInfoMap;
+  if (!s) return null;
+  const totalTop1 = Number(s.totalTop1) || 0;
+  const totalTop3 = Number(s.totalTop3) || 0;
+  const totalNum = Number(s.totalNum) || 0;
+  if (!totalTop1 && !totalTop3 && !totalNum) return null;
+  // 从 mapOneInfoList 中取匹配模式统计
+  const mapOneInfoList =
+    recordData.value?.mapOneInfoList ||
+    recordData.value?.battleInfo?.mapOneInfoList;
+  const matchModeItem = Array.isArray(mapOneInfoList)
+    ? mapOneInfoList.find(
+        v => v.type === "匹配模式" || v.type === "经典对局"
+      )
+    : undefined;
+  return {
+    totalTop1,
+    totalTop3,
+    top1RateTotal: s.top1RateTotal ?? 0,
+    top3RateTotal: s.top3RateTotal ?? 0,
+    totalNum,
+    matchMode: matchModeItem
+      ? {
+          total: matchModeItem.total ?? 0,
+          top1: matchModeItem.top1 ?? 0,
+          top3: matchModeItem.top3 ?? 0,
+          topThreeRate: matchModeItem.topThreeRate ?? 0,
+        }
+      : null,
+  };
+});
+
+// 排位亮点：历史最高段位/胜点 + 当前赛季段位
+const tftSeasonHighlights = computed(() => {
+  const s =
+    recordData.value?.seasonInfoMap ||
+    recordData.value?.battleInfo?.seasonInfoMap;
+  if (!s) return null;
+  const maxTier = String(s.maxTier || "").trim();
+  const nowSeason = s.nowSeason || {};
+  // tierId 255 = 未定级，不展示段位
+  const nowSeasonTierRaw = String(nowSeason.tier || "").trim();
+  const nowSeasonTier =
+    nowSeason.tierId === 255 || !nowSeasonTierRaw ? "" : nowSeasonTierRaw;
+  if (!maxTier && !nowSeasonTier) return null;
+  return {
+    maxTier,
+    maxQueue: s.maxQueue || "",
+    maxPoint: s.maxPoint || "",
+    nowSeasonTier,
+    nowSeasonQueue: nowSeason.queue || "",
+    nowSeasonType: nowSeason.type || "",
+    nowSeasonWinPoint: nowSeason.winPoint ?? 0,
+  };
+});
+
 // 近十场走势与赛季分布（目前仅地址6 提供）
 const tftSummary = computed(() => recordData.value?.tftSummary || {});
 
@@ -480,14 +628,13 @@ function genderText(value) {
 const descriptionItems = computed(() => [
   { label: "等级", value: recordData.value.level },
   {
-    label: "战绩隐藏",
-    value: recordData.value.privacy
-      ? recordData.value.privacy === "PUBLIC"
-        ? "公开"
-        : "隐藏"
-      : "",
+    label: "大区",
+    value:
+      recordData.value.areaName ||
+      recordData.value.battleInfo?.areaName ||
+      areaMap[recordData.value?.areaId || recordData.value?.battleInfo?.areaId]
+        ?.name,
   },
-  { label: "大区", value: recordData.value.areaName },
   { label: "在线", value: recordData.value.onlineText },
   { label: "性别", value: genderText(recordData.value.gender) },
   {
@@ -583,53 +730,17 @@ const descriptionItems = computed(() => [
   //     ? `${recordData.value.allChaotic.wins - recordData.value.allChaotic.losses}净胜场 / ${recordData.value.allChaotic.wins} 胜 / ${recordData.value.allChaotic.losses} 负 / ${recordData.value.allChaotic.rate} 胜率`
   //     : 'N/A'
   // }
-]);
-
-const battleTypes = computed(() => [
   {
-    title: "总局数",
-    totalText: `${recordData.value?.battleInfo?.seasonInfoMap?.totalGames}场`,
-    rate: Number(
-      recordData.value?.battleInfo?.seasonInfoMap?.totalRate?.replace("%", "")
-    ),
-    additionalText: [
-      `胜${recordData.value.battleInfo?.seasonInfoMap?.totalRate}`,
-    ],
-  },
-  {
-    title: "匹配赛",
-    totalText: `${recordData.value.allMatching?.total}场`,
-    rate: recordData.value.allMatching?.rate,
-    status: "exception",
-    additionalText: [
-      `净胜场${
-        recordData.value.allMatching?.wins -
-        recordData.value.allMatching?.losses
-      }`,
-      `胜率${recordData.value.allMatching?.rate}%`,
-    ],
-  },
-  {
-    title: "大乱斗",
-    totalText: `${recordData.value.allChaotic?.total}场`,
-    rate: recordData.value.allChaotic?.rate,
-    status: "warning",
-    additionalText: [
-      `净胜场${
-        recordData.value.allChaotic?.wins - recordData.value.allChaotic?.losses
-      }`,
-      `胜率${recordData.value.allChaotic?.rate}%`,
-    ],
-  },
-  {
-    title: "排位",
-    totalText: `${recordData.value.rankingData?.total}场`,
-    rate: recordData.value.rankingData?.rate,
-    status: "warning",
-    additionalText: [
-      `净胜场${recordData.value.rankingData?.netWin}`,
-      `胜率${recordData.value.rankingData?.rate}%`,
-    ],
+    label: "战绩隐藏",
+    value: recordData.value.publicInfo
+      ? recordData.value.publicInfo === "未知"
+        ? "隐藏"
+        : recordData.value.publicInfo
+      : recordData.value.privacy
+        ? recordData.value.privacy === "PUBLIC"
+          ? "公开"
+          : "隐藏"
+        : "",
   },
 ]);
 

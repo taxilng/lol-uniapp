@@ -916,28 +916,41 @@ function convertReportMatchToLegacy(item) {
 }
 
 /**
- * 将新版 report.ranked 转换为旧 overview.ranked.queues 格式。
+ * 将新版 report.ranked 转换为旧 overview.ranked.queues 格式，并保留全部排位信息。
  *
- * 新版 ranked: { solo: { tier, rank, leaguePoints, wins, losses, ... } | null,
- *               flex: { ... } | null, highestTier, highestTierName, extra: [] }
+ * 新版 ranked: { solo: { tier, tierName, division, lp, wins, losses, games, winRate, ... } | null,
+ *               flex: { ... } | null, highestTier, highestTierName, previousSeasonTier, extra: [] }
  *
- * 旧版 overview.ranked.queues: { JADE_RANKED_SOLO_5x5: { tier, rank, ... },
- *                                RANKED_FLEX_SR: { ... }, ... }
+ * 单双排统一映射到 RANKED_SOLO_5x5：卡片会过滤旧链路的 JADE_RANKED_SOLO_5x5，
+ * 避免地址4 的单双排被当成过时队列隐藏。
  */
 function convertReportRankedToLegacy(ranked) {
   const queues = {};
-  // 新版 ranked.solo/flex 字段：tier/tierName/division/lp/wins/losses/games/winRate/tierScore/displayText
-  // 旧版期望：tier/rank/leaguePoints/wins/losses/cumulativeLp/...
-  const convertQueue = q => {
+  const convertQueue = (q, queueType) => {
     if (!q) return null;
+    const wins = Number(q.wins) || 0;
+    const losses = Number(q.losses) || 0;
+    const games = Number(q.games) || wins + losses;
     return {
+      // 原样透传新版字段（tierName/displayText/tierScore/isProvisional/previousTier 等）
+      ...q,
+      queueType,
       tier: q.tier || "NONE",
       // 旧版 rank 对应新版 division（I/II/III/IV）
       rank: q.rank || q.division || "",
+      division: q.division || q.rank || "",
       // 旧版 leaguePoints 对应新版 lp
       leaguePoints: Number(q.leaguePoints ?? q.lp) || 0,
-      wins: Number(q.wins) || 0,
-      losses: Number(q.losses) || 0,
+      lp: Number(q.lp ?? q.leaguePoints) || 0,
+      wins,
+      losses,
+      games,
+      winRate:
+        q.winRate != null
+          ? Number(q.winRate)
+          : games
+            ? (wins / games) * 100
+            : null,
       cumulativeLp: Number(q.cumulativeLp) || 0,
       provisionalGamesRemaining: Number(q.provisionalGamesRemaining) || 0,
       provisionalGameThreshold: Number(q.provisionalGameThreshold) || 0,
@@ -945,11 +958,27 @@ function convertReportRankedToLegacy(ranked) {
       highestRank: q.highestRank || "",
     };
   };
-  const solo = convertQueue(ranked?.solo);
-  if (solo) queues.JADE_RANKED_SOLO_5x5 = solo;
-  const flex = convertQueue(ranked?.flex);
+  const solo = convertQueue(ranked?.solo, "RANKED_SOLO_5x5");
+  if (solo) queues.RANKED_SOLO_5x5 = solo;
+  const flex = convertQueue(ranked?.flex, "RANKED_FLEX_SR");
   if (flex) queues.RANKED_FLEX_SR = flex;
-  return { queues };
+  (Array.isArray(ranked?.extra) ? ranked.extra : []).forEach((item, idx) => {
+    const key = String(item?.queue || item?.queueType || item?.queueId || `EXTRA_${idx}`);
+    const converted = convertQueue(item, key);
+    if (converted) queues[key] = converted;
+  });
+  return {
+    queues,
+    summary: {
+      highestTier: ranked?.highestTier || "",
+      highestTierName: ranked?.highestTierName || "",
+      previousSeasonTier: ranked?.previousSeasonTier || "",
+      previousSeasonTierName: ranked?.previousSeasonTierName || "",
+      extra: Array.isArray(ranked?.extra) ? ranked.extra : [],
+    },
+    // 原始 ranked 原样保留，供卡片展示全部排位字段
+    raw: ranked || {},
+  };
 }
 
 /**
@@ -1083,10 +1112,14 @@ export async function lesoFetchPlayerFull({ gameName, tagLine, count = 20, queue
   return {
     puuid,
     serverId,
-    // rankedQueues 供战绩卡「排位」区块展示（单双排/灵活组排等）
+    // rankedQueues 供战绩卡「排位」区块展示（单双排/灵活组排等全部队列）
     base: {
       ...(overview?.base ?? {}),
       rankedQueues: lesoRankedQueueList(overview),
+      rankedSummary: lesoRankedSummary(overview),
+      // 近期英雄 / 近期队友（来自 report.analytics）
+      recentChampions: lesoRecentChampions(firstReport?.analytics),
+      recentTeammates: lesoRecentTeammates(firstReport?.analytics),
       // 新版独有字段透传
       backgroundSkin: overview?.backgroundSkin,
       rating: overview?.rating,
@@ -1188,53 +1221,174 @@ const LESO_RANK_QUEUE_ORDER = [
   "RANKED_TFT_DOUBLE_UP",
 ];
 
-/** 排位队列段位：单双排/灵活组排/云顶排位等，没打过的队列不返回 */
+/** 排位队列段位：单双排/灵活组排/extra 全部队列（含未定级队列） */
 function lesoRankedQueueList(overview) {
   const queues = overview?.ranked?.queues || {};
-  const list = Object.keys(queues)
-    .sort((a, b) => {
-      const orderA = LESO_RANK_QUEUE_ORDER.indexOf(a);
-      const orderB = LESO_RANK_QUEUE_ORDER.indexOf(b);
-      return (orderA < 0 ? 99 : orderA) - (orderB < 0 ? 99 : orderB);
-    })
-    .map(queueType => {
-      const rank = queues[queueType] || {};
-      const wins = Number(rank.wins) || 0;
-      const losses = Number(rank.losses) || 0;
-      const tierCode = String(rank.tier || "").toUpperCase();
-      const played = wins + losses;
-      // 既没有段位也没有对局记录，说明该队列没打过，不展示
-      if ((!tierCode || tierCode === "NONE") && !played) return null;
-      return {
-        queueType,
-        label: LESO_RANK_QUEUE_LABEL[queueType] || "排位",
-        tier: lesoTftRankText(rank),
-        isUnranked: !tierCode || tierCode === "NONE",
-        leaguePoints: Number(rank.leaguePoints) || 0,
-        wins,
-        losses,
-        played,
-        total: played,
-        rate: played ? ((wins / played) * 100).toFixed(0) : "",
-        cumulativeLp: Number(rank.cumulativeLp) || 0,
-        provisionalRemaining: Number(rank.provisionalGamesRemaining) || 0,
-        provisionalThreshold: Number(rank.provisionalGameThreshold) || 0,
-        highestTier: rank.highestTier
-          ? lesoTftRankText({ tier: rank.highestTier, rank: rank.highestRank })
-          : "",
-        highestRank: "",
-      };
-    })
-    .filter(Boolean);
-  // JADE_RANKED_SOLO_5x5 与 RANKED_SOLO_5x5 都叫"单双排"，同名只保留场次更多的一条
-  const byLabel = new Map();
-  list.forEach(item => {
-    const prev = byLabel.get(item.label);
-    if (!prev || item.wins + item.losses > prev.wins + prev.losses) {
-      byLabel.set(item.label, item);
+  const summary = overview?.ranked?.summary || {};
+  const entries = [
+    { queueType: "RANKED_SOLO_5x5", data: queues.RANKED_SOLO_5x5 },
+    { queueType: "RANKED_FLEX_SR", data: queues.RANKED_FLEX_SR },
+  ];
+  (Array.isArray(summary.extra) ? summary.extra : []).forEach((item, idx) => {
+    const queueType = String(item?.queue || item?.queueType || item?.queueId || `EXTRA_${idx}`);
+    entries.push({ queueType, data: queues[queueType] || item });
+  });
+  Object.keys(queues).forEach(queueType => {
+    if (!entries.some(entry => entry.queueType === queueType)) {
+      entries.push({ queueType, data: queues[queueType] });
     }
   });
-  return [...byLabel.values()];
+  entries.sort((a, b) => {
+    const orderA = LESO_RANK_QUEUE_ORDER.indexOf(a.queueType);
+    const orderB = LESO_RANK_QUEUE_ORDER.indexOf(b.queueType);
+    return (orderA < 0 ? 99 : orderA) - (orderB < 0 ? 99 : orderB);
+  });
+  return entries.map(({ queueType, data }) => {
+    const rank = data || {};
+    const wins = Number(rank.wins) || 0;
+    const losses = Number(rank.losses) || 0;
+    const tierCode = String(rank.tier || "").toUpperCase();
+    const played = Number(rank.games) || wins + losses;
+    const isUnranked = !tierCode || tierCode === "NONE";
+    const rate =
+      rank.winRate != null
+        ? Number(rank.winRate)
+        : played
+          ? (wins / played) * 100
+          : null;
+    return {
+      queueType,
+      label:
+        LESO_RANK_QUEUE_LABEL[queueType] ||
+        rank.label ||
+        rank.queueName ||
+        "其他排位",
+      tier: lesoTftRankText({ tier: tierCode, rank: rank.division || rank.rank }),
+      tierCode,
+      tierName: rank.tierName || "",
+      division: rank.division || rank.rank || "",
+      displayText: rank.displayText || "",
+      isUnranked,
+      leaguePoints: Number(rank.leaguePoints ?? rank.lp) || 0,
+      wins,
+      losses,
+      played,
+      total: played,
+      rate: rate == null ? "" : Number(rate).toFixed(1).replace(/\.0$/, ""),
+      cumulativeLp: Number(rank.cumulativeLp) || 0,
+      tierScore: Number(rank.tierScore) || 0,
+      isProvisional: Boolean(rank.isProvisional),
+      provisionalRemaining: Number(rank.provisionalGamesRemaining) || 0,
+      provisionalThreshold: Number(rank.provisionalGameThreshold) || 0,
+      highestTier: rank.highestTier
+        ? lesoTftRankText({ tier: rank.highestTier, rank: rank.highestRank })
+        : "",
+      highestRank: rank.highestRank || "",
+      previousTier: rank.previousTier
+        ? lesoTftRankText({ tier: rank.previousTier })
+        : "",
+      // 标记地址4 完整排位行，卡片展示全部字段（其余数据源维持原有精简展示）
+      showFullRank: true,
+    };
+  });
+}
+
+/** 排位整体汇总：历史最高段位 / 上赛季段位 */
+function lesoRankedSummary(overview) {
+  const summary = overview?.ranked?.summary || {};
+  const raw = overview?.ranked?.raw || {};
+  const highestTier = summary.highestTier || raw.highestTier || "";
+  const previousSeasonTier =
+    summary.previousSeasonTier || raw.previousSeasonTier || "";
+  return {
+    highestTier: highestTier
+      ? summary.highestTierName || lesoTftRankText({ tier: highestTier })
+      : "",
+    previousSeasonTier: previousSeasonTier
+      ? summary.previousSeasonTierName ||
+        lesoTftRankText({ tier: previousSeasonTier })
+      : "",
+  };
+}
+
+/** 近期英雄：来自 report.analytics.championUsage，按场次/最近使用排序 */
+function lesoRecentChampions(analytics) {
+  const usage = Array.isArray(analytics?.championUsage)
+    ? analytics.championUsage
+    : [];
+  return usage
+    .filter(item => item && (item.championName || item.championId))
+    .sort((a, b) => {
+      const gamesDiff =
+        (Number(b.games) || 0) - (Number(a.games) || 0);
+      if (gamesDiff) return gamesDiff;
+      return (
+        (Date.parse(b.lastPlayedAt || "") || 0) -
+        (Date.parse(a.lastPlayedAt || "") || 0)
+      );
+    })
+    .slice(0, 8)
+    .map(item => {
+      const wins = Number(item.wins) || 0;
+      const losses = Number(item.losses) || 0;
+      const games = Number(item.games) || wins + losses;
+      const winRate =
+        item.winRate != null
+          ? Number(item.winRate)
+          : games
+            ? (wins / games) * 100
+            : 0;
+      return {
+        championId: item.championId,
+        championName: item.championName || "",
+        iconUrl: item.iconUrl || "",
+        games,
+        wins,
+        losses,
+        winRate,
+        winPct: games ? (wins / games) * 100 : 0,
+        lossPct: games ? (losses / games) * 100 : 0,
+        lastPlayedAt: item.lastPlayedAt || "",
+      };
+    });
+}
+
+/** 近期队友：来自 report.analytics.companions.teammates，按共同场次排序 */
+function lesoRecentTeammates(analytics) {
+  const list = analytics?.companions?.teammates;
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(item => item && (item.riotId || item.gameName))
+    .sort(
+      (a, b) =>
+        (Number(b.teammate?.games) || 0) - (Number(a.teammate?.games) || 0),
+    )
+    .slice(0, 8)
+    .map(item => {
+      const wins = Number(item.teammate?.wins) || 0;
+      const losses = Number(item.teammate?.losses) || 0;
+      const games = Number(item.teammate?.games) || wins + losses;
+      return {
+        puuid: item.puuid,
+        riotId: item.riotId || `${item.gameName || ""}#${item.tagLine || ""}`,
+        gameName: item.gameName || "",
+        tagLine: item.tagLine || "",
+        level: item.level,
+        profileIconId: item.profileIconId,
+        profileIconUrl: item.profileIconUrl || "",
+        games,
+        wins,
+        losses,
+        winRate:
+          item.teammate?.winRate != null
+            ? Number(item.teammate.winRate)
+            : games
+              ? (wins / games) * 100
+              : 0,
+        relationType: item.relationType || "",
+        lastPlayedAt: item.lastPlayedAt || "",
+      };
+    });
 }
 
 /**

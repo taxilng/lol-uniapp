@@ -525,6 +525,14 @@ function goHistoryList(player) {
     filter: 1,
     openId: "",
     ...getSign(),
+  }, undefined, {
+    // 皮肤接口异步返回后，更新 store 中的 singleData，首页渲染后能响应式更新
+    onAssets: (assets) => {
+      const current = historyStore.singleData;
+      if (current && current.name) {
+        historyStore.setSingleData({ ...current, assets });
+      }
+    },
   })
     .then(resp => {
       let res = resp.data;
@@ -611,13 +619,25 @@ async function goSO1HistoryList(player) {
         allrequestParams: [],
         list: full.matchHistory,
         statistics: full.statistics,
-        assets: full.assets,
+        // 资产异步获取，先不传（undefined），卡片自动隐藏资产区块
+        assets: undefined,
       }),
       serverId: full.serverId,
       areaId: player.translateAreaId ?? player.areaId,
       lolId: full.lolId,
       currentGame: {},
     };
+    // 皮肤资产异步到达后，更新 store 中的 singleData
+    if (full.assetsPromise) {
+      full.assetsPromise.then(assets => {
+        if (assets) {
+          const current = historyStore.singleData;
+          if (current && current.name) {
+            historyStore.setSingleData({ ...current, assets });
+          }
+        }
+      });
+    }
     historyStore.setSingleData(recordData);
     navigateToWithLimit({
       url: "/pages/index/index?activeTab=0",

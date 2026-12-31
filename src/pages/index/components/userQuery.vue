@@ -119,7 +119,7 @@
       />
     </view>
     <view class="shot">
-      <RecordCard :recordData="recordData" />
+      <RecordCard :recordData="recordData" @query-teammate="queryTeammate" />
     </view>
     <uv-calendars ref="calendarsRef" mode="range" @confirm="dateConfirm" />
     <uv-picker
@@ -577,7 +577,8 @@ async function getHistoryOne() {
           baseInfo: full.base,
           allrequestParams: [],
           list: full.matchHistory,
-          assets: full.assets,
+          // 资产异步获取，先不传（undefined），卡片自动隐藏资产区块
+          assets: undefined,
           dataRange: dataRange.value,
         }),
         label: nicknameArr[0],
@@ -589,6 +590,15 @@ async function getHistoryOne() {
         lolId: full.lolId,
         serverId: full.serverId,
       };
+
+      // 皮肤资产异步到达后，更新已渲染的 recordData
+      if (full.assetsPromise) {
+        full.assetsPromise.then(assets => {
+          if (assets && recordData.value) {
+            recordData.value = { ...recordData.value, assets };
+          }
+        });
+      }
 
       handleAfterSuccess();
     } catch (error) {
@@ -631,6 +641,13 @@ async function getHistoryOne() {
       seleMe: 1,
       openId: "",
       ...sign,
+    }, undefined, {
+      onAssets: (assets) => {
+        // 皮肤接口异步返回后，更新已渲染的 recordData
+        if (recordData.value) {
+          recordData.value = { ...recordData.value, assets };
+        }
+      },
     })
       .then(resp => {
         loading.value = false;
@@ -678,6 +695,18 @@ async function getHistoryOne() {
   }
 }
 
+// 点击战绩卡「近期队友」：把队友信息带入当前峡谷 tab 的查询，与详情页点击队友/对手名字一致
+function queryTeammate(mate) {
+  if (loading.value) return;
+  const baseUrl = String(getVisibleBaseUrlIndex());
+  const isNewAddress =
+    baseUrl === "3" || baseUrl === "4" || baseUrl === "5" || baseUrl === "6";
+  userInfo.value.nickname = isNewAddress
+    ? mate.nickname
+    : mate.nickname.replace("#", "*~*~*");
+  getHistoryOne();
+}
+
 function handleAfterSuccess() {
   uni.showToast({
     title: `查询成功 耗时${formatQueryElapsed(Date.now() - queryStartTime)}`,
@@ -701,6 +730,7 @@ function handleAfterSuccess() {
   }
   console.log(recordData, "recordData");
   uni.setStorageSync("singlePlayerRecord", JSON.stringify(recordData.value));
+  historyStore.setSingleData(recordData.value);
 }
 
 function calculationSessions() {

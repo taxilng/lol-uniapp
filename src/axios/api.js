@@ -171,7 +171,7 @@ export async function searchPlayerAssets(
 }
 
 export const searchPlayerAll = (data, baseUrl = getBaseUrl(), options = {}) =>
-  requestLzyumiGet("/lzyumi/lol/info", data, baseUrl).then(async response => {
+  requestLzyumiGet("/lzyumi/lol/info", data, baseUrl).then(response => {
     if (options.skipAssets) return response;
 
     const payload = parseResponseData(response?.data);
@@ -180,27 +180,32 @@ export const searchPlayerAll = (data, baseUrl = getBaseUrl(), options = {}) =>
       return response;
     }
 
-    try {
-      const assets = await searchPlayerAssets(
+    // info 接口已返回，立即把主数据交给调用方渲染，不等皮肤接口
+    // 皮肤接口 findSkinListInfoAll 是附加展示项，异步请求：
+    //   - 成功：通过 options.onAssets 回调通知调用方更新 assets
+    //   - 失败：静默忽略，不影响已渲染的主数据（与 getRankEloInfo 行为一致）
+    if (typeof options.onAssets === "function") {
+      searchPlayerAssets(
         {
           openId,
           areaId: payload?.battleInfo?.areaId ?? data?.areaId,
           praise: payload?.battleInfo?.praise ?? payload?.praise,
         },
         baseUrl
-      );
-      return {
-        ...response,
-        data: {
-          ...payload,
-          assets,
-        },
-      };
-    } catch (error) {
-      // 资产是附加展示项，接口异常不能影响正常战绩查询
-      console.log("地址1/2/5玩家资产查询失败", error);
-      return response;
+      )
+        .then(assets => {
+          try {
+            options.onAssets(assets, openId);
+          } catch (callbackError) {
+            console.log("onAssets 回调执行异常", callbackError);
+          }
+        })
+        .catch(error => {
+          console.log("地址1/2/5玩家资产查询失败", error);
+        });
     }
+
+    return response;
   });
 
 // 查询战绩列表

@@ -388,10 +388,16 @@ export function handlerso1Data(source) {
     privacy: source?.baseInfo?.privacy,
     // 地址4~7 的 serverId 存在 baseInfo.serverId，详情页调接口需用
     serverId: source?.baseInfo?.serverId,
-    // 大区名（如「联盟三区」）：地址6 的 preview/profile 会返回，用于页面展示
-    regionName: source?.baseInfo?.regionName,
-    // 全部段位队列（含未定级/0 场）：地址6 卡片「排位」区块展示
+    // 大区名（如「联盟三区」）：地址6 的 preview/profile 会返回；
+    // 地址4 的 report.profile.serverName 作为回退，用于卡片顶部大区标签展示
+    regionName: source?.baseInfo?.regionName ?? source?.baseInfo?.serverName,
+    // 全部段位队列（含未定级/0 场）：地址6/地址4 卡片「排位」区块展示
     rankedQueues: source?.baseInfo?.rankedQueues,
+    // 地址4 report.ranked 汇总（历史最高/上赛季段位）
+    rankedSummary: source?.baseInfo?.rankedSummary,
+    // 地址4 report.analytics 派生的近期英雄/近期队友
+    recentChampions: source?.baseInfo?.recentChampions,
+    recentTeammates: source?.baseInfo?.recentTeammates,
     lastGameDate: source?.baseInfo?.lastGameDate,
     // 地址4 report 透传的额外数据
     backgroundSkin: source?.baseInfo?.backgroundSkin,
@@ -1068,8 +1074,11 @@ const RECORD_CACHE_FIELDS = [
   "level",
   // 大区名（地址6 的 preview/profile 返回，历史页头部展示）
   "regionName",
-  // 全部段位队列（地址6，卡片排位区块展示，含未定级）
+  // 全部段位队列（地址6/地址4，卡片排位区块展示，含未定级）
   "rankedQueues",
+  "rankedSummary",
+  "recentChampions",
+  "recentTeammates",
   "message",
   "messageDetail",
   "publicInfo",
