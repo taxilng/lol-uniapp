@@ -241,58 +241,7 @@
         </view>
       </view>
       <!-- 时间段详情弹窗 -->
-      <uv-popup ref="timeSlotPopupRef" mode="center" :customStyle="{ width: '100vw', maxWidth: '500px' }">
-        <view class="w-full px-2 py-4">
-          <view class="text-base font-bold text-gray-800 mb-3 text-center">对局时间段分布</view>
-          <view class="relative w-full" style="height: 220px;">
-            <view class="absolute left-0 top-5 bottom-6 flex flex-col justify-between text-xs text-blue-500" style="width: 24px;">
-              <text>{{ hourlyMaxCount }}</text>
-              <text>{{ hourlyMaxCount / 2 }}</text>
-              <text>0</text>
-            </view>
-            <view class="absolute top-5 bottom-6 flex flex-col justify-between text-xs text-green-500 text-right" style="right: 8px; width: 44px; padding-right: 4px;">
-              <text>{{ hourlyMaxPercent }}%</text>
-              <text>{{ (hourlyMaxPercent / 2).toFixed(1) }}%</text>
-              <text>0%</text>
-            </view>
-            <view class="absolute left-7 right-14 top-5 bottom-6 flex items-end justify-between" style="gap: 4px;">
-              <view
-                v-for="b in 12"
-                :key="b"
-                class="relative flex-1 flex items-end justify-center"
-                style="min-width: 0; height: 100%;"
-              >
-                <text
-                  v-if="hourlyPairStats[b-1].count > 0"
-                  class="absolute text-xs text-blue-600 whitespace-nowrap"
-                  :style="{ bottom: 'calc(' + (hourlyPairStats[b-1].count / hourlyMaxCount * 100).toFixed(2) + '% + 2px)' }"
-                >{{ hourlyPairStats[b-1].count }}</text>
-                <view
-                  class="bg-blue-400 rounded-t transition-all"
-                  style="width: 70%;"
-                  :style="{ height: hourlyPairStats[b-1].count > 0 ? (hourlyPairStats[b-1].count / hourlyMaxCount * 100) + '%' : '0px', minHeight: hourlyPairStats[b-1].count > 0 ? '4px' : '0px' }"
-                ></view>
-              </view>
-            </view>
-            <view class="absolute left-7 right-14 bottom-0 flex justify-between text-xs text-gray-400">
-              <text v-for="b in 12" :key="b" class="flex-1 text-center">{{ (b-1)*2 }}</text>
-            </view>
-          </view>
-          <view class="flex justify-center gap-4 mt-3 text-xs text-gray-500">
-            <view class="flex items-center gap-1">
-              <view class="w-3 h-3 bg-blue-400 rounded"></view>
-              <text>场次（左轴）</text>
-            </view>
-            <view class="flex items-center gap-1">
-              <view class="w-3 h-3 bg-green-400 rounded"></view>
-              <text>百分比（右轴）</text>
-            </view>
-          </view>
-          <view class="flex justify-center mt-3">
-            <uv-button text="关闭" type="primary" size="small" @click="timeSlotPopupRef?.close()" />
-          </view>
-        </view>
-      </uv-popup>
+      <TimeSlotChart ref="timeSlotPopupRef" :recordData="item" />
       <template v-if="isNewChain && mode === 'detailed'">
         <view class="flex flex-wrap mt-1 text-sm">
           <view v-if="item.damageMax">
@@ -388,6 +337,7 @@ import { ref, toRefs, computed } from "vue";
 import LolAvartar from "@/components/LolAvartar.vue";
 import PlayerAssets from "@/components/PlayerAssets.vue";
 import CareerSummary from "./CareerSummary.vue";
+import TimeSlotChart from "./TimeSlotChart.vue";
 import { EventBus } from "@/utils/event-bus.js";
 import { areaMap } from "@/utils/area.js";
 import {
@@ -900,70 +850,6 @@ const timeSlotStats = computed(() => {
     total,
     percent: ((s.count / total) * 100).toFixed(1),
   }));
-});
-
-/**
- * 逐小时场次统计（0-23小时），用于弹窗柱状图
- */
-const hourlyStats = computed(() => {
-  const hours = Array.from({ length: 24 }, (_, i) => ({ hour: i, count: 0 }));
-  const newList = item.value?.list;
-  const oldList = item.value?.effectiveCompetition;
-  let total = 0;
-  if (Array.isArray(newList) && newList.length) {
-    newList.forEach(v => {
-      const ts = Number(v?.gameStartTimestamp);
-      if (!Number.isFinite(ts) || ts <= 0) return;
-      const h = new Date(ts).getHours();
-      hours[h].count++;
-      total++;
-    });
-  } else if (Array.isArray(oldList) && oldList.length) {
-    oldList.forEach(v => {
-      const titleTime = String(v?.titleTime ?? "");
-      const m = titleTime.match(/(\d{1,2}):(\d{2})/);
-      if (!m) return;
-      const h = Number(m[1]);
-      if (!Number.isFinite(h)) return;
-      hours[h].count++;
-      total++;
-    });
-  }
-  return hours.map(h => ({
-    ...h,
-    total,
-    percent: total > 0 ? ((h.count / total) * 100).toFixed(1) : "0.0",
-  }));
-});
-
-/**
- * 2小时一段的合并统计（12段），用于弹窗柱状图
- */
-const hourlyPairStats = computed(() => {
-  const pairs = [];
-  for (let i = 0; i < 12; i++) {
-    const h1 = hourlyStats.value[i * 2];
-    const h2 = hourlyStats.value[i * 2 + 1];
-    const count = (h1?.count || 0) + (h2?.count || 0);
-    const total = h1?.total || 0;
-    pairs.push({
-      startHour: i * 2,
-      count,
-      percent: total > 0 ? ((count / total) * 100).toFixed(1) : "0.0",
-    });
-  }
-  return pairs;
-});
-
-// 柱高按「2小时合并场次」计算，Y轴上限也必须用同一口径，否则高柱会溢出容器被压平
-const hourlyMaxCount = computed(() => {
-  const max = Math.max(...hourlyPairStats.value.map(p => p.count), 0);
-  return max > 0 ? Math.ceil(max / 5) * 5 : 5;
-});
-// 右轴百分比与左轴场次严格对应（同一分母：总场次）
-const hourlyMaxPercent = computed(() => {
-  const total = hourlyStats.value[0]?.total || 0;
-  return total > 0 ? +((hourlyMaxCount.value / total) * 100).toFixed(1) : 5;
 });
 
 function handleOpenHistory() {
