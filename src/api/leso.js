@@ -1078,8 +1078,9 @@ export async function lesoFetchPlayerFull({ gameName, tagLine, count = 20, queue
               ? Number(perf.avgDamageTakenShare) / 100
               : undefined,
           // 新增：MVP/SVP 次数（analytics 聚合，比遍历 list 统计更准确）
-          mvpCount: Number(perf.mvpCount) || 0,
-          svpCount: Number(perf.svpCount) || 0,
+          // 接口未返回该字段时保持 undefined，交由下游遍历 list 统计，避免被误当成 0
+          mvpCount: perf.mvpCount != null ? Number(perf.mvpCount) || 0 : undefined,
+          svpCount: perf.svpCount != null ? Number(perf.svpCount) || 0 : undefined,
           // 场均 KDA
           avgKills: Number(perf.avgKills) || 0,
           avgDeaths: Number(perf.avgDeaths) || 0,

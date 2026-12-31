@@ -345,6 +345,7 @@ import {
   getBatchBaseUrlName,
   isNewChainBase,
   normalizeRecordHtml,
+  secondsToHms,
 } from "@/utils/auth";
 import { userHistoryStore } from "@/stores/userHistory";
 
@@ -491,6 +492,33 @@ function getRanking(item, index) {
 // 字段存在且非空（undefined / null / 空字符串视为无数据）
 const hasValue = (...vals) =>
   vals.every(v => v !== undefined && v !== null && v !== "");
+
+/**
+ * 游戏总时长（秒）：累计每一局用时，重开局也计入
+ * - 新链路（地址4-7）：item.list 每条含 gameDuration（秒）
+ * - 旧链路（地址1-3）：item.effectiveCompetition 每条 title 含「用时X分Y秒」
+ */
+const totalGameDuration = computed(() => {
+  const newList = item.value?.list;
+  const oldList = item.value?.effectiveCompetition;
+  let total = 0;
+  const addDuration = v => {
+    let duration = Number(v?.gameDuration) || 0;
+    if (!duration) {
+      const match = String(v?.title ?? "").match(/用时(?:(\d+)分)?(\d+)秒/);
+      if (match) {
+        duration = Number(match[1] || 0) * 60 + Number(match[2] || 0);
+      }
+    }
+    if (duration > 0) total += duration;
+  };
+  if (Array.isArray(newList) && newList.length) {
+    newList.forEach(addDuration);
+  } else if (Array.isArray(oldList) && oldList.length) {
+    oldList.forEach(addDuration);
+  }
+  return total;
+});
 
 const userInfos = computed(() =>
   [
@@ -757,6 +785,13 @@ const userInfos = computed(() =>
       visible:
         ["normal", "detailed"].includes(mode.value) &&
         hasValue(item.value.startTime),
+    },
+    {
+      label: "游戏总时长",
+      value: secondsToHms(totalGameDuration.value),
+      visible:
+        ["normal", "detailed"].includes(mode.value) &&
+        totalGameDuration.value > 0,
     },
     {
       label: "所属大区",

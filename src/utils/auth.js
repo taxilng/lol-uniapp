@@ -430,6 +430,8 @@ export function handlerso1Data(source) {
   // 当存在日期过滤时不能直接使用，需在过滤后的对局上重新计算
   const summary = source?.statistics?.summary;
   const hasDateFilter = Boolean(source.dataRange?.before);
+  // summary 已直接给出 MVP/SVP 聚合值时，后续遍历 list 不再重复累加，避免数量翻倍
+  let mvpFromSummary = false;
   if (summary) {
     // 有日期过滤时不使用 summary 的全量统计，留给后续遍历过滤后 list 累加/重算
     if (!hasDateFilter) {
@@ -441,6 +443,7 @@ export function handlerso1Data(source) {
       if (summary.mvpCount != null) {
         baseInfo.mvp = summary.mvpCount;
         baseInfo.svp = summary.svpCount;
+        mvpFromSummary = true;
       }
       // 场均参团率
       if (summary.avgKillParticipation != null) {
@@ -647,11 +650,11 @@ export function handlerso1Data(source) {
           deaths: baseInfo.deaths + yours.deaths,
           assists: baseInfo.assists + yours.assists,
           mvp:
-            baseInfo.mvp !== undefined && yours.wasMvp
+            !mvpFromSummary && baseInfo.mvp !== undefined && yours.wasMvp
               ? baseInfo.mvp + 1
               : baseInfo.mvp,
           svp:
-            baseInfo.svp !== undefined && yours.wasSvp
+            !mvpFromSummary && baseInfo.svp !== undefined && yours.wasSvp
               ? baseInfo.svp + 1
               : baseInfo.svp,
           healMax:
@@ -1315,6 +1318,17 @@ export function handlerMerge(source) {
               kills: newTarget.kills + sourceOne.kills,
               deaths: newTarget.deaths + sourceOne.deaths,
               assists: newTarget.assists + sourceOne.assists,
+              // 部分链路（无 MVP/SVP 数据）字段为 undefined，两边都无数据时保持 undefined 以隐藏展示
+              mvp:
+                newTarget.mvp === undefined && sourceOne.mvp === undefined
+                  ? undefined
+                  : (Number(newTarget.mvp) || 0) +
+                    (Number(sourceOne.mvp) || 0),
+              svp:
+                newTarget.svp === undefined && sourceOne.svp === undefined
+                  ? undefined
+                  : (Number(newTarget.svp) || 0) +
+                    (Number(sourceOne.svp) || 0),
               totalGames: newTarget.totalGames + sourceOne.totalGames,
               startTime:
                 newTarget.startTime > sourceOne.startTime

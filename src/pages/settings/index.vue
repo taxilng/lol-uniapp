@@ -924,6 +924,15 @@ const appVersion =
 const logVisible = ref(false);
 const changelogs = [
   {
+    version: "2.1.39",
+    date: "2026年12月31日",
+    items: [
+      "查询速度更快了，皮肤、英雄等资产数据改为后台加载，不再拖慢战绩显示",
+      "战绩卡新增近期英雄、近期队友展示，云顶战绩卡改版增加历史总览和段位亮点",
+      "时间段分布弹窗改用统一组件，各入口展示保持一致",
+    ],
+  },
+  {
     version: "2.1.38",
     date: "2026年12月31日",
     items: [
