@@ -802,8 +802,8 @@ function convertReportMatchToLegacy(item) {
     // 新版 self.damage.toChampions 对应旧版三伤之和
     const damageAll = Number(damage.toChampions) || 0;
 
-    // 所有玩家都能从 players[] 拿到的精简字段
-    const badge = p.badge || null;
+    // 所有玩家都能从 players[] 拿到的精简字段；自己兜底取 self.rating.badge
+    const badge = p.badge || (isSelf ? self.rating?.badge : null) || null;
 
     return {
       participantId: p.participantId,
@@ -1048,6 +1048,20 @@ export async function lesoFetchPlayerFull({ gameName, tagLine, count = 20, queue
   const firstReport = reportPages[0]?.report;
   const overview = convertReportToOverview(firstReport);
 
+  // 多页（如查询 100 场 = 5 页）时，每页的 analytics 只覆盖该页对局，
+  // 需要把近期英雄、近期队友、对局统计等按页合并，避免只统计到第一页
+  const mergedAnalytics = mergeReportAnalytics(
+    reportPages
+      .map(r => r?.report)
+      .filter(Boolean)
+      .map(report => ({
+        analytics: report.analytics,
+        matchCount: Array.isArray(report?.matches?.items)
+          ? report.matches.items.length
+          : 0,
+      }))
+  );
+
   // 按页拼接并按开始时间去重、倒序（最新在前）
   const seen = new Set();
   const matchHistory = [];
@@ -1063,8 +1077,8 @@ export async function lesoFetchPlayerFull({ gameName, tagLine, count = 20, queue
     });
   matchHistory.sort((a, b) => b.gameStartTimestamp - a.gameStartTimestamp);
 
-  // 新版 report.analytics.performance 包含汇总统计，直接使用
-  const perf = firstReport?.analytics?.performance;
+  // 新版 report.analytics.performance 包含汇总统计（多页合并后）
+  const perf = mergedAnalytics?.performance;
   const statistics = perf
     ? {
         summary: {
@@ -1118,13 +1132,13 @@ export async function lesoFetchPlayerFull({ gameName, tagLine, count = 20, queue
       ...(overview?.base ?? {}),
       rankedQueues: lesoRankedQueueList(overview),
       rankedSummary: lesoRankedSummary(overview),
-      // 近期英雄 / 近期队友（来自 report.analytics）
-      recentChampions: lesoRecentChampions(firstReport?.analytics),
-      recentTeammates: lesoRecentTeammates(firstReport?.analytics),
+      // 近期英雄 / 近期队友（来自多页合并后的 report.analytics）
+      recentChampions: lesoRecentChampions(mergedAnalytics),
+      recentTeammates: lesoRecentTeammates(mergedAnalytics),
       // 新版独有字段透传
       backgroundSkin: overview?.backgroundSkin,
       rating: overview?.rating,
-      analytics: overview?.analytics,
+      analytics: mergedAnalytics,
     },
     matchHistory,
     statistics,
@@ -1390,6 +1404,339 @@ function lesoRecentTeammates(analytics) {
         lastPlayedAt: item.lastPlayedAt || "",
       };
     });
+}
+
+/** 多页 analytics 合并：近期英雄 */
+function mergeChampionUsage(analyticsList) {
+  const map = new Map();
+  analyticsList.forEach(analytics => {
+    const usage = Array.isArray(analytics?.championUsage)
+      ? analytics.championUsage
+      : [];
+    usage.forEach(item => {
+      if (!item) return;
+      const key = String(item.championId ?? item.championName ?? "");
+      if (!key) return;
+      const wins = Number(item.wins) || 0;
+      const losses = Number(item.losses) || 0;
+      const games = Number(item.games) || wins + losses;
+      const prev = map.get(key);
+      if (!prev) {
+        map.set(key, {
+          ...item,
+          games,
+          wins,
+          losses,
+          lastPlayedAt: item.lastPlayedAt || "",
+        });
+      } else {
+        prev.games += games;
+        prev.wins += wins;
+        prev.losses += losses;
+        if (!prev.championName && item.championName) {
+          prev.championName = item.championName;
+        }
+        if (!prev.iconUrl && item.iconUrl) {
+          prev.iconUrl = item.iconUrl;
+        }
+        if (
+          (Date.parse(item.lastPlayedAt || "") || 0) >
+          (Date.parse(prev.lastPlayedAt || "") || 0)
+        ) {
+          prev.lastPlayedAt = item.lastPlayedAt || "";
+        }
+      }
+    });
+  });
+  return [...map.values()].map(item => ({
+    ...item,
+    winRate: item.games ? (item.wins / item.games) * 100 : 0,
+  }));
+}
+
+/** 多页 analytics 合并：近期队友 */
+function mergeTeammates(analyticsList) {
+  const map = new Map();
+  analyticsList.forEach(analytics => {
+    const list = Array.isArray(analytics?.companions?.teammates)
+      ? analytics.companions.teammates
+      : [];
+    list.forEach(item => {
+      if (!item) return;
+      const key =
+        item.puuid ||
+        item.riotId ||
+        `${item.gameName || ""}#${item.tagLine || ""}`;
+      if (!key) return;
+      const t = item.teammate || {};
+      const wins = Number(t.wins) || 0;
+      const losses = Number(t.losses) || 0;
+      const games = Number(t.games) || wins + losses;
+      const prev = map.get(key);
+      if (!prev) {
+        map.set(key, {
+          ...item,
+          teammate: { ...t, games, wins, losses },
+          lastPlayedAt: item.lastPlayedAt || "",
+        });
+      } else {
+        prev.teammate.games += games;
+        prev.teammate.wins += wins;
+        prev.teammate.losses += losses;
+        if (!prev.relationType && item.relationType) {
+          prev.relationType = item.relationType;
+        }
+        if (!prev.level && item.level) prev.level = item.level;
+        if (!prev.profileIconId && item.profileIconId) {
+          prev.profileIconId = item.profileIconId;
+        }
+        if (!prev.profileIconUrl && item.profileIconUrl) {
+          prev.profileIconUrl = item.profileIconUrl;
+        }
+        if (
+          (Date.parse(item.lastPlayedAt || "") || 0) >
+          (Date.parse(prev.lastPlayedAt || "") || 0)
+        ) {
+          prev.lastPlayedAt = item.lastPlayedAt || "";
+        }
+      }
+    });
+  });
+  return [...map.values()].map(item => ({
+    ...item,
+    teammate: {
+      ...item.teammate,
+      winRate: item.teammate.games
+        ? (item.teammate.wins / item.teammate.games) * 100
+        : 0,
+    },
+  }));
+}
+
+/** 多页 analytics 合并：对局统计-时长分布（按场次加权胜率） */
+function mergeDurationBuckets(perfs) {
+  const map = new Map();
+  const order = [];
+  perfs.forEach(({ perf }) => {
+    const buckets = perf?.durationBuckets;
+    if (!Array.isArray(buckets)) return;
+    buckets.forEach(bucket => {
+      if (!bucket) return;
+      const key = String(bucket.key ?? bucket.label ?? "");
+      if (!key) return;
+      if (!map.has(key)) {
+        map.set(key, { ...bucket, games: 0, _winWeighted: 0 });
+        order.push(key);
+      }
+      const entry = map.get(key);
+      const games = Number(bucket.games) || 0;
+      const rate = Number(bucket.winRate) || 0;
+      entry.games += games;
+      entry._winWeighted += games * rate;
+    });
+  });
+  if (!map.size) return null;
+  return order.map(key => {
+    const entry = map.get(key);
+    const { _winWeighted, ...rest } = entry;
+    return {
+      ...rest,
+      winRate: entry.games
+        ? Number((_winWeighted / entry.games).toFixed(2))
+        : 0,
+    };
+  });
+}
+
+/** 多页 analytics 合并：对局统计-蓝/红方（按场次加权胜率） */
+function mergeSideStats(perfs) {
+  const result = {};
+  let hasAny = false;
+  ["blue", "red"].forEach(side => {
+    let games = 0;
+    let winWeighted = 0;
+    let has = false;
+    let base = null;
+    perfs.forEach(({ perf }) => {
+      const s = perf?.sideStats?.[side];
+      if (!s) return;
+      has = true;
+      if (!base) base = s;
+      const g = Number(s.games) || 0;
+      const rate =
+        s.winRate != null
+          ? Number(s.winRate) || 0
+          : g && s.wins != null
+            ? ((Number(s.wins) || 0) / g) * 100
+            : 0;
+      games += g;
+      winWeighted += g * rate;
+    });
+    if (has) {
+      hasAny = true;
+      result[side] = {
+        ...(base || {}),
+        games,
+        winRate: games ? Number((winWeighted / games).toFixed(2)) : 0,
+      };
+    }
+  });
+  return hasAny ? result : null;
+}
+
+/** 多页 analytics 合并：按页对局数加权平均单个数值字段 */
+function weightedPerformanceAverage(perfs, field) {
+  let sum = 0;
+  let weight = 0;
+  perfs.forEach(({ perf, weight: w }) => {
+    const raw = perf?.[field];
+    if (raw === null || raw === undefined || raw === "") return;
+    const val = Number(raw);
+    if (!Number.isFinite(val)) return;
+    const useWeight = Number(w) > 0 ? Number(w) : 1;
+    sum += val * useWeight;
+    weight += useWeight;
+  });
+  return weight ? sum / weight : undefined;
+}
+
+/** 多页 analytics 合并：雷达图各维度加权平均 */
+function mergeRadar(perfs) {
+  const keys = new Set();
+  perfs.forEach(({ perf }) => {
+    Object.keys(perf?.radar || {}).forEach(key => keys.add(key));
+  });
+  if (!keys.size) return null;
+  const result = {};
+  keys.forEach(key => {
+    let sum = 0;
+    let weight = 0;
+    perfs.forEach(({ perf, weight: w }) => {
+      const raw = perf?.radar?.[key];
+      if (raw === null || raw === undefined || raw === "") return;
+      const val = Number(raw);
+      if (!Number.isFinite(val)) return;
+      const useWeight = Number(w) > 0 ? Number(w) : 1;
+      sum += val * useWeight;
+      weight += useWeight;
+    });
+    if (weight) result[key] = Number((sum / weight).toFixed(2));
+  });
+  return Object.keys(result).length ? result : null;
+}
+
+/** 多页 analytics 合并：伤害构成加权平均 */
+function mergeDamageComposition(perfs) {
+  let hasAny = false;
+  const result = {};
+  ["physicalPct", "magicPct", "truePct"].forEach(field => {
+    let sum = 0;
+    let weight = 0;
+    perfs.forEach(({ perf, weight: w }) => {
+      const raw = perf?.damageComposition?.[field];
+      if (raw === null || raw === undefined || raw === "") return;
+      const val = Number(raw);
+      if (!Number.isFinite(val)) return;
+      hasAny = true;
+      const useWeight = Number(w) > 0 ? Number(w) : 1;
+      sum += val * useWeight;
+      weight += useWeight;
+    });
+    if (weight) result[field] = Number((sum / weight).toFixed(2));
+  });
+  return hasAny ? result : null;
+}
+
+/** 多页 analytics 合并：对局统计性能汇总（场次累计，均值按场次加权） */
+function mergePerformance(entries) {
+  const perfs = entries
+    .map(entry => ({
+      perf: entry.analytics?.performance,
+      weight:
+        Number(entry.matchCount) ||
+        Number(entry.analytics?.performance?.games) ||
+        0,
+    }))
+    .filter(item => item.perf);
+  if (!perfs.length) return undefined;
+  if (perfs.length === 1) return perfs[0].perf;
+
+  const merged = { ...perfs[0].perf };
+  [
+    "avgDamageShare",
+    "avgDamageTakenShare",
+    "avgKillParticipation",
+    "avgGoldShare",
+    "avgCsPerMin",
+    "avgVisionScorePerMin",
+    "avgPerformanceScore",
+    "avgKills",
+    "avgDeaths",
+    "avgAssists",
+    "kda",
+  ].forEach(field => {
+    const avg = weightedPerformanceAverage(perfs, field);
+    if (avg !== undefined) merged[field] = avg;
+  });
+
+  ["games", "mvpCount", "svpCount"].forEach(field => {
+    if (perfs.some(({ perf }) => perf?.[field] != null)) {
+      merged[field] = perfs.reduce(
+        (sum, { perf }) => sum + (Number(perf?.[field]) || 0),
+        0
+      );
+    }
+  });
+
+  const durationBuckets = mergeDurationBuckets(perfs);
+  if (durationBuckets) merged.durationBuckets = durationBuckets;
+  const sideStats = mergeSideStats(perfs);
+  if (sideStats) merged.sideStats = sideStats;
+  const radar = mergeRadar(perfs);
+  if (radar) merged.radar = radar;
+  const damageComposition = mergeDamageComposition(perfs);
+  if (damageComposition) merged.damageComposition = damageComposition;
+
+  // 玩法标签跨页去重，保留首次出现的顺序
+  const tags = [];
+  const tagSeen = new Set();
+  perfs.forEach(({ perf }) => {
+    (Array.isArray(perf?.playstyleTags) ? perf.playstyleTags : []).forEach(
+      tag => {
+        const key = tag?.code ?? tag?.label;
+        if (key && !tagSeen.has(key)) {
+          tagSeen.add(key);
+          tags.push(tag);
+        }
+      }
+    );
+  });
+  if (tags.length) merged.playstyleTags = tags;
+
+  return merged;
+}
+
+/**
+ * 合并多页 report.analytics：
+ * 近期英雄、近期队友、对局统计（时长分布/蓝红方/性能均值等）都按页累计
+ */
+function mergeReportAnalytics(entries) {
+  const list = (entries || []).filter(entry => entry?.analytics);
+  if (!list.length) return undefined;
+  if (list.length === 1) return list[0].analytics;
+
+  const firstAnalytics = list[0].analytics;
+  const analyticsList = list.map(entry => entry.analytics);
+  const performance = mergePerformance(list);
+  return {
+    ...firstAnalytics,
+    championUsage: mergeChampionUsage(analyticsList),
+    companions: {
+      ...(firstAnalytics.companions || {}),
+      teammates: mergeTeammates(analyticsList),
+    },
+    performance,
+  };
 }
 
 /**

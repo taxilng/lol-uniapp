@@ -430,8 +430,6 @@ export function handlerso1Data(source) {
   // 当存在日期过滤时不能直接使用，需在过滤后的对局上重新计算
   const summary = source?.statistics?.summary;
   const hasDateFilter = Boolean(source.dataRange?.before);
-  // summary 已直接给出 MVP/SVP 聚合值时，后续遍历 list 不再重复累加，避免数量翻倍
-  let mvpFromSummary = false;
   if (summary) {
     // 有日期过滤时不使用 summary 的全量统计，留给后续遍历过滤后 list 累加/重算
     if (!hasDateFilter) {
@@ -439,12 +437,8 @@ export function handlerso1Data(source) {
         summary.averageDamageDealtToChampionShareOfTeam;
       baseInfo.avgDamageTakenShareOfTeam =
         summary.averageDamageTakenShareOfTeam;
-      // analytics 聚合的 MVP/SVP 次数（比遍历 list 更准确）
-      if (summary.mvpCount != null) {
-        baseInfo.mvp = summary.mvpCount;
-        baseInfo.svp = summary.svpCount;
-        mvpFromSummary = true;
-      }
+      // MVP/SVP 不使用 summary 聚合值：统一由下方遍历 list 自行统计，
+      // 这样既能随账号合并累加，也能正确响应日期/模式过滤
       // 场均参团率
       if (summary.avgKillParticipation != null) {
         baseInfo.avgKillParticipation = summary.avgKillParticipation;
@@ -650,11 +644,11 @@ export function handlerso1Data(source) {
           deaths: baseInfo.deaths + yours.deaths,
           assists: baseInfo.assists + yours.assists,
           mvp:
-            !mvpFromSummary && baseInfo.mvp !== undefined && yours.wasMvp
+            baseInfo.mvp !== undefined && yours.wasMvp
               ? baseInfo.mvp + 1
               : baseInfo.mvp,
           svp:
-            !mvpFromSummary && baseInfo.svp !== undefined && yours.wasSvp
+            baseInfo.svp !== undefined && yours.wasSvp
               ? baseInfo.svp + 1
               : baseInfo.svp,
           healMax:

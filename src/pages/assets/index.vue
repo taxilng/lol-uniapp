@@ -10,36 +10,49 @@
     <view v-else-if="!items.length" class="assets-state">
       <text>暂无预览数据</text>
     </view>
-    <scroll-view v-else scroll-y class="assets-scroll">
-      <view class="assets-grid">
-        <view
-          v-for="(skin, index) in items"
-          :key="skin.instance_id || skin.id || index"
-          class="asset-card"
-          @click="openDetail(skin)"
-        >
-          <view class="asset-media">
-            <image
-              v-if="getSkinImageUrl(skin)"
-              class="asset-image"
-              :src="getSkinImageUrl(skin)"
-              mode="aspectFill"
-              lazy-load
-              @error="handleImageError(skin)"
-            ></image>
-            <view v-else class="asset-image-empty">暂无图片</view>
-          </view>
-          <view class="asset-caption">
-            <text class="asset-name">
-              {{ skin.skinName || skin.name || "未知皮肤" }}
-            </text>
-            <text v-if="getOwnedDate(skin)" class="asset-owned">
-              {{ getOwnedDate(skin) }}
-            </text>
+    <view v-else class="assets-body">
+      <view class="assets-search">
+        <uv-input
+          v-model="keyword"
+          :placeholder="kind === 'chromas' ? '搜索炫彩名称' : '搜索皮肤名称'"
+          border="surround"
+          clearable
+        ></uv-input>
+      </view>
+      <scroll-view scroll-y class="assets-scroll">
+        <view v-if="filteredItems.length" class="assets-grid">
+          <view
+            v-for="(skin, index) in filteredItems"
+            :key="skin.instance_id || skin.id || index"
+            class="asset-card"
+            @click="openDetail(skin)"
+          >
+            <view class="asset-media">
+              <image
+                v-if="getSkinImageUrl(skin)"
+                class="asset-image"
+                :src="getSkinImageUrl(skin)"
+                mode="aspectFill"
+                lazy-load
+                @error="handleImageError(skin)"
+              ></image>
+              <view v-else class="asset-image-empty">暂无图片</view>
+            </view>
+            <view class="asset-caption">
+              <text class="asset-name">
+                {{ skin.skinName || skin.name || "未知皮肤" }}
+              </text>
+              <text v-if="getOwnedDate(skin)" class="asset-owned">
+                {{ getOwnedDate(skin) }}
+              </text>
+            </view>
           </view>
         </view>
-      </view>
-    </scroll-view>
+        <view v-else class="assets-empty">
+          <text>未找到匹配的{{ kind === "chromas" ? "炫彩" : "皮肤" }}</text>
+        </view>
+      </scroll-view>
+    </view>
 
     <view
       v-if="detailSkin"
@@ -72,7 +85,7 @@
 </template>
 
 <script setup>
-import { ref } from "vue";
+import { ref, computed } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import {
   searchPlayerAssets,
@@ -83,26 +96,38 @@ const items = ref([]);
 const loading = ref(false);
 const error = ref("");
 const failedImages = ref({});
+// 皮肤/炫彩名称实时筛选关键词
+const keyword = ref("");
+const kind = ref("skins");
+
+const filteredItems = computed(() => {
+  const kw = keyword.value.trim().toLowerCase();
+  if (!kw) return items.value;
+  return items.value.filter(skin =>
+    String(skin?.skinName || skin?.name || "")
+      .toLowerCase()
+      .includes(kw)
+  );
+});
 
 let openId = "";
 let areaId = "";
 let praise = "";
-let kind = "skins";
 
 onLoad(query => {
-  kind = query.kind === "chromas" ? "chromas" : "skins";
+  kind.value = query.kind === "chromas" ? "chromas" : "skins";
   openId = decodeQueryParam(query.openId);
   areaId = decodeQueryParam(query.areaId);
   praise = decodeQueryParam(query.praise);
   uni.setNavigationBarTitle({
-    title: kind === "chromas" ? "炫彩预览" : "皮肤预览",
+    title: kind.value === "chromas" ? "炫彩预览" : "皮肤预览",
   });
 
   // 优先读内存缓存（峡谷tab查询时已缓存），有就直接用，不再调接口
   const cached = getCachedPlayerAssets(openId, areaId);
   if (cached) {
     const list =
-      kind === "chromas" ? cached.chromaList : cached.skinList;
+      kind.value === "chromas" ? cached.chromaList : cached.skinList;
     if (Array.isArray(list) && list.length) {
       items.value = list;
       return;
@@ -146,7 +171,7 @@ async function loadAssets() {
   loading.value = true;
   try {
     const assets = await searchPlayerAssets({ openId, areaId, praise });
-    items.value = kind === "chromas" ? assets.chromaList : assets.skinList;
+    items.value = kind.value === "chromas" ? assets.chromaList : assets.skinList;
   } catch (e) {
     error.value = e?.message || "资产预览加载失败";
   } finally {
@@ -257,10 +282,34 @@ function getOwnedDateTime(skin) {
   font-size: 14px;
 }
 
+.assets-body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.assets-search {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  background: #f8fafc;
+}
+
 .assets-scroll {
   box-sizing: border-box;
-  height: 100vh;
-  padding: 14px;
+  flex: 1;
+  min-height: 0;
+  height: calc(100vh - 60px);
+  padding: 0 14px 14px;
+}
+
+.assets-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 0;
+  color: #94a3b8;
+  font-size: 14px;
 }
 
 .assets-grid {
