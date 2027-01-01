@@ -924,6 +924,15 @@ const appVersion =
 const logVisible = ref(false);
 const changelogs = [
   {
+    version: "2.1.40",
+    date: "2027年1月1日",
+    items: [
+      "皮肤、炫彩预览页新增搜索框，可按名称快速筛选",
+      "一次查询多页战绩时，近期英雄、近期队友和统计数据会合并全部页面对局，不再只统计第一页",
+      "MVP/SVP 统计改为按每局统计，账号合并或按日期筛选时数量更准确",
+    ],
+  },
+  {
     version: "2.1.39",
     date: "2026年12月31日",
     items: [
