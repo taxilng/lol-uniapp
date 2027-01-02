@@ -137,6 +137,8 @@
     ref="passwordVerifiersRef"
     @passwordConfirmed="getHistoryOne"
   />
+  <!-- 安卓 APP 上 uni.showToast 文本只放得下约 7 个字，成功/失败提示统一走 uv-toast -->
+  <uv-toast ref="queryToastRef"></uv-toast>
 </template>
 
 <script setup>
@@ -167,6 +169,25 @@ import PasswordVerifiers from "./PasswordVerifiers.vue";
 import { userHistoryStore } from "@/stores/userHistory";
 import { saveAllTftMatches } from "@/utils/yundingCache";
 const historyStore = userHistoryStore();
+
+// 安卓 App 端 uni.showToast 带图标时标题宽度固定、约 7 个汉字就会折行/截断；
+// uv-toast 的 message 是真实 text 节点，支持自动换行，长提示统一走这里
+const queryToastRef = ref();
+function showQueryToast(message, type = "default", duration = 2500) {
+  const text = message == null ? "" : String(message);
+  if (!text) return;
+  if (queryToastRef.value?.show) {
+    // 关闭透明遮罩，避免 toast 显示期间拦截触摸、无法上下滑动页面
+    queryToastRef.value.show({ message: text, type, duration, overlay: false });
+  } else {
+    uni.showToast({
+      title: text,
+      icon:
+        type === "success" ? "success" : type === "error" ? "error" : "none",
+      duration,
+    });
+  }
+}
 
 const areaList = Object.values(areaMap);
 const collapseVisible = ref(true);
@@ -248,10 +269,11 @@ async function showCzjTftBaseOnly(gameName, tagLine) {
     });
   } catch (previewError) {
     console.log("地址5云顶基础信息查询失败", previewError);
-    uni.showToast({
-      title: previewError?.message || "查询数据失败，请重试",
-      icon: "error",
-    });
+    showQueryToast(
+      previewError?.message || "查询数据失败，请重试",
+      "error",
+      3000
+    );
   }
 }
 
@@ -267,10 +289,7 @@ function submit() {
     })
     .catch(errors => {
       console.log("校验失败", errors);
-      uni.showToast({
-        icon: "error",
-        title: "校验失败",
-      });
+      showQueryToast("校验失败", "error");
     });
 }
 
@@ -459,10 +478,7 @@ function insert() {
       addUserOptions();
       addSelectedUser();
       EventBus.emit("updateOption");
-      uni.showToast({
-        title: "添加成功",
-        icon: "success",
-      });
+      showQueryToast("添加成功", "success");
     }
   }
   const newData = Object.assign({}, recordData.value);
@@ -497,17 +513,11 @@ async function getHistoryOne() {
   console.log("大区", userInfo.value.areaId);
   const { name: areaName } = areaMap[userInfo.value.areaId];
   if (!userInfo.value.nickname) {
-    uni.showToast({
-      title: "请输入召唤师名称",
-      icon: "error",
-    });
+    showQueryToast("请输入召唤师名称", "error");
     return;
   }
   if (!userInfo.value.num) {
-    uni.showToast({
-      title: "请输入总局数",
-      icon: "error",
-    });
+    showQueryToast("请输入总局数", "error");
     return;
   }
   // if (!passwordVerifiersRef.value.checkPassword()) {
@@ -522,10 +532,7 @@ async function getHistoryOne() {
   ) {
     const nicknameArr = String(userInfo.value.nickname || "").split("#");
     if (nicknameArr.length < 2) {
-      uni.showToast({
-        title: "加上尾标(#12345)",
-        icon: "error",
-      });
+      showQueryToast("加上尾标(#12345)", "error");
       return;
     }
     loading.value = true;
@@ -552,10 +559,7 @@ async function getHistoryOne() {
         await showCzjTftBaseOnly(nicknameArr[0], nicknameArr[1]);
         return;
       }
-      uni.showToast({
-        title: error?.message || "查询数据失败，请重试",
-        icon: "error",
-      });
+      showQueryToast(error?.message || "查询数据失败，请重试", "error", 3000);
     } finally {
       loading.value = false;
     }
@@ -587,26 +591,17 @@ async function getHistoryOne() {
         try {
           res = JSON.parse(res);
         } catch (error) {
-          uni.showToast({
-            title: "解析JSON失败，数据有问题",
-            icon: "error",
-          });
+          showQueryToast("解析JSON失败，数据有问题", "error");
         }
       }
       if (!res.data) {
-        uni.showToast({
-          title: "查询数据失败，请重试",
-          icon: "error",
-        });
+        showQueryToast("查询数据失败，请重试", "error");
         return;
       }
       if (res.code === 2) {
         console.log("走不走啊", res?.data?.[0]?.titleTime?.slice(0, 7));
 
-        uni.showToast({
-          title: res?.data?.[0]?.titleTime,
-          icon: "error",
-        });
+        showQueryToast(res?.data?.[0]?.titleTime, "error", 3000);
         return;
       }
       recordData.value = yundingDataProcessing(res);
@@ -614,19 +609,16 @@ async function getHistoryOne() {
     })
     .catch(error => {
       console.log("错误", error);
-      uni.showToast({
-        message: "查询数据失败，请重试",
-        type: "error",
-      });
+      showQueryToast("查询数据失败，请重试", "error", 3000);
       loading.value = false;
     });
 }
 
 function handleAfterSuccess() {
-  uni.showToast({
-    title: `查询成功 耗时${formatQueryElapsed(Date.now() - queryStartTime)}`,
-    icon: "success",
-  });
+  showQueryToast(
+    `查询成功 耗时${formatQueryElapsed(Date.now() - queryStartTime)}`,
+    "success"
+  );
   const flag = searchHistory.value.some(
     v =>
       v.nickname == userInfo.value.nickname &&
